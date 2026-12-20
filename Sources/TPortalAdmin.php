@@ -448,6 +448,7 @@ function do_menus()
 				WHERE id = {int:varid}',
 				['val5' => 0, 'varid' => $what]
 			);
+			updateSettings(['settings_updated' => time()]);
 		}
 		redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
 	}
@@ -464,6 +465,7 @@ function do_menus()
 				WHERE id = {int:varid}',
 				['val5' => 1, 'varid' => $what]
 			);
+			updateSettings(['settings_updated' => time()]);
 		}
 
 		redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
@@ -507,6 +509,7 @@ function do_menus()
 			}
 		}
 
+		updateSettings(['settings_updated' => time()]);
 		$returnToOverview = isset($_GET['fullmenu']) || !isset($_GET['mid']);
 		redirectexit('action=tpadmin;sa=menubox' . ($returnToOverview ? '' : ';mid=' . $mid));
 	}
@@ -562,7 +565,7 @@ function do_menus()
 				'pos' => $p,
 				'type' => $mtype,
 				'IDtype' => $idtype,
-				'destination_type' => $mtype === 'menu' ? tp_menu_destination($idtype)[0] : $mtype,
+				'destination_type' => $mtype === 'menu' ? ($row['value4'] === 'url' ? 'link' : tp_menu_destination($idtype)[0]) : $mtype,
 				'off' => $row['value5'],
 				'sub' => $row['value4'],
 				'position' => $row['value7'],
@@ -586,6 +589,7 @@ function do_menus()
 						'position' => $row['value7'],
 						'menuicon' => $row['value8'],
 						'subtype' => $row['subtype'],
+						'visibility_groups' => explode(',', (string) $row['value9']),
 						'newlink' => $newlink,
 					];
 				}
@@ -669,6 +673,8 @@ function do_menus()
 	}
 
 	if ($context['TPortal']['subaction'] === 'addmenu' || !empty($context['TPortal']['editmenuitem'])) {
+		$context['TPortal']['menu_membergroups'] = tp_menu_membergroups();
+		$context['TPortal']['menu_action_groups'] = tp_menu_action_groups($context['TPortal']['menu_membergroups']);
 		$context['TPortal']['menu_downloads'] = ['dlitem' => [], 'dlcat' => []];
 		$request = $smcFunc['db_query'](
 			'',
@@ -712,7 +718,7 @@ function do_menus()
 			$item = &$context['TPortal']['editmenuitem'];
 			$item['menuicon'] = TPUtil::menuIconFilename($item['menuicon']);
 			if ($item['type'] === 'menu' || $item['type'] === 'link') {
-				[$item['type'], $item['IDtype']] = tp_menu_destination($item['IDtype']);
+				[$item['type'], $item['IDtype']] = $item['sub'] === 'url' ? ['link', $item['IDtype']] : tp_menu_destination($item['IDtype']);
 			}
 			unset($item);
 		}
@@ -720,29 +726,72 @@ function do_menus()
 }
 
 // articles
+function tp_menu_membergroups(): array
+{
+	global $txt;
+
+	return array_merge([
+		['id' => -1, 'name' => $txt['tp-guests']],
+		['id' => 0, 'name' => $txt['tp-ungroupedmembers']],
+	], get_grps(true, false));
+}
+
 function tp_menu_actions()
 {
-	return [
-		'searcharticle' => ['?action=tportal;sa=searcharticle', 'tp-menu-article-search'],
-		'searchdownload' => ['?action=tportal;sa=download;dl=search', 'tp-menu-download-search'],
-		'downloads' => ['?action=tportal;sa=download;dl=0', 'tp-downloads'],
-		'downloadstats' => ['?action=tportal;sa=download;dl=stats', 'tp-dl-section-stats'],
-		'uploadfile' => ['?action=tportal;sa=download;dl=upload', 'tp-menu-upload-file'],
-		'myarticles' => ['?action=tportal;sa=myarticles', 'tp-myarticles'],
-		'writehtml' => ['?action=tportal;sa=addarticle_html', 'tp-submitarticle'],
-		'writebbc' => ['?action=tportal;sa=addarticle_bbc', 'tp-submitarticlebbc'],
-	];
+	return TPUtil::menuActions();
+}
+
+function tp_menu_action_groups(array $groups): array
+{
+	global $smcFunc;
+
+	$actions = tp_menu_actions();
+	$permissions = [];
+	foreach ($actions as $action) {
+		$permissions = array_merge($permissions, $action[2]);
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id_group, permission, add_deny
+		FROM {db_prefix}permissions
+		WHERE permission IN ({array_string:permissions})',
+		['permissions' => array_values(array_unique($permissions))]
+	);
+	$grants = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		if (!empty($row['add_deny'])) {
+			$grants[$row['id_group']][$row['permission']] = true;
+		}
+	}
+	$smcFunc['db_free_result']($request);
+
+	$allowed = [];
+	foreach ($actions as $type => $action) {
+		$allowed[$type] = [];
+		foreach ($groups as $group) {
+			$id = (int) $group['id'];
+			if ($id === 1 || (($action[3] ?? '') !== 'member' || $id !== -1)
+				&& (!$action[2] || array_intersect($action[2], array_keys($grants[$id] ?? [])))) {
+				$allowed[$type][] = $id;
+			}
+		}
+	}
+
+	return $allowed;
 }
 
 function tp_menu_destination($url)
 {
 	global $scripturl;
 
+	if ($url === ':separator') {
+		return ['separator', ''];
+	}
+
 	$query = strpos($url, $scripturl . '?') === 0 ? substr($url, strlen($scripturl)) : $url;
-	foreach (tp_menu_actions() as $type => [$route]) {
-		if ($query === $route) {
-			return [$type, ''];
-		}
+	$type = TPUtil::menuActionType($url);
+	if ($type !== null) {
+		return [$type, ''];
 	}
 
 	$routes = [
@@ -1355,7 +1404,7 @@ function do_articles()
 		}
 
 		if (empty($context['TPortal']['article_code_read_only'])) {
-			tp_prepare_switchable_article_editors($storedType === 'bbc' ? strip_tags($context['TPortal']['editarticle']['body']) : '');
+			tp_prepare_switchable_article_editors($storedType === 'bbc' ? TPUtil::prepareBBCForEditor((string) $context['TPortal']['editarticle']['body']) : '');
 		}
 
 		// fetch the WYSIWYG value
@@ -1905,7 +1954,7 @@ function do_postchecks()
 			// Omitted fields in that form are saved as 0.
 			switch ($from) {
 				case 'settings':
-					$checkboxes = ['imageproxycheck', 'oldsidebar', 'disable_template_eval', 'fulltextsearch', 'hideadminmenu', 'hideprofileoption', 'use_promote', 'use_groupcolor', 'showstars'];
+					$checkboxes = ['imageproxycheck', 'oldsidebar', 'disable_template_eval', 'fulltextsearch', 'hideprofileoption', 'use_promote', 'use_groupcolor', 'showstars'];
 					break;
 				case 'frontpage':
 					$checkboxes = ['allow_guestnews', 'forumposts_author', 'forumposts_date', 'forumposts_views', 'forumposts_replies', 'forumposts_avatar', 'use_attachment'];
@@ -2093,6 +2142,7 @@ function do_postchecks()
 					['position' => (string) $position, 'id' => $id, 'type' => 'menubox', 'menu' => 'menu%', 'child' => 'child:%']
 				);
 			}
+			updateSettings(['settings_updated' => time()]);
 			redirectexit('action=tpadmin;sa=menubox;mid=0');
 		}
 		elseif ($from == 'menuitems') {
@@ -2422,6 +2472,7 @@ function do_postchecks()
 			}
 
 			$mtype = $_POST['tp_menu_type'] ?? '';
+			$isFreeUrl = in_array($mtype, ['link', 'menu'], true);
 			$menuActions = tp_menu_actions();
 			$mcat = isset($_POST['tp_menu_category']) ? $_POST['tp_menu_category'] : '';
 			$mart = isset($_POST['tp_menu_article']) ? $_POST['tp_menu_article'] : '';
@@ -2467,7 +2518,16 @@ function do_postchecks()
 
 			$menuicon = $mid === 0 && $parent === '' ? TPUtil::menuIconFilename($_POST['tp_menu_icon'] ?? null) : '';
 
-			if (is_string($mtype) && isset($menuActions[$mtype])) {
+			$isSeparator = $mtype === 'separator';
+			if ($isSeparator) {
+				if ($mid !== 0 || $parent === '') {
+					fatal_lang_error('tp-menu-invalid-destination', false);
+				}
+				$mtype = 'menu:separator';
+				$mtitle = $txt['tp-menu-separator'];
+				$mnewlink = '0';
+			}
+			elseif (is_string($mtype) && isset($menuActions[$mtype])) {
 				$mtype = ($mid === 0 ? 'menu' : '') . $menuActions[$mtype][0];
 			}
 			elseif ($mtype === 'cats' || $mtype === 'arti') {
@@ -2506,10 +2566,26 @@ function do_postchecks()
 				fatal_lang_error('tp-menu-invalid-destination', false);
 			}
 
-			$msub = $mid === 0 ? 0 : max(0, min(3, (int) ($_POST['tp_menu_sub'] ?? 0)));
+			$msub = $mid === 0 ? ($isFreeUrl ? 'url' : '0') : max(0, min(3, (int) ($_POST['tp_menu_sub'] ?? 0)));
 			$mpos = $mid === 0 ? ($parent !== '' ? 'child:' . $parent : ($_POST['tp_menu_position'] ?? 'home')) : '';
 			if (!is_string($mpos) || ($parent === '' && strpos($mpos, 'child:') === 0)) {
 				fatal_lang_error('tp-menu-invalid-parent', false);
+			}
+
+			$visibilityGroups = '';
+			if ($mid === 0 && !$isSeparator) {
+				$selectedGroups = $_POST['tp_menu_groups'] ?? [];
+				$selectedGroups = is_array($selectedGroups) ? array_filter($selectedGroups, 'is_string') : [];
+				$groups = tp_menu_membergroups();
+				$availableGroups = array_column($groups, 'id');
+				$actionType = $isFreeUrl ? null : TPUtil::menuActionType(substr($mtype, 4));
+				if ($actionType !== null) {
+					$availableGroups = tp_menu_action_groups($groups)[$actionType];
+				}
+				$visibilityGroups = implode(',', array_intersect($availableGroups, $selectedGroups));
+				if ($selectedGroups && $visibilityGroups === '') {
+					fatal_lang_error('tp-menu-no-allowed-groups', false);
+				}
 			}
 
 			if ($from === 'singlemenuedit') {
@@ -2523,7 +2599,8 @@ function do_postchecks()
 					'
 					UPDATE {db_prefix}tp_variables
 					SET value1 = {string:name}, value2 = {string:newlink}, value3 = {string:destination},
-						value4 = {string:indent}, subtype2 = {int:menu}, value7 = {string:position}, value8 = {string:icon}
+						value4 = {string:indent}, subtype2 = {int:menu}, value7 = {string:position}, value8 = {string:icon},
+						value9 = {string:visibility_groups}
 					WHERE id = {int:id} AND type = {string:type}',
 					[
 						'name' => $mtitle,
@@ -2533,11 +2610,13 @@ function do_postchecks()
 						'menu' => $mid,
 						'position' => $mpos,
 						'icon' => $menuicon,
+						'visibility_groups' => $visibilityGroups,
 						'id' => $id,
 						'type' => 'menubox',
 					]
 				);
 
+				updateSettings(['settings_updated' => time()]);
 				redirectexit('action=tpadmin;linkedit=' . $id . ';' . $context['session_var'] . '=' . $context['session_id']);
 			}
 
@@ -2554,9 +2633,10 @@ function do_postchecks()
 					'value5' => 'int',
 					'subtype2' => 'int',
 					'value7' => 'string',
-					'value8' => 'string'
+					'value8' => 'string',
+					'value9' => 'string',
 				],
-				[$mtitle, $mnewlink, $mtype, 'menubox', $msub, -1, $mid, $mpos, $menuicon],
+				[$mtitle, $mnewlink, $mtype, 'menubox', $msub, -1, $mid, $mpos, $menuicon, $visibilityGroups],
 				['id']
 			);
 
@@ -2958,7 +3038,7 @@ function do_postchecks()
 						}
 
 						if ($requestedType == 5) {
-							$value = $smcFunc['htmlspecialchars']($value, ENT_QUOTES);
+							$value = TPUtil::prepareBBCForStorage($value);
 						}
 
 						// PHP block?

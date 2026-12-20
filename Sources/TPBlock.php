@@ -240,6 +240,7 @@ function tp_prepare_block_publications()
 	TPadd_linktree($scripturl . '?action=tpadmin;sa=blocks', $txt['tp-blocks']);
 	TPadd_linktree($scripturl . '?action=tpadmin;sa=blocks;publication', $txt['tp-block-publications']);
 	loadTemplate('TPPublication');
+	loadJavaScriptFile('tinyportal/TPBlockPublications.js', ['default_theme' => true, 'defer' => true], 'tp_block_publications');
 
 	$tpBlock = TPBlock::getInstance();
 	$panelTabs = array_slice(blockAdminTabs(), 1);
@@ -598,7 +599,7 @@ function editBlock($block_id = 0)
 		// Add in BBC editor before we call in template so the headers are there
 		if ($context['TPortal']['blockedit']['type'] == '5') {
 			$context['TPortal']['editor_id'] = 'tp_block_body';
-			TP_prebbcbox($context['TPortal']['editor_id'], strip_tags($context['TPortal']['blockedit']['body']));
+			TP_prebbcbox($context['TPortal']['editor_id'], TPUtil::prepareBBCForEditor((string) $context['TPortal']['blockedit']['body']));
 		}
 		elseif ($row['type'] == 8) {
 			call_integration_hook('integrate_tp_shoutbox', [&$row]);

@@ -9,63 +9,63 @@ $txt['permissiongroup_tp'] = 'TinyPortal';
 $txt['permissiongroup_simple_tp'] = 'Manage TinyPortal';
 
 $txt['permissionname_tp_settings'] = $txt['group_perms_name_tp_settings'] = 'Manage settings';
-$txt['permissionhelp_tp_settings'] = 'Allows users to manage settings for TinyPortal.';
+$txt['permissionhelp_tp_settings'] = 'Allows users to manage TinyPortal settings. Only forum administrators can change the image directory, configure template evaluation, or choose and edit a custom front page template.';
 $txt['cannot_tp_settings'] = 'Sorry, you aren\'t allowed to manage TinyPortal settings.';
 
 $txt['permissionname_tp_blocks'] = $txt['group_perms_name_tp_blocks'] = 'Manage blocks';
-$txt['permissionhelp_tp_blocks'] = 'Allows users to manage blocks. Be careful with this permission as it allows creation of PHP blocks.';
+$txt['permissionhelp_tp_blocks'] = 'Allows users to manage blocks, including deleting PHP and script blocks. Only forum administrators can create or copy PHP and script blocks or edit their code.';
 $txt['cannot_tp_blocks'] = 'Sorry, you aren\'t allowed to manage blocks.';
 
 $txt['permissionname_tp_articles'] = $txt['group_perms_name_tp_articles'] = 'Manage articles';
-$txt['permissionhelp_tp_articles'] = 'Allows users to manage articles, article categories and the catlist.';
+$txt['permissionhelp_tp_articles'] = 'Allows users to manage articles and categories, schedule publication, and moderate article comments. Only forum administrators can edit PHP article code or external imports, delete PHP articles, or choose and edit custom category templates.';
 $txt['cannot_tp_articles'] = 'Sorry, you aren\'t allowed to manage articles.';
 
 $txt['permissionname_tp_submithtml'] = $txt['group_perms_name_tp_submithtml'] = 'Can submit HTML articles';
-$txt['permissionhelp_tp_submithtml'] = 'Allows users to write and submit HTML type of articles.';
+$txt['permissionhelp_tp_submithtml'] = 'Allows users to write and submit HTML articles.';
 $txt['cannot_tp_submithtml'] = 'Sorry, you aren\'t allowed to submit HTML articles.';
 
 $txt['permissionname_tp_submitbbc'] = $txt['group_perms_name_tp_submitbbc'] = 'Can submit BBC articles';
-$txt['permissionhelp_tp_submitbbc'] = 'Allows users to write and submit BBC type of articles.';
+$txt['permissionhelp_tp_submitbbc'] = 'Allows users to write and submit articles using BBCode.';
 $txt['cannot_tp_submitbbc'] = 'Sorry, you aren\'t allowed to submit BBC articles.';
 
 $txt['permissionname_tp_editownarticle'] = $txt['group_perms_name_tp_editownarticle'] = 'Can edit own articles';
-$txt['permissionhelp_tp_editownarticle'] = 'Allows users to edit their own articles.';
+$txt['permissionhelp_tp_editownarticle'] = 'Allows users to edit their own unlocked articles. PHP article code and external imports can only be edited by forum administrators.';
 $txt['cannot_tp_editownarticle'] = 'Sorry, you aren\'t allowed to edit your article.';
 
 $txt['permissionname_tp_alwaysapproved'] = $txt['group_perms_name_tp_alwaysapproved'] = 'Article submissions and edits without approval';
-$txt['permissionhelp_tp_alwaysapproved'] = 'Allows users to write articles that will be automatically approved. Subsequent updates will also not require admin approval.';
+$txt['permissionhelp_tp_alwaysapproved'] = 'Allows submitted articles and subsequent edits to be approved automatically. Users still need permission to submit or edit articles.';
 $txt['cannot_tp_alwaysapproved'] = 'Article submission or update needs to be approved first.';
 
 $txt['permissionname_tp_artcomment'] = $txt['group_perms_name_tp_artcomment'] = 'Can comment on articles';
-$txt['permissionhelp_tp_artcomment'] = 'Allows users to add comments to articles.';
+$txt['permissionhelp_tp_artcomment'] = 'Allows signed-in users to comment on published articles they can access when comments are enabled, and to delete their own comments.';
 $txt['cannot_tp_artcomment'] = 'Sorry, you aren\'t allowed to add comments.';
 
 $txt['permissionname_tp_can_admin_shout'] = $txt['group_perms_name_tp_can_admin_shout'] = 'Manage TPshout';
-$txt['permissionhelp_tp_can_admin_shout'] = 'Allows users to manage shouts.';
+$txt['permissionhelp_tp_can_admin_shout'] = 'Allows users to manage shoutbox settings and edit or delete shouts.';
 $txt['cannot_tp_can_admin_shout'] = 'Sorry, you aren\'t allowed to manage the shoutbox.';
 
 $txt['permissionname_tp_can_shout'] = $txt['group_perms_name_tp_can_shout'] = 'Can post shouts';
-$txt['permissionhelp_tp_can_shout'] = 'Allows users to post in the shoutbox.';
+$txt['permissionhelp_tp_can_shout'] = 'Allows users to post in the shoutbox and view its history.';
 $txt['cannot_tp_can_shout'] = 'Sorry, you aren\'t allowed to post shouts.';
 
 $txt['permissionname_tp_can_search'] = $txt['group_perms_name_tp_can_search'] = 'Can Search Articles and Downloads.';
-$txt['permissionhelp_tp_can_search'] = 'Allows users to search for Articles and Downloads.';
+$txt['permissionhelp_tp_can_search'] = 'Allows users to use TinyPortal search. Results are limited to articles and downloads they can access.';
 $txt['cannot_tp_can_search'] = 'Sorry, you aren\'t allowed to search for Articles and Downloads.';
 
 $txt['permissionname_tp_dlmanager'] = $txt['group_perms_name_tp_dlmanager'] = 'Manage TPdownloads';
-$txt['permissionhelp_tp_dlmanager'] = 'Allows users to visit and operate any part of the file manager admin screens.';
+$txt['permissionhelp_tp_dlmanager'] = 'Allows users to administer TPdownloads, including managing categories, approving submissions, and accessing downloads in restricted categories.';
 $txt['cannot_tp_dlmanager'] = 'Sorry, you aren\'t allowed to manage the TPdownloads.';
 
 $txt['permissionname_tp_dlupload'] = $txt['group_perms_name_tp_dlupload'] = 'Upload file';
-$txt['permissionhelp_tp_dlupload'] = 'Allow you to upload files for the file manager';
+$txt['permissionhelp_tp_dlupload'] = 'Allows users to upload files to download categories they can access. Submissions may require approval.';
 $txt['cannot_tp_dlupload'] = 'Sorry, you aren\'t allowed to upload files to the file manager.';
 
 $txt['permissionname_tp_dlcreatetopic'] = $txt['group_perms_name_tp_dlcreatetopic'] = 'Create Download topic';
-$txt['permissionhelp_tp_dlcreatetopic'] = 'Allows users to create a linked support topic, and also link the topic to the download. Uses pre-defined boards to choose from.';
+$txt['permissionhelp_tp_dlcreatetopic'] = 'Allows users to create a forum topic linked to a download. They must be able to start topics on an allowed board, and topic creation must be enabled. Only download managers can create a topic during upload when download approval is required.';
 $txt['cannot_tp_dlcreatetopic'] = 'Sorry, you aren\'t allowed to create support topics.';
 
 $txt['permissionname_tp_can_list_images'] = $txt['group_perms_name_tp_can_list_images'] = 'Manage TPListImage';
-$txt['permissionhelp_tp_can_list_images'] = 'Allows users to view, upload, rename and delete images in TPListImage.';
+$txt['permissionhelp_tp_can_list_images'] = 'Allows users to view, upload, rename and delete Quick List images, article illustrations, menu icons, download screenshots and download icons. Protected images cannot be renamed or deleted. Changing a referenced image requires confirmation when the action is otherwise allowed.';
 $txt['cannot_tp_can_list_images'] = 'Sorry, you aren\'t allowed to manage images in TPListImage.';
 
 // Panels

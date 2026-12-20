@@ -102,9 +102,7 @@ class Integrate
 		$hooks['pre_load_theme'] = '$boarddir/TinyPortal/Integrate.php|TinyPortal\Integrate::hookPreLoadTheme';
 		$hooks['load_theme'] = '$boarddir/TinyPortal/Integrate.php|TinyPortal\Integrate::hookLoadTheme';
 		$hooks['helpadmin'] = '$boarddir/TinyPortal/Integrate.php|TinyPortal\Integrate::hookHelpadmin';
-		if (!TP_SMF21) {
-			$hooks['admin_areas'] = '$boarddir/TinyPortal/Integrate.php|TinyPortal\Integrate::hookAdminAreas';
-		}
+		$hooks['admin_areas'] = '$boarddir/TinyPortal/Integrate.php|TinyPortal\Integrate::hookAdminAreas';
 
 		// We can use a hook of sorts for the default actions now
 		updateSettings(['integrate_default_action' => '$boarddir/TinyPortal/Integrate.php|TinyPortal\Integrate::hookDefaultAction']);
@@ -175,6 +173,34 @@ class Integrate
 
 	public static function hookAdminAreas(&$adminArea)
 	{
+		global $txt;
+
+		if (!allowedTo('admin_forum')) {
+			return;
+		}
+
+		if (loadLanguage('TPortal') == false) {
+			loadLanguage('TPortal', 'english');
+		}
+
+		$adminArea['tinyportal'] = [
+			'title' => $txt['tp-tphelp'],
+			'permission' => ['admin_forum'],
+			'areas' => [
+				'tinyportal_admin' => [
+					'label' => $txt['tp-adminmenu'],
+					'function' => 'TinyPortal\Integrate::redirectAdminArea',
+					'permission' => ['admin_forum'],
+					'icon' => 'administration',
+				],
+			],
+		];
+	}
+
+	public static function redirectAdminArea()
+	{
+		isAllowedTo('admin_forum');
+		redirectexit('action=tpadmin');
 	}
 
 	public static function hookPermissions(&$permissionGroups, &$permissionList, &$leftPermissionGroups, &$hiddenPermissions, &$relabelPermissions)
@@ -441,61 +467,12 @@ class Integrate
 			);
 		};
 
-		// Add the admin button
-		if (!$context['TPortal']['hideadminmenu'] == '1') {
-			if (allowedTo('tp_settings') || allowedTo('tp_articles') || allowedTo('tp_blocks') || allowedTo('tp_dlmanager') || allowedTo('tp_shoutbox') || allowedTo('tp_can_admin_shout') || allowedTo('tp_can_list_images')) {
-				$buttons = array_merge(
-					array_slice($buttons, 0, array_search('calendar', array_keys($buttons), true) + 1),
-					[
-						'tpadmin' => [
-							'icon' => '../../../tp-images/menuicons/menu_tp.png',
-							'title' => $txt['tp-tphelp'],
-							'href' => $scripturl . '?action=tpadmin',
-							'show' => TPcheckAdminAreas(),
-							'sub_buttons' => tp_getbuttons(),
-						],
-					],
-					$buttons
-				);
-			}
-			else {
-				$buttons = array_merge(
-					array_slice($buttons, 0, array_search('calendar', array_keys($buttons), true) + 1),
-					[
-						'tpadmin' => [
-							'icon' => '../../../tp-images/menuicons/menu_tp.png',
-							'title' => $txt['tp-tphelp'],
-							'href' => '#',
-							'show' => TPcheckAdminAreas(),
-							'sub_buttons' => tp_getbuttons(),
-						],
-					],
-					$buttons
-				);
-			}
-		}
-		if (allowedTo('tp_settings')) {
-			$buttons = array_merge(
-				array_slice($buttons, 0, array_search('calendar', array_keys($buttons), true) + 1),
-				[
-					'tpadmin' => [
-						'icon' => '../../../tp-images/menuicons/menu_tp.png',
-						'title' => $txt['tp-tphelp'],
-						'href' => $scripturl . '?action=tpadmin',
-						'show' => TPcheckAdminAreas(),
-						'sub_buttons' => tp_getbuttons(),
-					],
-				],
-				$buttons
-			);
-		}
-
 		$dB = Database::getInstance();
 
 		$request = $dB->db_query(
 			'',
 			'
-            SELECT id, subtype, value1 AS name, value2 AS newlink, value3 AS href, value5 AS off, value7 AS position, value8 AS menuicon
+            SELECT id, subtype, value1 AS name, value2 AS newlink, value3 AS href, value5 AS off, value7 AS position, value8 AS menuicon, value9 AS visibility_groups, value4 AS destination_marker
             FROM {db_prefix}tp_variables
             WHERE type = {string:type}
             AND value3 LIKE {string:mainmenu}
@@ -519,6 +496,10 @@ class Integrate
 				continue;
 			}
 
+			if ($href === ':separator') {
+				continue;
+			}
+
 			$key = 'tpbutton' . ++$i;
 			$parentKeys['item:' . $row['id']] = $key;
 			$filename = Util::menuIconFilename($row['menuicon']);
@@ -531,7 +512,8 @@ class Integrate
 						'title' => $row['name'],
 						'target' => $row['newlink'] == 1 ? ' target="_blank"' : '',
 						'href' => $row['href'],
-						'show' => self::canSeeMenuDestination($row['href']),
+						'show' => Util::canSeeMenuItem($row['visibility_groups']),
+						'tp_free_url' => $row['destination_marker'] === 'url',
 					],
 				],
 				$buttons
@@ -546,13 +528,23 @@ class Integrate
 			}
 
 			foreach (Util::orderMenuChildren($siblings) as $row) {
-				if ((int) $row['off'] !== 0 || !self::canSeeMenuDestination($row['href'])) {
+				if ((int) $row['off'] !== 0 || !Util::canSeeMenuItem($row['visibility_groups'])) {
 					continue;
 				}
+				if ($row['href'] === ':separator') {
+					$buttons[$key]['sub_buttons']['tpseparator' . $row['id']] = [
+						'title' => '',
+						'href' => '#tp-smf-submenu-separator',
+						'show' => true,
+					];
+					continue;
+				}
+
 				$child = [
 					'title' => $row['name'],
 					'href' => $row['href'],
 					'show' => true,
+					'tp_free_url' => $row['destination_marker'] === 'url',
 				];
 				if ($row['newlink'] == 1) {
 					$child['target'] = '_blank';
@@ -566,22 +558,19 @@ class Integrate
 	{
 		global $context, $scripturl;
 
+		$type = Util::menuActionType($url);
+		if ($type !== null) {
+			$action = Util::menuActions()[$type];
+			$condition = $action[3] ?? '';
+			return ($condition !== 'downloads' || !empty($context['TPortal']['show_download']))
+				&& ($condition !== 'member' || empty($context['user']['is_guest']))
+				&& (!$action[2] || allowedTo($action[2]));
+		}
+
 		$route = strpos($url, $scripturl . '?') === 0 ? substr($url, strlen($scripturl)) : $url;
 		switch ($route) {
-			case '?action=tportal;sa=download;dl=0':
-			case '?action=tportal;sa=download;dl=stats':
-			case '?action=tportal;sa=download;dl=search':
-				return !empty($context['TPortal']['show_download']);
-			case '?action=tportal;sa=download;dl=upload':
-				return !empty($context['TPortal']['show_download']) && allowedTo(['tp_dlmanager', 'tp_dlupload']);
-			case '?action=tportal;sa=myarticles':
-				return empty($context['user']['is_guest']);
 			case '?action=tpshout;shout=show20':
 				return allowedTo('tp_can_shout');
-			case '?action=tportal;sa=addarticle_html':
-				return allowedTo('tp_submithtml');
-			case '?action=tportal;sa=addarticle_bbc':
-				return allowedTo('tp_submitbbc');
 			default:
 				return true;
 		}
@@ -589,10 +578,65 @@ class Integrate
 
 	public static function hookCurrentAction(&$current_action)
 	{
-		global $context, $scripturl;
+		global $context, $scripturl, $settings;
 
 		if (!isset($context['TPortal'], $context['menu_buttons']) || isset($context['uninstalling'])) {
 			return;
+		}
+
+		// Remove the former built-in button from existing SMF menu cache entries.
+		unset($context['menu_buttons']['tpadmin']);
+		if ($current_action === 'tpadmin') {
+			$current_action = 'home';
+		}
+
+		// Check current permissions after SMF loads its menu cache.
+		foreach ($context['menu_buttons'] as $key => $button) {
+			if (preg_match('/^tpbutton[0-9]+$/D', $key) && empty($button['tp_free_url'])
+				&& !self::canSeeMenuDestination($button['href'])) {
+				unset($context['menu_buttons'][$key]);
+				if ($current_action === $key) {
+					$current_action = 'home';
+				}
+				continue;
+			}
+			foreach ($button['sub_buttons'] ?? [] as $childKey => $child) {
+				if (preg_match('/^tpchild[0-9]+$/D', $childKey) && empty($child['tp_free_url'])
+					&& !self::canSeeMenuDestination($child['href'])) {
+					unset($context['menu_buttons'][$key]['sub_buttons'][$childKey]);
+				}
+			}
+		}
+
+		// Keep separators only between the remaining visible submenu items.
+		$hasSeparators = false;
+		foreach ($context['menu_buttons'] as &$button) {
+			if (empty($button['sub_buttons'])) {
+				continue;
+			}
+			$visible = [];
+			$pending = null;
+			foreach ($button['sub_buttons'] as $key => $child) {
+				if (strpos($key, 'tpseparator') === 0 && ($child['href'] ?? '') === '#tp-smf-submenu-separator') {
+					if ($visible && $pending === null) {
+						$pending = $key;
+					}
+					continue;
+				}
+				if ($pending !== null) {
+					$visible[$pending] = $button['sub_buttons'][$pending];
+					$hasSeparators = true;
+					$pending = null;
+				}
+				$visible[$key] = $child;
+			}
+			$button['sub_buttons'] = $visible;
+		}
+		unset($button);
+
+		if ($hasSeparators) {
+			loadJavaScriptFile($settings['default_theme_url'] . '/scripts/tinyportal/TPMenuSeparators.js',
+				['external' => true, 'defer' => true], 'tp_menu_separators');
 		}
 
 		$portal = $context['TPortal'];
@@ -657,13 +701,6 @@ class Integrate
 		if ($portalMatch !== null) {
 			$current_action = $portalMatch;
 			return;
-		}
-
-		$action = $_GET['action'] ?? '';
-		$isPortalAction = in_array($action, ['tportal', 'tpadmin', 'tpshout'], true);
-		$isPortalPage = $route === 'page' || $route === 'cat';
-		if (isset($context['menu_buttons']['tpadmin']) && empty($portal['is_frontpage']) && ($isPortalAction || $isPortalPage)) {
-			$current_action = 'tpadmin';
 		}
 	}
 

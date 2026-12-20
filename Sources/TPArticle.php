@@ -585,9 +585,8 @@ function articleEdit()
 								);
 							}
 						}
-						// BBC we need to encode quotes
 						if ($articleType === 'bbc' && $setting === 'body') {
-							$value = $smcFunc['htmlspecialchars']($value, ENT_QUOTES);
+							$value = TPUtil::prepareBBCForStorage($value);
 						}
 						$article_data[$setting] = $value;
 						break;

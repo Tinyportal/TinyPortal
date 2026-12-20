@@ -44,6 +44,19 @@
 	top: 1em;
 	opacity: 0.3;
 }
+/* SMF renders every submenu entry as a link. Hide the placeholder until it becomes a separator. */
+a[href="#tp-smf-submenu-separator"] {
+	display: none;
+}
+.tp-smf-submenu-separator {
+	pointer-events: none;
+}
+.tp-smf-submenu-separator hr {
+	margin: .35em .8em;
+	border: 0;
+	border-top: 1px solid currentColor;
+	opacity: .3;
+}
 /* This will take care of dropping the old */
 /* clearthefloat <p> tags on main panels. */
 /* Can probably drop them everywhere later. */
@@ -1230,6 +1243,9 @@ h4.h4dl {
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 	gap: .25em .75em;
 	margin: .6em 0;
+}
+#tp-menu-item .tp-block-access-groups {
+	margin: 1em 0;
 }
 .tp-block-access-actions {
 	padding-block-end: .4em;

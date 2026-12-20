@@ -154,6 +154,45 @@ class Util
 		return $items;
 	}
 
+	public static function menuActions(): array
+	{
+		return [
+			'searcharticle' => ['?action=tportal;sa=searcharticle', 'tp-menu-article-search', ['tp_can_search']],
+			'searchdownload' => ['?action=tportal;sa=download;dl=search', 'tp-menu-download-search', ['tp_can_search'], 'downloads'],
+			'downloads' => ['?action=tportal;sa=download;dl=0', 'tp-downloads', [], 'downloads'],
+			'downloadstats' => ['?action=tportal;sa=download;dl=stats', 'tp-dl-section-stats', [], 'downloads'],
+			'uploadfile' => ['?action=tportal;sa=download;dl=upload', 'tp-menu-upload-file', ['tp_dlmanager', 'tp_dlupload'], 'downloads'],
+			'myarticles' => ['?action=tportal;sa=myarticles', 'tp-myarticles', [], 'member'],
+			'writehtml' => ['?action=tportal;sa=addarticle_html', 'tp-submitarticle', ['tp_submithtml']],
+			'writebbc' => ['?action=tportal;sa=addarticle_bbc', 'tp-submitarticlebbc', ['tp_submitbbc']],
+			'tpadmin' => ['?action=tpadmin', 'tp-adminmenu', ['tp_settings', 'tp_articles', 'tp_blocks', 'tp_dlmanager', 'tp_can_admin_shout', 'tp_can_list_images']],
+			'adminarticles' => ['?action=tpadmin;sa=articles', 'tp-articles', ['tp_articles']],
+			'adminblocks' => ['?action=tpadmin;sa=blocks', 'tp-blocks', ['tp_blocks']],
+			'adminmenu' => ['?action=tpadmin;sa=menubox', 'tp-menumanager', ['tp_blocks']],
+		];
+	}
+
+	public static function menuActionType($url): ?string
+	{
+		global $scripturl;
+
+		$route = strpos($url, $scripturl . '?') === 0 ? substr($url, strlen($scripturl)) : $url;
+		foreach (self::menuActions() as $type => [$destination]) {
+			if ($route === $destination) {
+				return $type;
+			}
+		}
+
+		return null;
+	}
+
+	public static function canSeeMenuItem(?string $groups): bool
+	{
+		global $user_info;
+
+		return $groups === null || $groups === '' || array_intersect(explode(',', $groups), $user_info['groups'] ?? []) !== [];
+	}
+
 	public static function menuIconFilename($icon)
 	{
 		$path = is_string($icon) ? str_replace('\\', '/', trim($icon)) : '';
@@ -499,6 +538,40 @@ class Util
 		return;
 	}
 
+	public static function prepareBBCForStorage(string $body): string
+	{
+		global $smcFunc, $modSettings;
+
+		$body = $smcFunc['htmlspecialchars']($body, ENT_QUOTES);
+		if (stripos($body, '[html]') === false || !allowedTo('bbc_html')
+			|| empty($modSettings['enableBBC'])
+			|| in_array('html', array_map('trim', explode(',', strtolower($modSettings['disabledBBC'] ?? ''))), true)) {
+			return $body;
+		}
+
+		// Follow SMF's HTML storage convention without modifying other BBC or normal line breaks.
+		return preg_replace_callback(
+			'~\[(code|nobbc|php)(?:=[^\]]*)?\].*?\[/\1\](*SKIP)(*F)|\[html\](.*?)\[/html\]~is',
+			static function ($match) {
+				return '[html]' . strtr(un_htmlspecialchars($match[2]), [
+					"\n" => '&#13;',
+					'  ' => ' &#32;',
+					'[' => '&#91;',
+					']' => '&#93;',
+				]) . '[/html]';
+			},
+			$body
+		);
+	}
+
+	public static function prepareBBCForEditor(string $body): string
+	{
+		// Older SMF-preparsed content can contain HTML breaks outside actual HTML blocks.
+		$body = preg_replace('~\[html\].*?\[/html\](*SKIP)(*F)|<br\s*/?>~is', "\n", $body);
+
+		return htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+	}
+
 	public static function parseBBC($string)
 	{
 		if (preg_match_all('/\[([a-zA-Z=0-9_\-]+?)\](.+?)\[\/\1\]/', $string, $matches) > 0) {
@@ -511,7 +584,7 @@ class Util
 	public static function isHTML($string)
 	{
 		// Remove any HTML which might be in bbc html tags for this check, this means bbc with html will break the shortenString function
-		$string = preg_replace('/\[([html]+?)\](.+?)\[\/\1\]/', '', $string);
+		$string = preg_replace('~\[html\].*?\[/html\]~is', '', $string);
 
 		return preg_match("~\/[a-z]*>~i", $string) != 0;
 	}

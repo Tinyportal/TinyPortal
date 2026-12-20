@@ -15,6 +15,10 @@
 	const name = form.elements.tp_menu_name;
 	const destinations = form.querySelectorAll('[data-menu-destination]');
 	const placements = form.querySelectorAll('[data-menu-scope]');
+	const separatorOption = type.querySelector('[data-menu-separator]');
+	const labels = form.querySelectorAll('[data-menu-label]');
+	const toggleGroups = form.querySelector('[data-menu-toggle-groups]');
+	const groups = [...form.querySelectorAll('input[name="tp_menu_groups[]"]')];
 	const blockTypes = type.querySelectorAll('[data-menu-block]');
 	const options = document.getElementById('tp-menu-options');
 	const iconUpload = document.getElementById('tp-menu-icon-upload');
@@ -48,6 +52,7 @@
 		for (const option of blockTypes) {
 			option.hidden = option.disabled = scope === 'main';
 		}
+		separatorOption.hidden = separatorOption.disabled = scope !== 'main' || topLevel;
 		if (type.selectedOptions[0].disabled) {
 			type.value = 'link';
 		}
@@ -61,9 +66,14 @@
 			}
 		}
 
+		const isSeparator = type.value === 'separator';
 		for (const row of placements) {
 			const rowScope = row.dataset.menuScope;
 			row.hidden = rowScope === 'top' ? !topLevel : rowScope !== scope;
+			if (row.tagName === 'FIELDSET') {
+				row.hidden = row.disabled = row.hidden || isSeparator;
+				continue;
+			}
 			const field = row.querySelector('input, select');
 			if (field) {
 				field.disabled = row.hidden || (field === iconUpload && uploading);
@@ -71,10 +81,21 @@
 		}
 
 		const isSpacer = type.value === 'spac';
-		const hasLink = !isSpacer && type.value !== 'head';
-		name.required = !isSpacer;
+		const hasLink = !isSpacer && !isSeparator && type.value !== 'head';
+		for (const row of labels) {
+			row.hidden = isSeparator;
+		}
+		name.disabled = isSeparator;
+		name.required = !isSpacer && !isSeparator;
 		options.hidden = !hasLink;
 		form.elements.tp_menu_newlink.disabled = !hasLink;
+		for (const group of groups) {
+			group.disabled = group.dataset.menuDeniedActions.split(' ').includes(type.value);
+			if (group.disabled) {
+				group.checked = false;
+			}
+		}
+		updateGroupToggle();
 		updateName();
 	}
 
@@ -143,6 +164,28 @@
 			event.preventDefault();
 		}
 	});
+
+	function updateGroupToggle() {
+		const available = groups.filter(group => !group.disabled);
+		const selected = available.filter(group => group.checked).length;
+		toggleGroups.disabled = available.length === 0;
+		toggleGroups.checked = available.length > 0 && selected === available.length;
+		toggleGroups.indeterminate = selected > 0 && selected < available.length;
+	}
+
+	toggleGroups.closest('label').hidden = groups.length === 0;
+	toggleGroups.addEventListener('change', () => {
+		for (const group of groups) {
+			if (!group.disabled) {
+				group.checked = toggleGroups.checked;
+			}
+		}
+		updateGroupToggle();
+	});
+	for (const group of groups) {
+		group.addEventListener('change', updateGroupToggle);
+	}
+	updateGroupToggle();
 
 	form.addEventListener('change', updateForm);
 	updateForm();

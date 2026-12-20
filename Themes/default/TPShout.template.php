@@ -218,48 +218,106 @@ function template_tpshout_admin()
 	global $context, $scripturl, $txt;
 
 	echo '
-	<form class="tborder" accept-charset="', $context['character_set'], '" name="TPadmin" action="' . $scripturl . '?action=tpshout;shout=admin"  method="post">
-		<input type="hidden" name="TPadmin_blocks" value="set" />
-		<input type="hidden" name="', $context['session_var'], '" value="', $context['session_id'], '" />
-		<input type="hidden" name="tpadmin_form" value="singlemenuedit">
 		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-shoutboxadmin'] . '</h3></div>
 		<p class="information">' , $txt['tp-shoutboxadmininfo'] , '</p>
 		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-shoutmessages'] . '</h3></div>
 		<div id="tpshout_admin">
 			<div class="windowbg noup">
-				<div class="tp_addborder">
-					<div class="tp_flexbox">
-						<div class="tp_name tp-strong">' . $txt['tp-shoutboxitems'] . '</div>
-						<div>' . $context['TPortal']['shoutbox_pageindex'] . '</div>
-					</div>
-				</div>';
-
-	foreach ($context['TPortal']['admin_shoutbox_items'] as $admin_shouts) {
-		echo '
-				<div class="tp_flexbox tp_addborder">
-					<div class="tp_shoutip fullwidth-on-res-layout">
-						' . $admin_shouts['poster'] . ' [' . $admin_shouts['ip'] . ']<br>' . $admin_shouts['time'] . '<br>
-						' . $admin_shouts['sort_shoutbox_id'] . '&nbsp;(' . $admin_shouts['shoutbox_id'] . ') <br> ' . $admin_shouts['sort_member'] . ' <br> ' . $admin_shouts['sort_ip'] . '<br>' . $admin_shouts['single'] . '
-					</div>
-					<div>
-						<textarea name="tp_shoutbox_item' . $admin_shouts['id'] . '" class="tp_shoutbox_item" rows="5" cols="40">' . html_entity_decode($admin_shouts['body']) . '</textarea>
-					</div>
-					<div>
-						<input type="hidden" name="tp_shoutbox_hidden' . $admin_shouts['id'] . '" value="1">
-						<div class="tp-strong"><input type="checkbox" name="tp_shoutbox_remove' . $admin_shouts['id'] . '" value="ON"> ' . $txt['tp-remove'] . '</div>
-					</div>
-				</div>';
+				<form class="tp_pad tp-shout-admin-filter" action="', htmlspecialchars($scripturl, ENT_QUOTES, 'UTF-8'), '" method="get">
+					<input type="hidden" name="action" value="tpshout">
+					<input type="hidden" name="shout" value="admin">
+					<div class="tp-shout-admin-filter-controls"><label for="tp-admin-shoutbox-filter">', $txt['tp-shoutbox_id'], '</label>
+					<select id="tp-admin-shoutbox-filter" name="shoutbox_id">
+						<option value="">', $txt['tp-allshouts'], '</option>';
+	foreach ($context['TPortal']['admin_shoutbox_ids'] as $id) {
+		echo '<option value="', $id, '"', $id === $context['TPortal']['admin_shoutbox_filter'] ? ' selected' : '', '>', $id, '</option>';
 	}
 	echo '
+					</select>
+					<button type="submit" class="button floatnone">', $txt['tp-shoutbox-filter-apply'], '</button>
+					</div>';
+	if (!empty($context['TPortal']['shoutbox_filter_label'])) {
+		echo '<div class="tp-shout-admin-filter-status">',
+			htmlspecialchars($context['TPortal']['shoutbox_filter_label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false),
+			' (<a href="', htmlspecialchars($scripturl, ENT_QUOTES, 'UTF-8'), '?action=tpshout;shout=admin">', $txt['remove'], '</a>)</div>';
+	}
+	echo '</form>';
+	if ($context['TPortal']['admin_shoutbox_filter'] > 0) {
+		$blockTitles = [];
+		$canEditBlocks = allowedTo('tp_blocks');
+		foreach ($context['TPortal']['admin_shoutbox_blocks'] as $block) {
+			$id = (int) $block['id'];
+			$title = trim($block['title']) === '' ? $txt['tp-block-access-untitled'] : $block['title'];
+			$title = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+			if ($canEditBlocks) {
+				$url = $scripturl . '?action=tpadmin;sa=editblock;id=' . $id . ';' . $context['session_var'] . '=' . $context['session_id'];
+				$title = '<a href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">' . $title . '</a>';
+			}
+			$blockTitles[] = $title . ' (#' . $id . ')';
+		}
+		echo '<p class="tp_pad">', $txt['tp-shoutbox-filter-blocks'], ' ',
+			$blockTitles ? implode(', ', $blockTitles) : $txt['tp-shoutbox-filter-no-blocks'], '</p>';
+	}
+	echo '
+	<form class="tborder" accept-charset="', $context['character_set'], '" name="TPadmin" action="', htmlspecialchars($context['TPortal']['admin_shoutbox_save_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '" method="post">
+		<input type="hidden" name="TPadmin_blocks" value="set" />
+		<input type="hidden" name="', $context['session_var'], '" value="', $context['session_id'], '" />
+		<input type="hidden" name="tpadmin_form" value="singlemenuedit">
+				<div class="tp_flexbox">
+					<div class="tp-strong">', $txt['tp-shoutboxitems'], '</div>
+					<div class="tpright tp-shout-admin-pagination">', $context['TPortal']['shoutbox_pageindex'], '</div>
+				</div>
+				<table class="table_grid tp_admin tp-shout-admin-list" role="table">
+					<thead role="rowgroup">
+						<tr class="title_bar" role="row">
+							<th scope="col" role="columnheader" class="tpleft">', $txt['tp-member'], '</th>
+							<th scope="col" role="columnheader" class="tpleft">', $txt['tp-shoutmessages'], '</th>
+							<th scope="col" role="columnheader">', $txt['tp-remove'], '</th>
+						</tr>
+					</thead>
+					<tbody role="rowgroup">';
+
+	foreach ($context['TPortal']['admin_shoutbox_items'] as $admin_shouts) {
+		$id = (int) $admin_shouts['id'];
+		$body = htmlspecialchars(
+			html_entity_decode($admin_shouts['body'], ENT_QUOTES, 'UTF-8'),
+			ENT_QUOTES | ENT_SUBSTITUTE,
+			'UTF-8'
+		);
+		echo '
+						<tr class="windowbg" role="row">
+							<td class="tp_wrapanywhere" role="cell">
+								', $admin_shouts['poster'], ' <span class="tp-shout-admin-time">', $admin_shouts['time'], '</span><br>
+								[', htmlspecialchars((string) $admin_shouts['ip'], ENT_QUOTES, 'UTF-8'), ']
+								<details class="tp_form_section">
+									<summary>', $txt['tp-shoutbox-filter-apply'], '</summary>
+									', $admin_shouts['sort_shoutbox_id'], '<br>
+									', $admin_shouts['sort_member'], '<br>
+									', $admin_shouts['sort_ip'], '
+								</details>', $admin_shouts['single'], '
+							</td>
+							<td class="tp-shout-admin-message" role="cell">
+								<textarea name="tp_shoutbox_item', $id, '" class="tp_shoutbox_item" rows="3" cols="40" aria-label="',
+									htmlspecialchars($txt['tp-shoutmessages'], ENT_QUOTES, 'UTF-8', false), '">', $body, '</textarea>
+							</td>
+							<td class="tp-shout-admin-remove" role="cell">
+								<input type="hidden" name="tp_shoutbox_hidden', $id, '" value="1">
+								<label><input type="checkbox" name="tp_shoutbox_remove', $id, '" value="ON"> ', $txt['tp-remove'], '</label>
+							</td>
+						</tr>';
+	}
+	echo '
+					</tbody>
+				</table>
 				<div class="tpright">' . $context['TPortal']['shoutbox_pageindex'] . '</div>
 				<div class="padding-div">
 					<input type="checkbox" name="tp_shoutsdelall" value="ON" onclick="javascript:return confirm(\'' . $txt['tp-confirm'] . '\')"> <span class="tp-strong">' . $txt['tp-deleteallshouts'] . '</span>
 					<input type="submit" class="button" name="' . $txt['tp-send'] . '" value="' . $txt['tp-send'] . '">
 					<p class="clearthefloat"></p>
 				</div>
+	</form>
 			</div>
-		</div>
-	</form>';
+		</div>';
 }
 
 // Shoutbox Block template

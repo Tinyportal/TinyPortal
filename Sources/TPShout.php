@@ -877,6 +877,14 @@ function TPShoutAdmin()
 		require_once $sourcedir . '/Subs-Post.php';
 	}
 	loadtemplate('TPShout');
+	$shoutboxId = filter_var($_GET['shoutbox_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+	$memberId = filter_var($_GET['u'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+	$ip = $memberId === false && is_string($_GET['ip'] ?? null) ? $_GET['ip'] : '';
+	$shoutboxFilter = $shoutboxId !== false ? ';shoutbox_id=' . $shoutboxId : '';
+	$filterRoute = 'action=tpshout;shout=admin' . $shoutboxFilter;
+	$filterRoute .= $memberId !== false ? ';u=' . $memberId : ($ip !== '' ? ';ip=' . rawurlencode($ip) : '');
+	$context['TPortal']['admin_shoutbox_save_url'] = $scripturl . '?' . $filterRoute;
 
 	$context['template_layers'][] = 'tpadm';
 	$context['template_layers'][] = 'subtab';
@@ -1025,25 +1033,43 @@ function TPShoutAdmin()
 			redirectexit('action=tpshout;shout=admin;settings');
 		}
 		else {
-			redirectexit('action=tpshout;shout=admin');
+			redirectexit($filterRoute);
 		}
 	}
 
-	// get latest shouts for admin section
-	// check that a member has been filtered
-	if (isset($_GET['u'])) {
-		$member_id = $_GET['u'];
+	$context['TPortal']['admin_shoutbox_filter'] = $shoutboxId ?: 0;
+	$context['TPortal']['admin_shoutbox_blocks'] = [];
+	$ids = [];
+	$boxes = $smcFunc['db_query']('', '
+		SELECT DISTINCT shoutbox_id
+		FROM {db_prefix}tp_shoutbox
+		WHERE type = {string:type}', ['type' => 'shoutbox']);
+	while ($row = $smcFunc['db_fetch_assoc']($boxes)) {
+		$id = (int) $row['shoutbox_id'];
+		if ($id > 0) {
+			$ids[$id] = $id;
+		}
 	}
+	$smcFunc['db_free_result']($boxes);
 
-	// check that a IP has been filtered
-	if (isset($_GET['ip'])) {
-		$ip = $_GET['ip'];
+	$tpBlock = TPBlock::getInstance();
+	$blocks = $tpBlock->getBlockData(['id', 'title', 'settings'], ['type' => TP_BLOCK_SHOUTBOX]) ?? [];
+	foreach ($blocks as $block) {
+		$settings = json_decode($block['settings'], true);
+		$id = filter_var($settings['shoutbox_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if ($id === false) {
+			continue;
+		}
+		$ids[$id] = $id;
+		if ($id === $context['TPortal']['admin_shoutbox_filter']) {
+			$context['TPortal']['admin_shoutbox_blocks'][] = $block;
+		}
 	}
-
-	// check that a Shoutbox ID has been filtered
-	if (isset($_GET['shoutbox_id'])) {
-		$shoutbox_id = $_GET['shoutbox_id'];
+	if ($context['TPortal']['admin_shoutbox_filter'] > 0) {
+		$ids[$shoutboxId] = $shoutboxId;
 	}
+	sort($ids, SORT_NUMERIC);
+	$context['TPortal']['admin_shoutbox_ids'] = $ids;
 
 	if (isset($_GET['s'])) {
 		$single = $_GET['s'];
@@ -1052,115 +1078,51 @@ function TPShoutAdmin()
 	$context['TPortal']['admin_shoutbox_items'] = [];
 	$shouts_per_page = 10;
 
-	if (isset($member_id)) {
-	// shoutbox admin filter by member ID
-		$shouts = $smcFunc['db_query'](
-			'',
-			'
-			SELECT COUNT(*) FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}
-			AND member_id = {int:val5}',
-			['type' => 'shoutbox', 'val5' => $member_id]
-		);
-		$weh = $smcFunc['db_fetch_row']($shouts);
-		$smcFunc['db_free_result']($shouts);
-		$allshouts = $weh[0];
-		$context['TPortal']['admin_shoutbox_items_number'] = $allshouts;
-		$context['TPortal']['shoutbox_pageindex'] = '' . $txt['tp-member'] . '&nbsp;' . $member_id . ' ' . $txt['tp-filtered'] . ' (<a href="' . $scripturl . '?action=tpshout;shout=admin">' . $txt['remove'] . '</a>) <br />' . TPageIndex($scripturl . '?action=tpshout;shout=admin;u=' . $member_id, $tpstart, $allshouts, $shouts_per_page, true);
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT * FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}
-			AND member_id = {int:val5}
-			ORDER BY time DESC LIMIT {int:start}, {int:limit}',
-			['type' => 'shoutbox', 'val5' => $member_id, 'start' => $tpstart, 'limit' => $shouts_per_page]
-		);
+	$where = 'type = {string:type}';
+	$params = ['type' => 'shoutbox'];
+	$labels = [];
+	if ($shoutboxId !== false) {
+		$where .= ' AND shoutbox_id = {int:shoutbox}';
+		$params['shoutbox'] = $shoutboxId;
+		$labels[] = $txt['tp-shoutbox_id'] . ' ' . $shoutboxId;
 	}
-	elseif (isset($ip)) {
-	// shoutbox admin filter by IP
-		$shouts = $smcFunc['db_query'](
-			'',
-			'
-			SELECT COUNT(*) FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}
-			AND member_ip = {string:val4}',
-			['type' => 'shoutbox', 'val4' => $ip]
-		);
-		$weh = $smcFunc['db_fetch_row']($shouts);
-		$smcFunc['db_free_result']($shouts);
-		$allshouts = $weh[0];
-		$context['TPortal']['admin_shoutbox_items_number'] = $allshouts;
-		$context['TPortal']['shoutbox_pageindex'] = '' . $txt['tp-IP'] . '&nbsp;' . $ip . ' ' . $txt['tp-filtered'] . ' (<a href="' . $scripturl . '?action=tpshout;shout=admin">' . $txt['remove'] . '</a>) <br />' . TPageIndex($scripturl . '?action=tpshout;shout=admin;ip=' . urlencode($ip), $tpstart, $allshouts, 10, true);
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT * FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}
-			AND member_ip = {string:val4}
-			ORDER BY time DESC LIMIT {int:start}, {int:limit}',
-			['type' => 'shoutbox', 'val4' => $ip, 'start' => $tpstart, 'limit' => $shouts_per_page]
-		);
+	if ($memberId !== false) {
+		$where .= ' AND member_id = {int:member}';
+		$params['member'] = $memberId;
+		$labels[] = $txt['tp-member'] . ' ' . $memberId;
 	}
-	elseif (isset($shoutbox_id)) {
-	// shoutbox admin filter by shoutbox ID
-		$shouts = $smcFunc['db_query'](
-			'',
-			'
-			SELECT COUNT(*) FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}
-			AND shoutbox_id = {string:val4}',
-			['type' => 'shoutbox', 'val4' => $shoutbox_id]
-		);
-		$weh = $smcFunc['db_fetch_row']($shouts);
-		$smcFunc['db_free_result']($shouts);
-		$allshouts = $weh[0];
-		$context['TPortal']['admin_shoutbox_items_number'] = $allshouts;
-		$context['TPortal']['shoutbox_pageindex'] = '' . $txt['tp-shoutbox_id'] . '&nbsp;' . $shoutbox_id . ' ' . $txt['tp-filtered'] . ' (<a href="' . $scripturl . '?action=tpshout;shout=admin">' . $txt['remove'] . '</a>) <br />' . TPageIndex($scripturl . '?action=tpshout;shout=admin;shoutbox_id=' . urlencode($shoutbox_id), $tpstart, $allshouts, 10, true);
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT * FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}
-			AND shoutbox_id = {string:val4}
-			ORDER BY time DESC LIMIT {int:start}, {int:limit}',
-			['type' => 'shoutbox', 'val4' => $shoutbox_id, 'start' => $tpstart, 'limit' => $shouts_per_page]
-		);
+	elseif ($ip !== '') {
+		$where .= ' AND member_ip = {string:ip}';
+		$params['ip'] = $ip;
+		$labels[] = $txt['tp-IP'] . ' ' . $ip;
 	}
-	elseif (isset($single)) {
-		// check session
+
+	if (isset($single) && !$labels) {
 		checkSession('get');
 		$context['TPortal']['shoutbox_pageindex'] = '';
-		$request = $smcFunc['db_query'](
-			'',
-			'
+		$request = $smcFunc['db_query']('', '
 			SELECT * FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}
-			AND id = {int:shout}',
-			['type' => 'shoutbox', 'shout' => $single]
+			WHERE type = {string:type} AND id = {int:shout}',
+			$params + ['shout' => $single]
 		);
 	}
 	else {
-	// shoutbox admin without filter
-		$shouts = $smcFunc['db_query'](
-			'',
-			'
+		$count = $smcFunc['db_query']('', '
 			SELECT COUNT(*) FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}',
-			['type' => 'shoutbox']
-		);
-		$weh = $smcFunc['db_fetch_row']($shouts);
-		$smcFunc['db_free_result']($shouts);
-		$allshouts = $weh[0];
+			WHERE ' . $where, $params);
+		[$allshouts] = $smcFunc['db_fetch_row']($count);
+		$smcFunc['db_free_result']($count);
+
 		$context['TPortal']['admin_shoutbox_items_number'] = $allshouts;
-		$context['TPortal']['shoutbox_pageindex'] = TPageIndex($scripturl . '?action=tpshout;shout=admin', $tpstart, $allshouts, 10, true);
-		$request = $smcFunc['db_query'](
-			'',
-			'
+		if ($labels) {
+			$context['TPortal']['shoutbox_filter_label'] = implode(', ', $labels) . ' ' . $txt['tp-filtered'];
+		}
+		$context['TPortal']['shoutbox_pageindex'] = TPageIndex($context['TPortal']['admin_shoutbox_save_url'], $tpstart, $allshouts, $shouts_per_page, true);
+		$request = $smcFunc['db_query']('', '
 			SELECT * FROM {db_prefix}tp_shoutbox
-			WHERE type = {string:type}
+			WHERE ' . $where . '
 			ORDER BY time DESC LIMIT {int:limit} OFFSET {int:start}',
-			['type' => 'shoutbox', 'start' => $tpstart, 'limit' => $shouts_per_page]
+			$params + ['start' => $tpstart, 'limit' => $shouts_per_page]
 		);
 	}
 
@@ -1174,9 +1136,9 @@ function TPShoutAdmin()
 				'time' => timeformat($row['time']),
 				'ip' => $row['member_ip'],
 				'id_member' => $row['member_id'],
-				'sort_member' => '<a href="' . $scripturl . '?action=tpshout;shout=admin;u=' . $row['member_id'] . '">' . $txt['tp-allshoutsbymember'] . '</a>',
-				'sort_ip' => '<a href="' . $scripturl . '?action=tpshout;shout=admin;ip=' . $row['member_ip'] . '">' . $txt['tp-allshoutsbyip'] . '</a>',
-				'sort_shoutbox_id' => '<a href="' . $scripturl . '?action=tpshout;shout=admin;shoutbox_id=' . $row['shoutbox_id'] . '">' . $txt['tp-allshoutsbyid'] . '</a>',
+				'sort_member' => '<a href="' . $scripturl . '?action=tpshout;shout=admin' . $shoutboxFilter . ';u=' . (int) $row['member_id'] . '">' . $txt['tp-allshoutsbymember'] . '</a>',
+				'sort_ip' => '<a href="' . $scripturl . '?action=tpshout;shout=admin' . $shoutboxFilter . ';ip=' . rawurlencode($row['member_ip']) . '">' . $txt['tp-allshoutsbyip'] . '</a>',
+				'sort_shoutbox_id' => '<a href="' . $scripturl . '?action=tpshout;shout=admin;shoutbox_id=' . $row['shoutbox_id'] . '">' . $txt['tp-allshoutsbyid'] . ' (' . (int) $row['shoutbox_id'] . ')</a>',
 				'single' => isset($single) ? '<hr><a href="' . $scripturl . '?action=tpshout;shout=admin">' . $txt['tp-allshouts'] . '</a>' : '',
 				'shoutbox_id' => $row['shoutbox_id'],
 			];

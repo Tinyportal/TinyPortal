@@ -1099,8 +1099,9 @@ function TPortalDLManager()
 				$context['TPortal']['dlcats'][$child['parent']]['files'] = $context['TPortal']['dlcats'][$child['parent']]['files'] + $child['files'];
 			}
 		}
-		// do we need the featured one?
-		if (!empty($context['TPortal']['dl_featured'])) {
+		// Featured downloads use the same accessible categories as the other frontpage lists.
+		$context['TPortal']['featured'] = [];
+		if ($mycats && !empty($context['TPortal']['dl_featured'])) {
 			// fetch the item data
 			$item = $context['TPortal']['dl_featured'];
 			$request = $smcFunc['db_query'](
@@ -1112,8 +1113,9 @@ function TPortalDLManager()
 						ON dl.author_id = m.id_member
 					WHERE dl.type = {string:type}
 					AND dl.id = {int:item}
+					AND dl.category IN ({array_int:cat})
 					LIMIT 1',
-				['type' => 'dlitem', 'item' => $item]
+				['type' => 'dlitem', 'item' => $item, 'cat' => $mycats]
 			);
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				$row = $smcFunc['db_fetch_assoc']($request);
