@@ -23,4 +23,4 @@ $txt['tp-gohtml'] = 'HTML article';
 $txt['tp-gobbc'] = 'BBC article';
 $txt['tp-tparticle-useintro'] = 'Use intro';
 $txt['tp-introtext'] = 'Intro text';
-$txt['tp-showallcomments'] = 'Click here to try all comments';
+$txt['tp-showall'] = 'Show all comments';

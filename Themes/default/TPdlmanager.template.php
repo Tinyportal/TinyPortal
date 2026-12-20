@@ -25,7 +25,7 @@ function template_main()
 
 	// if dl manager is off, throw a error screen but don't log it.
 	if ($context['TPortal']['show_download'] == 0 && !allowedTo('tp_dlmanager')) {
-		fatal_error($txt['tp-tpdlmanager-dlmanageroff'], false);
+		fatal_error($txt['tp-dlmanageroff'], false);
 	}
 
 	if ($context['TPortal']['dlaction'] !== 'results') {
@@ -38,7 +38,7 @@ function template_main()
 		<div class="tp_dlcontainer">';
 
 	$dlbuttons = [
-		'frontdl' => ['text' => 'tp-downloadss1', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl'],
+		'frontdl' => ['text' => 'tp-dlfiles', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl'],
 		'upload' => ['text' => 'tp-upload', 'test' => 'can_tp_dlupload', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=upload'],
 		'search' => ['text' => 'tp-search', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=search'],
 		'stats' => ['text' => 'tp-stats', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=stats'],
@@ -573,7 +573,7 @@ function template_main()
 			<div class="tp-strong padding-div tpcenter"><a href="' . $scripturl . '?action=tportal;sa=download;dl=get' . $cat['id'] . '">[' . $txt['tp-download'] . ']</a></div><br>
 				<dl class="settings">
 					<dt>
-						' . $txt['tp-dlfilename'] . '
+						' . $txt['tp-filename'] . ':' . '
 					</dt>
 					<dd>
 					' . $cat['file'] . '
@@ -599,7 +599,7 @@ function template_main()
 					</dt>
 					<dd>
 						<select size="1" name="dladmin_icon' . $cat['id'] . '" id="dladmin_icon" onchange="dlcheck(this.value)">
-						<option value="blank.gif">' . $txt['tp-noneicon'] . '</option>';
+						<option value="blank.gif">' . $txt['tp-none-value'] . '</option>';
 
 			// output the icons
 			$selicon = substr($cat['icon'], strrpos($cat['icon'], '/') + 1);
@@ -1006,7 +1006,7 @@ function template_tp_download_upload()
 		}
 		echo '
 				<dl class="tp_title settings" data-tp-upload-source="url">
-					<dt><label for="tp-dlexternalfile">', $txt['tp-dlexternalfile'], '</label></dt>
+					<dt><label for="tp-dlexternalfile">', $txt['tp-dl-upload-source-url'], ':</label></dt>
 					<dd>
 						<input type="url" id="tp-dlexternalfile" name="tp-dlexternalfile" inputmode="url" data-tp-upload-required
 							value="', $escape($draft['tp-dlexternalfile'] ?? ''), '" data-tp-upload-url-error="', $escape($txt['tp-dl-upload-invalid-url']),
@@ -1034,12 +1034,12 @@ function template_tp_download_upload()
 				</div>
 				<hr>
 				<details class="tp_form_section"', isset($errors['screenshot']) ? ' open' : '', '>
-					<summary>', $txt['tp-dl-upload-appearance'], '</summary>
+					<summary>', $txt['tp-appearance'], '</summary>
 					<dl class="tp_title settings">
 						<dt><label for="tp_dluploadicon">', $txt['tp-icon'], '</label></dt>
 						<dd class="tp_upload_icon">
 							<select id="tp_dluploadicon" name="tp_dluploadicon" data-tp-upload-icon>
-								<option value="blank.gif">', $txt['tp-noneicon'], '</option>';
+								<option value="blank.gif">', $txt['tp-none-value'], '</option>';
 	if ($isFtp && !in_array('ftp.png', $icons, true)) {
 		$icons[] = 'ftp.png';
 	}

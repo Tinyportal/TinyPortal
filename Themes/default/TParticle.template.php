@@ -296,7 +296,7 @@ function template_submitarticle()
 			echo '
 				<hr>
 				<details class="tp_article_section" data-tp-article-section="appearance"', in_array('appearance', $openSections, true) ? ' open' : '', '>
-					<summary>', $txt['tp-block-section-appearance'], '</summary>';
+					<summary>', $txt['tp-appearance'], '</summary>';
 		}
 		echo '
 					<dl class="tp_title settings">
@@ -385,40 +385,40 @@ function template_submitarticle()
 		}
 		echo '
 					</dl>
-					<span class="font-strong">' . $txt['tp-tportaladmin-panels'] . '</span>
+					<span class="font-strong">' . $txt['tp-panels'] . '</span>
 					<dl class="tp_title settings">
 						<dt>
-							<label for="tp_article_options_' . $opts[8] . '">', $txt['tp-articleoptions8'], '</label><br>
+							<label for="tp_article_options_' . $opts[8] . '">', $txt['tp-displayleftpanel'], '</label><br>
 						</dt>
 							<dd>
 							' . (($context['TPortal']['adminleftpanel'] !== '1') ? ' ' . $txt['tp-paneloff'] . '' : '<input type="checkbox" id="tp_article_options_' . $opts[8] . '" name="tp_article_options_' . $opts[8] . '" value="' . $mg['id'] . '" ' . (isset($options[$opts[8]]) ? 'checked' : '') . '>') . '
 						</dd>
 						<dt>
-							<label for="tp_article_options_' . $opts[7] . '">', $txt['tp-articleoptions7'], '</label><br>
+							<label for="tp_article_options_' . $opts[7] . '">', $txt['tp-displayrightpanel'], '</label><br>
 						</dt>
 						<dd>
 							' . (($context['TPortal']['adminrightpanel'] !== '1') ? ' ' . $txt['tp-paneloff'] . '' : '<input type="checkbox" id="tp_article_options_' . $opts[7] . '" name="tp_article_options_' . $opts[7] . '" value="' . $mg['id'] . '" ' . (isset($options[$opts[7]]) ? 'checked' : '') . '>') . '
 						</dd>
 						<dt>
-							<label for="tp_article_options_' . $opts[10] . '">', $txt['tp-articleoptions10'], '</label><br>
+							<label for="tp_article_options_' . $opts[10] . '">', $txt['tp-displaytoppanel'], '</label><br>
 						</dt>
 						<dd>
 							' . (($context['TPortal']['admintoppanel'] !== '1') ? ' ' . $txt['tp-paneloff'] . '' : '<input type="checkbox" id="tp_article_options_' . $opts[10] . '" name="tp_article_options_' . $opts[10] . '" value="' . $mg['id'] . '" ' . (isset($options[$opts[10]]) ? 'checked' : '') . '>') . '
 						</dd>
 						<dt>
-							<label for="tp_article_options_' . $opts[6] . '">', $txt['tp-articleoptions6'], '</label><br>
+							<label for="tp_article_options_' . $opts[6] . '">', $txt['tp-displaycenterpanel'], '</label><br>
 						</dt>
 						<dd>
 							' . (($context['TPortal']['admincenterpanel'] !== '1') ? ' ' . $txt['tp-paneloff'] . '' : '<input type="checkbox" id="tp_article_options_' . $opts[6] . '" name="tp_article_options_' . $opts[6] . '" value="' . $mg['id'] . '" ' . (isset($options[$opts[6]]) ? 'checked' : '') . '>') . '
 						</dd>
 						<dt>
-							<label for="tp_article_options_' . $opts[11] . '">', $txt['tp-articleoptions11'], '</label><br>
+							<label for="tp_article_options_' . $opts[11] . '">', $txt['tp-displaylowerpanel'], '</label><br>
 						</dt>
 						<dd>
 							' . (($context['TPortal']['adminlowerpanel'] !== '1') ? ' ' . $txt['tp-paneloff'] . '' : '<input type="checkbox" id="tp_article_options_' . $opts[11] . '" name="tp_article_options_' . $opts[11] . '" value="' . $mg['id'] . '" ' . (isset($options[$opts[11]]) ? 'checked' : '') . '>') . '
 						</dd>
 						<dt>
-							<label for="tp_article_options_' . $opts[9] . '">', $txt['tp-articleoptions9'], '</label><br>
+							<label for="tp_article_options_' . $opts[9] . '">', $txt['tp-displaybottompanel'], '</label><br>
 						</dt>
 						<dd>
 							' . (($context['TPortal']['adminbottompanel'] !== '1') ? ' ' . $txt['tp-paneloff'] . '' : '<input type="checkbox" id="tp_article_options_' . $opts[9] . '" name="tp_article_options_' . $opts[9] . '" value="' . $mg['id'] . '" ' . (isset($options[$opts[9]]) ? 'checked' : '') . '>') . '
@@ -641,12 +641,12 @@ function template_showcomments()
 		if (empty($context['TPortal']['artcomments']['new'])) {
 			echo '
 				<div class="infobox">
-					<p class="centertext">' . $txt['tp-nocomments3'] . '. <a href="' . $scripturl . '?action=tportal;sa=showcomments;showall">' . $txt['tp-showallcomments'] . '</a></p>
+					<p class="centertext">' . $txt['tp-nocomments3'] . '. <a href="' . $scripturl . '?action=tportal;sa=showcomments;showall">' . $txt['tp-showall'] . '</a></p>
 				</div>';
 		}
 		else {
 			echo '
-				<div class="cat_bar"><h3 class="catbg">' . $txt['tp-commentnew'] . '. <a href="' . $scripturl . '?action=tportal;sa=showcomments;showall">' . $txt['tp-showallcomments'] . '</a></h3></div>
+				<div class="cat_bar"><h3 class="catbg">' . $txt['tp-commentnew'] . '. <a href="' . $scripturl . '?action=tportal;sa=showcomments;showall">' . $txt['tp-showall'] . '</a></h3></div>
 				<div id="latest-art-comm">
 				<div class="pagesection">
 					<div class="pagelinks floatleft">

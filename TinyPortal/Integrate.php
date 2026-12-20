@@ -778,7 +778,7 @@ class Integrate
 
 			if (!$context['TPortal']['use_wysiwyg'] == '0') {
 				$profile_areas['tp']['areas']['tparticles'] = [
-					'label' => $txt['articlesprofile'],
+					'label' => $txt['tp-articles'],
 					'file' => 'TPSubs.php',
 					'function' => 'tp_articles',
 					'icon' => 'menu_tparticle',
@@ -794,7 +794,7 @@ class Integrate
 			}
 			else {
 				$profile_areas['tp']['areas']['tparticles'] = [
-					'label' => $txt['articlesprofile'],
+					'label' => $txt['tp-articles'],
 					'file' => 'TPSubs.php',
 					'function' => 'tp_articles',
 					'icon' => 'menu_tparticle',
@@ -928,107 +928,186 @@ class Integrate
 
 	public static function hookWhosOnline($actions)
 	{
-		global $txt, $scripturl;
+		global $txt, $scripturl, $context;
 
 		loadLanguage('TPortal');
 
-		$dB = Database::getInstance();
+		$action = $actions['action'] ?? '';
+		$sa = $actions['sa'] ?? '';
+		if (!is_string($action) || !is_string($sa)) {
+			return;
+		}
 
-		if (isset($actions['page'])) {
-			if (is_numeric($actions['page'])) {
-				$request = $dB->db_query(
-					'',
-					'
-                    SELECT subject FROM {db_prefix}tp_articles
-                    WHERE id = {int:id}
-                    LIMIT 1',
-					[
-						'id' => $actions['page'],
-					]
-				);
-			}
-			else {
-				$request = $dB->db_query(
-					'',
-					'
-                    SELECT subject FROM {db_prefix}tp_articles
-                    WHERE shortname = {string:shortname}
-                    LIMIT 1',
-					[
-						'shortname' => $actions['page'],
-					]
-				);
-			}
-			$article = [];
-			if ($dB->db_num_rows($request) > 0) {
-				while ($row = $dB->db_fetch_assoc($request)) {
-					$article = $row;
-				}
+		if ($action === '' && !isset($actions['topic']) && !isset($actions['board'])) {
+			if (isset($actions['page']) && is_scalar($actions['page'])) {
+				$dB = Database::getInstance();
+				$page = (string) $actions['page'];
+				$request = $dB->db_query('', '
+					SELECT art.id, art.subject, art.category, art.off, art.approved, cat.value3
+					FROM {db_prefix}tp_articles AS art
+					INNER JOIN {db_prefix}tp_variables AS cat ON (cat.id = art.category AND cat.type = {string:type})
+					WHERE ' . (is_numeric($page) ? 'art.id = {int:page}' : 'art.shortname = {string:page}') . Article::publicationFilter('art', time()) . '
+					LIMIT 1', ['type' => 'category', 'page' => is_numeric($page) ? (int) $page : $page]);
+				$article = $dB->db_fetch_assoc($request);
 				$dB->db_free_result($request);
-			}
-			if (!empty($article)) {
-				return sprintf($txt['tp-who-article'], $article['subject'], $actions['page'], $scripturl);
-			}
-			else {
+				if ($article && Article::canViewListedArticle($article)) {
+					return sprintf($txt['tp-who-article'], Article::escapeDisplayTitle($article['subject']), (int) $article['id'], $scripturl);
+				}
 				return $txt['tp-who-articles'];
 			}
-		}
-		if (isset($actions['cat'])) {
-			if (is_numeric($actions['cat'])) {
-				$request = $dB->db_query(
-					'',
-					'
-                    SELECT  value1 FROM {db_prefix}tp_variables
-                    WHERE id = {int:id}
-                    LIMIT 1',
-					[
-						'id' => $actions['cat'],
-					]
-				);
-			}
-			else {
-				$request = $dB->db_query(
-					'',
-					'
-                    SELECT value1 FROM {db_prefix}tp_variables
-                    WHERE value8 = {string:shortname}
-                    LIMIT 1',
-					[
-						'shortname' => $actions['cat'],
-					]
-				);
-			}
-			$category = [];
-			if ($dB->db_num_rows($request) > 0) {
-				while ($row = $dB->db_fetch_assoc($request)) {
-					$category = $row;
-				}
+			if (isset($actions['cat']) && is_scalar($actions['cat'])) {
+				$dB = Database::getInstance();
+				$cat = (string) $actions['cat'];
+				$request = $dB->db_query('', '
+					SELECT id, value1, value3 FROM {db_prefix}tp_variables
+					WHERE type = {string:type} AND ' . (is_numeric($cat) ? 'id = {int:cat}' : 'value8 = {string:cat}') . '
+					LIMIT 1', ['type' => 'category', 'cat' => is_numeric($cat) ? (int) $cat : $cat]);
+				$category = $dB->db_fetch_assoc($request);
 				$dB->db_free_result($request);
-			}
-			if (!empty($category)) {
-				return sprintf($txt['tp-who-category'], $category['value1'], $actions['cat'], $scripturl);
-			}
-			else {
+				if ($category && get_perm((string) $category['value3'])) {
+					return sprintf($txt['tp-who-category'], Article::escapeDisplayTitle($category['value1']), (int) $category['id'], $scripturl);
+				}
 				return $txt['tp-who-categories'];
+			}
+			if (!isset($actions['action']) && !empty($context['TPortal']['front_active']) && ($context['TPortal']['front_placement'] ?? '') === 'boardindex') {
+				return $txt['tp-who-frontpage'];
 			}
 		}
 
-		if (isset($actions['action']) && $actions['action'] == 'tportal' && isset($actions['dl'])) {
+		if ($action === 'forum') {
+			return $txt['tp-who-forum-index'];
+		}
+
+		if ($action === 'tportal') {
+			if ($sa === 'download' || isset($actions['dl'])) {
+				return self::whoDownload(is_scalar($actions['dl'] ?? null) ? (string) $actions['dl'] : '');
+			}
+			$routes = [
+				'searcharticle' => 'tp-who-article-search',
+				'searcharticle2' => 'tp-who-article-search',
+				'myarticles' => 'tp-who-myarticles',
+				'addarticle_html' => 'tp-who-write-html',
+				'addarticle_bbc' => 'tp-who-write-bbc',
+				'submitarticle' => 'tp-who-write-article',
+				'submitsuccess' => 'tp-who-write-article',
+				'editarticle' => 'tp-who-edit-article',
+				'savearticle' => 'tp-who-edit-article',
+				'publish' => 'tp-who-edit-article',
+				'showcomments' => 'tp-who-article-comments',
+				'comment' => 'tp-who-article-comments',
+				'editcomment' => 'tp-who-article-comments',
+				'killcomment' => 'tp-who-article-comments',
+				'rate_article' => 'tp-who-articles',
+				'tpattach' => 'tp-who-articles',
+				'uploadimage' => 'tp-who-edit-article',
+				'uploadarticleicon' => 'tp-who-edit-article',
+				'rate_dlitem' => 'tp-who-downloads',
+				'showblock' => 'tp-who-block',
+				'credits' => 'tp-who-credits',
+				'updatelog' => 'tp-who-admin',
+				'savesettings' => 'tp-who-admin-settings',
+			];
+			return $txt[$routes[$sa] ?? 'tp-who-portal'];
+		}
+
+		if ($action === 'tpadmin') {
+			$routes = [
+				'settings' => 'tp-who-admin-settings',
+				'frontpage' => 'tp-who-admin-settings',
+				'permissions' => 'tp-who-admin-settings',
+				'articles' => 'tp-who-admin-articles',
+				'strays' => 'tp-who-admin-articles',
+				'submission' => 'tp-who-admin-articles',
+				'artsettings' => 'tp-who-admin-articles',
+				'articlepublications' => 'tp-who-admin-articles',
+				'categories' => 'tp-who-admin-categories',
+				'addcategory' => 'tp-who-admin-categories',
+				'clist' => 'tp-who-admin-categories',
+				'blocks' => 'tp-who-admin-blocks',
+				'panels' => 'tp-who-admin-blocks',
+				'editblock' => 'tp-who-admin-blocks',
+				'saveblock' => 'tp-who-admin-blocks',
+				'deleteblock' => 'tp-who-admin-blocks',
+				'menubox' => 'tp-who-admin-menu',
+				'addmenu' => 'tp-who-admin-menu',
+				'uploadmenuicon' => 'tp-who-admin-menu',
+				'listimage' => 'tp-who-admin-images',
+				'imagemanager' => 'tp-who-admin-images',
+				'shout' => 'tp-who-admin-shout',
+				'addarticle_html' => 'tp-who-write-html',
+				'addarticle_bbc' => 'tp-who-write-bbc',
+				'addarticle_php' => 'tp-who-write-article',
+				'addarticle_import' => 'tp-who-write-article',
+				'credits' => 'tp-who-credits',
+			];
+			if (isset($actions['linkedit']) || isset($actions['linkon']) || isset($actions['linkoff']) || isset($actions['linkdelete'])) {
+				return $txt['tp-who-admin-menu'];
+			}
+			if (strpos($sa, 'editarticle') === 0) {
+				return $txt['tp-who-edit-article'];
+			}
+			return $txt[$routes[$sa] ?? 'tp-who-admin'];
+		}
+
+		if ($action === 'tpshout') {
+			return $txt[($actions['shout'] ?? '') === 'admin' ? 'tp-who-admin-shout' : 'tp-who-shout'];
+		}
+		if ($action === 'profile' && in_array($actions['area'] ?? '', ['tpsummary', 'tparticles'], true)) {
+			return $txt['tp-who-profile'];
+		}
+	}
+
+	private static function whoDownload(string $route): string
+	{
+		global $txt, $scripturl, $context;
+
+		if (strpos($route, 'admin') === 0 || $route === 'submission') {
+			return $txt['tp-who-admin-downloads'];
+		}
+		if (strpos($route, 'useredit') === 0) {
+			return $txt['tp-who-edit-download'];
+		}
+		if (strpos($route, 'upload') === 0) {
+			return $txt['tp-who-upload'];
+		}
+		if (in_array($route, ['search', 'results'], true)) {
+			return $txt['tp-who-download-search'];
+		}
+		if ($route === 'stats') {
+			return $txt['tp-who-download-stats'];
+		}
+		$numeric = preg_match('/^(cat|item|get)([0-9]+)$/D', $route, $parts);
+		if (!$numeric && ($route === '' || $route === '0')) {
 			return $txt['tp-who-downloads'];
 		}
 
-		if (isset($actions['action']) && $actions['action'] == 'tportal' && isset($actions['sa']) && ($actions['sa'] == 'searcharticle' || $actions['sa'] == 'searcharticle2')) {
-			return $txt['tp-who-article-search'];
+		$isCategory = !$numeric || $parts[1] === 'cat';
+		$isDownload = $numeric && $parts[1] === 'get';
+		$general = !$numeric ? 'tp-who-downloads' : ($isCategory ? 'tp-who-download-categories' : ($isDownload ? 'tp-who-downloading' : 'tp-who-download-items'));
+		if (empty($context['TPortal']['show_download'])) {
+			return $txt[$general];
 		}
-
-		if (isset($actions['action']) && $actions['action'] == 'forum') {
-			return $txt['tp-who-forum-index'];
+		$dB = Database::getInstance();
+		$request = $dB->db_query('', '
+			SELECT item.id, item.name, cat.access FROM {db_prefix}tp_dlmanager AS item
+			INNER JOIN {db_prefix}tp_dlmanager AS cat ON (cat.id = ' . ($isCategory ? 'item.id' : 'item.category') . ' AND cat.type = {string:category})
+			WHERE ' . ($numeric ? 'item.id = {int:id}' : 'item.link = {string:id}') . ' AND item.type = {string:type}' . ($isCategory ? '' : ' AND item.subitem = 0') . '
+			LIMIT 1', ['id' => $numeric ? (int) $parts[2] : $route, 'type' => $isCategory ? 'dlcat' : 'dlitem', 'category' => 'dlcat']);
+		$item = $dB->db_fetch_assoc($request);
+		$dB->db_free_result($request);
+		if (!$item || !get_perm((string) $item['access'], 'tp_dlmanager')) {
+			return $txt[$general];
 		}
+		$label = $isCategory ? 'tp-who-download-category' : ($isDownload ? 'tp-who-downloading-item' : 'tp-who-download-item');
+		return sprintf($txt[$label], Article::escapeDisplayTitle($item['name']), (int) $item['id'], $scripturl);
 	}
 
 	public static function hookPreLogStats(&$no_stat_actions)
 	{
-		$no_stat_actions = array_merge($no_stat_actions, ['tpshout' => true]);
+		$shout = $_REQUEST['shout'] ?? '';
+		if (!is_string($shout) || ($shout !== 'admin' && !preg_match('/^show[0-9]+$/D', $shout))) {
+			$no_stat_actions['tpshout'] = true;
+		}
 	}
 
 	public static function hookRedirect(&$setLocation, &$refresh, &$permanent)

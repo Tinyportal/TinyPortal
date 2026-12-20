@@ -26,6 +26,8 @@ if (!defined('SMF')) {
 }
 
 const TP_MENU_ICON_MAX_KB = 1024;
+// Reserved numeric subtype for the protected top-level menu button.
+const TP_PROTECTED_MENU_SUBTYPE = '-2147483648';
 
 // TinyPortal admin
 function TPortalAdmin()
@@ -226,7 +228,7 @@ function TPortalAdmin()
 			],
 			'submissions' => [
 				'lang' => true,
-				'text' => 'tp-tabs4',
+				'text' => 'tp-submissions',
 				'url' => $scripturl . '?action=tpadmin;sa=articles;sa=submission',
 				'active' => $context['TPortal']['subaction'] == 'submission',
 			],
@@ -263,13 +265,13 @@ function TPortalAdmin()
 		$context['TPortal']['subtabs'] = [
 			'categories' => [
 				'lang' => true,
-				'text' => 'tp-tabs5',
+				'text' => 'tp-categories',
 				'url' => $scripturl . '?action=tpadmin;sa=categories',
 				'active' => $tpsub == 'categories',
 			],
 			'addcategory' => [
 				'lang' => true,
-				'text' => 'tp-tabs6',
+				'text' => 'tp-addcategory',
 				'url' => $scripturl . '?action=tpadmin;sa=addcategory',
 				'active' => $tpsub == 'addcategory',
 			],
@@ -475,6 +477,9 @@ function do_menus()
 		$what = filter_var($_GET['linkdelete'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
 		if ($what !== false) {
+			if (tp_is_protected_menu_item_by_id($what)) {
+				fatal_lang_error('tp-menu-protected', false);
+			}
 			if (!$smcFunc['db_transaction']('begin')) {
 				fatal_lang_error('tp-menu-delete-failed', false);
 			}
@@ -565,6 +570,7 @@ function do_menus()
 				'pos' => $p,
 				'type' => $mtype,
 				'IDtype' => $idtype,
+				'protected' => tp_is_protected_menu_item($row),
 				'destination_type' => $mtype === 'menu' ? ($row['value4'] === 'url' ? 'link' : tp_menu_destination($idtype)[0]) : $mtype,
 				'off' => $row['value5'],
 				'sub' => $row['value4'],
@@ -589,6 +595,7 @@ function do_menus()
 						'position' => $row['value7'],
 						'menuicon' => $row['value8'],
 						'subtype' => $row['subtype'],
+						'protected' => tp_is_protected_menu_item($row),
 						'visibility_groups' => explode(',', (string) $row['value9']),
 						'newlink' => $newlink,
 					];
@@ -621,7 +628,7 @@ function do_menus()
 		}
 	}
 
-	if ($context['TPortal']['subaction'] === 'menubox' && isset($_GET['mid']) && $mid == 0) {
+	if (($context['TPortal']['subaction'] === 'menubox' && isset($_GET['mid']) && $mid == 0) || !empty($context['TPortal']['editmenuitem'])) {
 		$context['TPortal']['smf_menu_buttons'] = array_filter(
 			$context['TPortal']['menubox'][0] ?? [],
 			static function ($item) {
@@ -726,6 +733,34 @@ function do_menus()
 }
 
 // articles
+function tp_is_protected_menu_item(array $row): bool
+{
+	return $row['type'] === 'menubox' && (int) $row['subtype2'] === 0
+		&& strpos((string) $row['value3'], 'menu') === 0
+		&& strpos((string) $row['value7'], 'child:') !== 0
+		&& ($row['subtype'] === TP_PROTECTED_MENU_SUBTYPE || strcasecmp((string) $row['value1'], 'TinyPortal') === 0);
+}
+
+function tp_is_protected_menu_item_by_id(int $id): bool
+{
+	global $smcFunc;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT type, subtype, subtype2, value1, value3, value7
+		FROM {db_prefix}tp_variables
+		WHERE id = {int:id} AND type = {string:type}
+		LIMIT 1',
+		['id' => $id, 'type' => 'menubox']
+	);
+	if ($request === false) {
+		fatal_lang_error('tp-menu-protected-check-failed', false);
+	}
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	return $row && tp_is_protected_menu_item($row);
+}
+
 function tp_menu_membergroups(): array
 {
 	global $txt;
@@ -863,6 +898,26 @@ function tp_order_smf_menu_rows(array $items, array $menuButtons)
 	}
 
 	return $rows;
+}
+
+function tp_menu_item_navigation(array $item): array
+{
+	global $context;
+
+	$mid = (int) $item['menuID'];
+	$rows = $mid === 0
+		? tp_order_smf_menu_rows($context['TPortal']['smf_menu_buttons'] ?? [], $context['menu_buttons'] ?? [])
+		: ($context['TPortal']['menubox'][$mid] ?? []);
+	$ids = array_map('intval', array_column($rows, 'id'));
+	$index = array_search((int) $item['id'], $ids, true);
+	if ($index === false) {
+		return [];
+	}
+
+	return [
+		'previous' => $ids[$index - 1] ?? null,
+		'next' => $ids[$index + 1] ?? null,
+	];
 }
 
 function do_articles()
@@ -1190,7 +1245,7 @@ function do_articles()
 	}
 	// show the no category articles?
 	if (isset($_GET['sa']) && $_GET['sa'] == 'strays') {
-		TPadd_linktree($scripturl . '?action=tpadmin;sa=strays', $txt['tp-strays']);
+		TPadd_linktree($scripturl . '?action=tpadmin;sa=strays', $txt['tp-uncategorised']);
 		$show_nocategory = true;
 	}
 
@@ -2481,6 +2536,10 @@ function do_postchecks()
 			$mnewlink = isset($_POST['tp_menu_newlink']) ? $_POST['tp_menu_newlink'] : '0';
 			$parent = $mid === 0 ? ($_POST['tp_menu_parent'] ?? '') : '';
 			$editingId = $from === 'singlemenuedit' ? (int) ($_POST['tpadmin_form_id'] ?? 0) : 0;
+			$isProtected = $editingId > 0 && tp_is_protected_menu_item_by_id($editingId);
+			if ($isProtected && ($mid !== 0 || $parent !== '')) {
+				fatal_lang_error('tp-menu-protected-parent', false);
+			}
 			if (!is_string($parent) || ($parent !== '' && !preg_match('/^(?:item:[1-9][0-9]*|[a-zA-Z0-9_-]+)$/D', $parent))) {
 				fatal_lang_error('tp-menu-invalid-parent', false);
 			}
@@ -2600,7 +2659,8 @@ function do_postchecks()
 					UPDATE {db_prefix}tp_variables
 					SET value1 = {string:name}, value2 = {string:newlink}, value3 = {string:destination},
 						value4 = {string:indent}, subtype2 = {int:menu}, value7 = {string:position}, value8 = {string:icon},
-						value9 = {string:visibility_groups}
+						value9 = {string:visibility_groups},
+						subtype = CASE WHEN {int:protected} = 1 THEN {string:protected_marker} ELSE subtype END
 					WHERE id = {int:id} AND type = {string:type}',
 					[
 						'name' => $mtitle,
@@ -2611,6 +2671,8 @@ function do_postchecks()
 						'position' => $mpos,
 						'icon' => $menuicon,
 						'visibility_groups' => $visibilityGroups,
+						'protected' => (int) $isProtected,
+						'protected_marker' => TP_PROTECTED_MENU_SUBTYPE,
 						'id' => $id,
 						'type' => 'menubox',
 					]
@@ -3353,52 +3415,4 @@ function get_catnames()
 
 		$smcFunc['db_free_result']($request);
 	}
-}
-
-function tp_create_dir($path)
-{
-	global $sourcedir;
-
-	require_once $sourcedir . '/Subs-Package.php';
-
-	// Load up the package FTP information?
-	create_chmod_control();
-
-	if (!mktree($path, 0755)) {
-		deltree($path, true);
-		fatal_error($txt['tp-failedcreatedir'], false);
-	}
-
-	return true;
-}
-
-function tp_delete_dir($path)
-{
-	global $sourcedir;
-
-	require_once $sourcedir . '/Subs-Package.php';
-
-	// Load up the package FTP information?
-	create_chmod_control();
-
-	deltree($path, true);
-
-	return true;
-}
-
-function tp_recursive_copy($src, $dst)
-{
-	$dir = opendir($src);
-	tp_create_dir($dst);
-	while (false !== ($file = readdir($dir))) {
-		if (($file != '.') && ($file != '..')) {
-			if (is_dir($src . '/' . $file)) {
-				tp_recursive_copy($src . '/' . $file, $dst . '/' . $file);
-			}
-			else {
-				copy($src . '/' . $file, $dst . '/' . $file);
-			}
-		}
-	}
-	closedir($dir);
 }

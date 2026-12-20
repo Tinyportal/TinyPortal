@@ -4,24 +4,13 @@
 
 global $scripturl;
 
-//Admin
-$txt['tp-dltabs4'] = 'Admin';
-
-//Settings
-$txt['tp-dltabs1'] = 'Settings';
 $txt['tp-dlscreenshot'] = 'Screenshot';
 
-
-//Admin
-
-//Add/Edit Categories
-$txt['tp-dltabs2'] = 'Add category';
 
 //Upload
 $txt['tp-dl-upload-details'] = 'Download details';
 $txt['tp-dl-upload-ftp-file'] = 'Selected FTP file';
 $txt['tp-dl-upload-choose-category'] = 'Choose a category';
-$txt['tp-dl-upload-appearance'] = 'Appearance';
 $txt['tp-dl-upload-attachment'] = 'Attach to a download';
 $txt['tp-dl-upload-topic'] = 'Support topic';
 $txt['tp-dl-upload-topic-message'] = 'Topic message';
@@ -34,11 +23,7 @@ $txt['tp-dl-upload-category-required'] = 'Choose an available category.';
 $txt['tp-dl-upload-invalid-attachment'] = 'Choose a download in the selected category or leave the attachment empty.';
 $txt['tp-dl-upload-invalid-board'] = 'Choose a forum board where you can post a support topic.';
 $txt['tp-dl-upload-file-too-large'] = 'Choose a file no larger than %s.';
-$txt['tp-dltabs3'] = 'Upload';
-$txt['tp-downloadss1'] = 'Files';
-$txt['tp-dlnotitle'] = '-no title-';
 $txt['tp-dluploadfile'] = 'File to upload:';
-$txt['tp-dlexternalfile'] = 'External URL:';
 $txt['tp-dluploadpic'] = 'Additional picture for screenshot:';
 $txt['tp-dlcreatetopic_announce_desc'] = 'After the download topic is created, SMF opens a screen where you can choose which membergroups receive an email about it. The email is sent only after you confirm.';
 $txt['tp-dlchooseboard'] = 'Choose board to post topic in';
@@ -55,16 +40,6 @@ $txt['tp-dlnoninteger'] = 'Attempt to specify a non-integer value!';
 //Edit file
 $txt['tp-dluploadattach'] = 'Attach to an existing file?';
 $txt['tp-dlnotapprovedyet'] = 'The file is not approved yet.';
-$txt['tp-dlfilenotdel'] = 'Unable to delete the actual file, but the item was deleted.';
-$txt['tp-dl-delete-failed'] = 'The download could not be deleted. Reload the page and try again.';
-
-//Submissions
-$txt['tp-dlsubmissions'] = 'Submissions';
-
-//FTP
-$txt['tp-dlftp'] = 'FTP';
-$txt['tp-ftpfolderdesc'] = 'Using an FTP client you can upload multiple files to the tp-downloads folder on your server. This is the folder used. If you write something in the "New category" field, a new category will be automatically created with that name. Otherwise the file(s) will be assigned to the category selected in the dropdown list. Note that this also acts as a parent category when using new-category option.';
-
 
 //Main
 $txt['tp-recentuploads'] = 'Recent files';
@@ -73,10 +48,7 @@ $txt['tp-mostpop'] = 'Most downloaded files ever';
 
 $txt['tp-dl1file'] = 'File';
 
-$txt['tp-sortby'] = 'Sort by';
-$txt['tp-id'] = 'ID';
 $txt['tp-last_access'] = 'Last access';
-$txt['tp-author_id'] = 'Author';
 $txt['tp-itemlastdownload'] = ' Last accessed';
 $txt['tp-ratedownload'] = 'Give this download a rating of';
 $txt['tp-dlhaverated'] = 'You have rated this item.';
@@ -91,13 +63,7 @@ $txt['tp-searcharea-name'] = 'Search titles';
 $txt['tp-searcharea-descr'] = 'Search descriptions';
 
 //Strings called from source files
-$txt['tp-dladmin'] = 'Administration';
-$txt['tp-dlheader1'] = 'Downloads';
 $txt['tp-mainpage'] = 'Main';
-$txt['tp-dlheader2'] = 'You can create categories here, edit each one with permissions, names and icons and upload files into them. There is also a ftp screen where you can assign pre-uploaded files to a download item or category. Submitted files screen can also be found here, it allows you to either approve or reject (delete) them.';
-$txt['tp-dlheader3'] = 'Manage categories and items in TPdownloads';
-$txt['tp-dl-screenshot-replace-failed'] = 'The screenshot could not be replaced. Reload the page and try again.';
-$txt['tp-dl-screenshot-cleanup-failed'] = 'Could not remove the old download screenshot file: %s.';
 
 //General strings
 $txt['tp-downloadss3'] = 'This is an empty item';
@@ -114,7 +80,6 @@ $txt['tp-secuploadinvalidimage'] = 'Invalid image content.';
 $txt['tp-secuploadnotstored'] = 'Unable to store uploaded file.';
 
 // TPdlmanager
-$txt['tp-tpdlmanager-dlmanageroff'] = 'The TPdownloads module is not active.';
 $txt['tp-tpdlmanager-incategory'] = ' in ';
 $txt['tp-dlsubmitsuccess2'] = 'The upload was successful.';
 $txt['tp-dlsubmitsuccess'] = 'Thanks for your submission. <br><br>The uploaded file will be reviewed by a moderator before appearing in the download section.';

@@ -83,11 +83,39 @@ $txt['tp-who-article-search'] = 'Searching articles.';
 $txt['tp-who-categories'] = 'Viewing an article category page';
 $txt['tp-who-category'] = 'Viewing the category page &quot;<a href="%3$s?cat=%2$s">%1$s</a>&quot;.';
 $txt['tp-who-downloads'] = 'Viewing downloads';
+$txt['tp-who-download-categories'] = 'Viewing a download category.';
+$txt['tp-who-download-category'] = 'Viewing the download category &quot;<a href="%3$s?action=tportal;sa=download;dl=cat%2$s">%1$s</a>&quot;.';
+$txt['tp-who-download-items'] = 'Viewing a download.';
+$txt['tp-who-download-item'] = 'Viewing the download &quot;<a href="%3$s?action=tportal;sa=download;dl=item%2$s">%1$s</a>&quot;.';
+$txt['tp-who-downloading'] = 'Downloading a file.';
+$txt['tp-who-downloading-item'] = 'Downloading &quot;<a href="%3$s?action=tportal;sa=download;dl=item%2$s">%1$s</a>&quot;.';
+$txt['tp-who-download-search'] = 'Searching downloads.';
+$txt['tp-who-download-stats'] = 'Viewing download statistics.';
+$txt['tp-who-upload'] = 'Uploading a file.';
+$txt['tp-who-edit-download'] = 'Editing a download.';
+$txt['tp-who-myarticles'] = 'Viewing their own articles.';
+$txt['tp-who-write-html'] = 'Writing an HTML article.';
+$txt['tp-who-write-bbc'] = 'Writing a BBC article.';
+$txt['tp-who-write-article'] = 'Submitting an article.';
+$txt['tp-who-edit-article'] = 'Editing an article.';
+$txt['tp-who-article-comments'] = 'Viewing or managing article comments.';
+$txt['tp-who-block'] = 'Viewing a TinyPortal block.';
+$txt['tp-who-credits'] = 'Viewing TinyPortal credits.';
+$txt['tp-who-portal'] = 'Viewing TinyPortal.';
+$txt['tp-who-frontpage'] = 'Viewing the TinyPortal front page.';
+$txt['tp-who-admin'] = 'Viewing TinyPortal administration.';
+$txt['tp-who-admin-settings'] = 'Managing TinyPortal settings.';
+$txt['tp-who-admin-articles'] = 'Managing articles.';
+$txt['tp-who-admin-categories'] = 'Managing article categories.';
+$txt['tp-who-admin-blocks'] = 'Managing blocks and panels.';
+$txt['tp-who-admin-menu'] = 'Managing menus.';
+$txt['tp-who-admin-images'] = 'Managing TinyPortal images.';
+$txt['tp-who-admin-downloads'] = 'Managing downloads.';
+$txt['tp-who-admin-shout'] = 'Managing the shoutbox.';
+$txt['tp-who-shout'] = 'Viewing the shoutbox.';
+$txt['tp-who-profile'] = 'Viewing a TinyPortal member profile.';
 $txt['tp-who-forum-index'] = 'Viewing the forum index';
 $txt['whoall_forum'] = 'Viewing the board index';
-$txt['whoall_tpmod_dl'] = 'Viewing the file manager.';
-$txt['whoall_tpmod_dlcat'] = 'Viewing a file category.';
-$txt['whoall_tpmod_dlitem'] = 'Viewing a files item.';
 
 // Articles
 $txt['tp-categorynoarticles'] = 'This category doesn\'t have any articles assigned to it.';
@@ -144,7 +172,6 @@ $txt['tp-guests'] = 'Guests';
 $txt['tp-total'] = 'Total';
 $txt['tp-changetheme'] = 'Change';
 $txt['tp-nothemeschosen'] = 'No themes are chosen';
-$txt['tp-itemviews'] = 'Views';
 // argument(s): forum name, login URL, login JavaScript snippet
 $txt['tp-welcome_guest'] = 'Welcome to <strong>%1$s</strong>. Please <a href="%2$s" onclick="%3$s">login</a>.';
 // argument(s): forum name, login URL, login JavaScript snippet, signup URL
@@ -168,7 +195,6 @@ $txt['tp-searchinbody'] = 'Search in article texts';
 $txt['tp-searchdownloads'] = 'Search Downloads Manager';
 
 // Profile
-$txt['articlesprofile'] = 'Articles';
 $txt['articlesprofile2'] = 'All the articles the member has written. Note that articles currently not active or not approved cannot be viewed from here. These can be accessed from the My articles page in TinyPortal';
 $txt['tp-category'] = 'Category';
 $txt['tpsummary'] = 'Portal summary';
@@ -189,15 +215,13 @@ $txt['tp-prof_allshouts'] = 'Total number of shouts:';
 
 // File Manager
 $txt['tp-downloads'] = 'Downloads';
-$txt['tp-dlmanageroff'] = 'The DL Manager module is not active.';
-$txt['tp-dlsettings'] = 'Settings';
+$txt['tp-dlmanageroff'] = 'The TPdownloads module is not active.';
 $txt['tp-dluploaded'] = 'New upload(s)';
 $txt['tp-uploadedby'] = 'Uploaded by ';
 
 // Shoutbox
 $txt['tp-shoutbox'] = 'TinyPortal shoutbox';
 $txt['tp-shoutboxsettings'] = 'Shoutbox settings';
-$txt['tp-shouts'] = 'Shouts:';
 $txt['shout!'] = 'Shout!';
 $txt['tp-shout-history'] = 'History';
 $txt['tp-shout-refresh'] = 'Refresh';
@@ -228,7 +252,6 @@ $txt['editor_tp_floatright'] = 'Insert float right div';
 
 // Menu texts
 $txt['tp-adminheader1'] = 'Settings & frontpage';
-$txt['tp_menuarticles'] = 'Articles & categories';
 $txt['tp-adminpanels'] = 'Panels & blocks';
 $txt['tp-menumanager'] = 'Menu manager';
 $txt['tp-internalmenu'] = 'SMF Menu';
@@ -238,7 +261,6 @@ $txt['tp-send'] = 'Save';
 $txt['tp-tphelp'] = 'TinyPortal';
 $txt['tp-none'] = '- none -';
 $txt['tp-settings'] = 'Settings';
-$txt['tp-profilesection'] = 'TinyPortal';
 $txt['tp-frontpage'] = 'Frontpage';
 $txt['tp-articles'] = 'Articles';
 $txt['tp-myarticles'] = 'My articles';
@@ -278,8 +300,6 @@ $txt['tp-poster5'] = ' is no longer a member with this community.';
 $txt['tp-error'] = 'TP error';
 $txt['tp-image-upload-type-error'] = 'Choose a JPEG, PNG, or GIF image.';
 $txt['tp-image-upload-failed'] = 'The image could not be uploaded.';
-$txt['tp-showall'] = 'Show all comments';
-$txt['tp-strays'] = 'Uncategorized';
 $txt['tp-submissions'] = 'Submissions';
 $txt['tp-ungroupedmembers'] = 'Ungrouped members';
 $txt['tp-unpublish'] = 'Remove promotion';
@@ -292,16 +312,25 @@ $txt['tp-kb'] = ' Kb';
 $txt['tp-mb'] = ' Mb';
 $txt['tp-gb'] = ' Gb';
 
-// TPprofile
-
 // TPSearch
 $txt['tp-search-no-results'] = 'Sorry, no matches were found';
 
 // TPsubs
+$txt['tp-article-icon-upload-failed'] = 'The article icon could not be uploaded.';
 $txt['tp-adminmenu'] = 'TinyPortal admin menu';
-$txt['tp-tportal-article-icon-upload-failed'] = 'The article icon could not be uploaded.';
 
 // Shared labels and messages
+$txt['tp-sortby'] = 'Sort by';
+$txt['tp-id'] = 'ID';
+$txt['tp-actions'] = 'Actions';
+$txt['tp-member'] = 'Member';
+$txt['tp-no_title'] = '-no title-';
+$txt['tp-block'] = 'Block';
+$txt['tp-appearance'] = 'Appearance';
+$txt['tp-filter'] = 'Filter';
+$txt['tp-article-category'] = 'Article category';
+$txt['tp-cancel'] = 'Cancel';
+$txt['tp-image-too-large'] = 'Choose an image no larger than %d KB.';
 $txt['tp-title'] = 'Title';
 $txt['tp-uncategorised'] = 'Uncategorized';
 $txt['tp-shortname'] = 'Short name';
@@ -319,7 +348,7 @@ $txt['tp-maxsize'] = 'File size limit';
 // Shared download labels and messages
 $txt['tp-dlviews'] = 'Views / downloads';
 $txt['tp-dlfeatured'] = 'Featured download';
-$txt['tp-noneicon'] = 'None';
+$txt['tp-none-value'] = 'None';
 $txt['tp-dluploadtext'] = 'Description';
 $txt['tp-dl-upload-source'] = 'Download source';
 $txt['tp-dl-upload-source-file'] = 'Uploaded file';
@@ -335,7 +364,7 @@ $txt['tp-dlfilesize'] = 'Filesize';
 $txt['tp-dlmorefiles'] = 'Download additional files:';
 $txt['tp-useredit'] = 'Edit file';
 $txt['tp-dlpreview'] = 'View download';
-$txt['tp-dlfilename'] = 'Filename:';
+$txt['tp-filename'] = 'Filename';
 $txt['tp-uploadnewfileexisting'] = 'Upload a new file <br><span class="smalltext"> (the existing file will be replaced.)</span>';
 $txt['tp-uploadnewpicexisting'] = 'Existing screenshot/image';
 $txt['tp-uploadnewpic'] = 'Upload a new image<br><span class="smalltext">(supported extensions: jpg, gif or png. The existing image will be replaced.)</span>';

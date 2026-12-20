@@ -26,9 +26,9 @@ function template_tp_image_manager()
 	$url = $escape($manager['url']);
 	$pageUrl = $escape($manager['page_url']);
 	$filterLabels = [
-		'filename' => 'tp-image-manager-filename',
+		'filename' => 'tp-filename',
 		'size' => 'tp-image-manager-size',
-		'date' => $manager['creation_date'] ? 'tp-image-manager-created' : 'tp-image-manager-modified',
+		'date' => $manager['creation_date'] ? 'tp-created' : 'tp-image-manager-modified',
 	];
 	$session = '<input type="hidden" name="' . $escape($context['session_var']) . '" value="' . $escape($context['session_id']) . '">';
 	$tabs = [];
@@ -66,7 +66,7 @@ function template_tp_image_manager()
 				<input type="hidden" name="image_stem" value="', $escape($confirmation['stem']), '">
 				<input type="hidden" name="image_confirm" value="', $escape($confirmation['token']), '">
 				<button class="button floatnone" type="submit" name="image_action" value="', $escape($confirmation['action']), '">', $txt[$confirmation['action'] === 'rename' ? 'tp-image-manager-confirm-rename' : 'tp-image-manager-confirm-delete'], '</button>
-				<a class="button floatnone" href="', $pageUrl, '">', $txt['tp-image-manager-cancel'], '</a>
+				<a class="button floatnone" href="', $pageUrl, '">', $txt['tp-cancel'], '</a>
 			</form>
 		</div>';
 	}
@@ -103,7 +103,7 @@ function template_tp_image_manager()
 	if ($manager['kind'] === 'quicklist') {
 		echo '
 			<span class="tp-image-manager-member-filter">
-				<label for="tp-image-manager-member">', $txt['tp-listimage-username'], '</label>
+				<label for="tp-image-manager-member">', $txt['tp-member'], '</label>
 			<select id="tp-image-manager-member" name="image_member">
 				<option value="">', $txt['tp-image-manager-all-members'], '</option>';
 		foreach ($manager['members'] as $member => $name) {
@@ -112,7 +112,7 @@ function template_tp_image_manager()
 		echo '</select></span>';
 	}
 	echo '
-			<button class="button floatnone" type="submit">', $txt['tp-image-manager-filter'], '</button>';
+			<button class="button floatnone" type="submit">', $txt['tp-filter'], '</button>';
 	if ($manager['query'] !== '' || $manager['member'] > 0) {
 		echo '<a class="button floatnone" href="', $escape($scripturl . '?action=tpadmin;sa=listimage;kind=' . $manager['kind']
 			. ';image_sort=' . $manager['sort'] . ';image_dir=' . $manager['direction']), '">', $txt['tp-image-manager-reset-filter'], '</a>';
@@ -132,11 +132,11 @@ function template_tp_image_manager()
 			<h4>', sprintf($txt['tp-image-manager-usage-heading'], $escape($manager['usage']['file'])), '</h4>';
 		if ($manager['usage']['objects']) {
 			$types = [
-				'article' => 'tp-image-manager-usage-article',
-				'block' => 'tp-image-manager-usage-block',
+				'article' => 'tp-article',
+				'block' => 'tp-block',
 				'comment' => 'tp-image-manager-usage-comment',
-				'download' => 'tp-image-manager-usage-download',
-				'category' => 'tp-image-manager-usage-category',
+				'download' => 'tp-download',
+				'category' => 'tp-article-category',
 				'menu' => 'tp-image-manager-usage-menu',
 				'setting' => 'tp-image-manager-usage-setting',
 				'shout' => 'tp-image-manager-usage-shout',
@@ -175,13 +175,13 @@ function template_tp_image_manager()
 					</th>';
 	}
 	echo '
-					<th scope="col" class="tp-image-manager-actions">', $txt['tp-image-manager-actions'], '</th>
+					<th scope="col" class="tp-image-manager-actions">', $txt['tp-actions'], '</th>
 				</tr>
 			</thead>
 			<tbody>';
 	foreach ($manager['files'] as $file) {
 		$renaming = !$file['protected'] && $file['usage_url'] === '' && $manager['rename'] === $file['name'];
-		$sizeBytes = comma_format($file['size'], 0) . ' ' . $txt['tp-image-manager-bytes'];
+		$sizeBytes = comma_format($file['size'], 0) . $txt['tp-bytes'];
 		$size = $file['size'] > 100 ? comma_format($file['size'] / 1024, 2) . $txt['tp-kb'] : $sizeBytes;
 		echo '
 				<tr class="windowbg">
@@ -202,11 +202,14 @@ function template_tp_image_manager()
 					<td class="tp-image-manager-column-date">', $file['date'] !== false ? timeformat($file['date']) : '–', '</td>
 					<td class="tp-image-manager-actions">';
 		if ($file['protected'] || $file['usage_url'] !== '') {
+			$lockIcon = $escape($settings['tp_images_url'] . '/TPlock1.png');
 			if ($file['protected']) {
-				echo '<span class="smalltext">', $txt['tp-image-manager-protected'], '</span>';
+				$label = $escape($txt['tp-image-manager-protected']);
+				echo '<button type="button" class="button floatnone tp-admin-icon-button" disabled title="', $label, '"><img src="', $lockIcon, '" alt="', $label, '"></button>';
 			}
 			else {
-				echo '<span class="smalltext"><a href="', $escape($file['usage_url']), '">', $txt['tp-image-manager-used'], '</a></span>';
+				$label = $escape($txt['tp-image-manager-used']);
+				echo '<a class="button floatnone tp-admin-icon-button" href="', $escape($file['usage_url']), '" title="', $label, '"><img src="', $escape($settings['tp_images_url'] . '/TPimage_link.png'), '" alt="', $label, '"></a>';
 			}
 			echo '</td></tr>';
 			continue;
@@ -218,7 +221,7 @@ function template_tp_image_manager()
 		if ($renaming) {
 			echo '
 							<button type="submit" class="button floatnone" name="image_action" value="rename">', $txt['save'], '</button>
-							<a class="button floatnone" href="', $pageUrl, '">', $txt['tp-image-manager-cancel'], '</a>';
+							<a class="button floatnone" href="', $pageUrl, '">', $txt['tp-cancel'], '</a>';
 		}
 		else {
 			echo '

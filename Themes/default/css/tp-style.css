@@ -2204,20 +2204,26 @@ dl.tp_title dd {
 @media (min-width: 900px) {
 	:is(#smf-menu-manager, #menu-manager) .tp-menu-grid {
 		display: grid;
-		grid-template-columns: minmax(0, 28fr) minmax(0, 72fr);
 	}
 
 	:is(#smf-menu-manager, #menu-manager) .tp-menu-details {
 		display: grid !important;
-		grid-template-columns: clamp(6.5rem, 18%, 10rem) minmax(0, 32fr) minmax(0, 11fr) minmax(0, 11fr) minmax(0, 16fr) minmax(7rem, 15fr);
+	}
+
+	#smf-menu-manager .tp-menu-grid {
+		grid-template-columns: minmax(0, 28fr) minmax(0, 61fr) minmax(7rem, 11fr);
+	}
+
+	#smf-menu-manager .tp-menu-details {
+		grid-template-columns: clamp(6.5rem, 21%, 10rem) minmax(0, 32fr) minmax(0, 11fr) minmax(0, 11fr) minmax(0, 16fr);
 	}
 
 	#menu-manager .tp-menu-grid {
-		grid-template-columns: minmax(5em, 7fr) minmax(0, 15fr) minmax(0, 78fr);
+		grid-template-columns: minmax(5em, 7fr) minmax(0, 15fr) minmax(0, 68fr) minmax(7rem, 10fr);
 	}
 
 	#menu-manager .tp-menu-details {
-		grid-template-columns: minmax(0, 13fr) minmax(0, 26fr) minmax(6.5rem, 13fr) minmax(0, 15fr) minmax(0, 15fr) minmax(7rem, 12fr);
+		grid-template-columns: minmax(0, 13fr) minmax(0, 26fr) minmax(6.5rem, 13fr) minmax(0, 15fr) minmax(0, 15fr);
 	}
 
 	#menu-manager .tp-menu-details > .title-admin-area {
@@ -2245,6 +2251,40 @@ dl.tp_title dd {
 		text-align: center !important;
 	}
 
+}
+
+@media (max-width: 899px) {
+	:is(#smf-menu-manager, #menu-manager) .tp-menu-actions-heading {
+		display: none;
+	}
+
+	:is(#smf-menu-manager, #menu-manager) tbody .tp-menu-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) max-content;
+		column-gap: .5rem;
+		align-items: start;
+	}
+
+	#menu-manager tbody .tp-menu-grid {
+		grid-template-columns: max-content minmax(0, 1fr) max-content;
+	}
+
+	:is(#smf-menu-manager, #menu-manager) .tp-menu-grid > .adm-name {
+		min-width: 0;
+		width: auto !important;
+		overflow-wrap: anywhere;
+	}
+
+	:is(#smf-menu-manager, #menu-manager) .tp-menu-grid > .tp-menu-actions {
+		grid-column: -2 / -1;
+		grid-row: 1;
+		justify-self: end;
+		align-self: center;
+	}
+
+	:is(#smf-menu-manager, #menu-manager) .tp-menu-grid > :is(.clickme, .tp-menu-details) {
+		grid-column: 1 / -1;
+	}
 }
 
 #single-menus table.table_grid td {
@@ -2375,20 +2415,20 @@ dl.tp_title dd {
 
 	.tp-article-category-list tbody .tp_flexrow {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: minmax(0, 1fr) max-content;
 	}
 
 	.tp-article-category-list tbody .tp-list-article-count {
+		grid-column: 1 / -1;
+		grid-row: 2;
 		text-align: right;
 	}
 
 	.tp-article-category-list .tp_flexrow > .tp-list-actions {
-		grid-column: 1 / -1;
+		grid-column: 2;
+		grid-row: 1;
+		justify-self: end;
 		width: auto;
-	}
-
-	.tp-article-category-list .tp_flexrow > .tp-list-actions > .button {
-		flex: 1 1 0;
 	}
 
 	.tp-article-category-list .tp_catname {
@@ -2486,6 +2526,35 @@ dl.tp_title dd {
 
 	#tpadmin .tp-download-category-list thead .tp_pos {
 		min-width: max-content;
+	}
+}
+
+@media (max-width: 899px) {
+	#tpadmin :is(.tp-download-category-list, .tp-download-file-list:not(.tp-download-submission-list)) tbody .tp_admflexbox {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) max-content;
+		column-gap: .5rem;
+		align-items: start;
+	}
+
+	#tpadmin :is(.tp-download-category-list, .tp-download-file-list:not(.tp-download-submission-list)) tbody :is(.tp_admfirst, .tp_name) {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	#tpadmin :is(.tp-download-category-list, .tp-download-file-list:not(.tp-download-submission-list)) .tp_admlast {
+		grid-column: 1 / -1;
+	}
+
+	#tpadmin :is(.tp-download-category-list, .tp-download-file-list:not(.tp-download-submission-list)) .tp-download-list-actions {
+		grid-column: 2;
+		grid-row: 1;
+		justify-self: end;
+		align-self: center;
+	}
+
+	#tpadmin :is(.tp-download-category-list, .tp-download-file-list:not(.tp-download-submission-list)) .tp-download-list-actions .size-on-responsive {
+		float: none;
 	}
 }
 

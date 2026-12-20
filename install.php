@@ -543,9 +543,11 @@ if ($convertmenus) {
 	updateMenuIconNames();
 }
 elseif (!$row) {
-	installDefaultSmfMenu();
 	installDefaultArticleCategory();
 }
+
+// Create the default SMF menu if the TinyPortal button is missing.
+installDefaultSmfMenu();
 
 // now we process all settings
 $settings_array = [
@@ -1467,20 +1469,23 @@ function installDefaultSmfMenu()
 {
 	global $smcFunc, $render;
 
-	// Existing menu rows can survive a reinstall or an interrupted installation.
+	// If the TinyPortal top-level button exists, preserve its custom configuration.
 	$request = $smcFunc['db_query']('', '
 		SELECT id FROM {db_prefix}tp_variables
 		WHERE type = {string:type} AND subtype2 = 0
+			AND (LOWER(value1) = {string:name} OR subtype = {string:protected_marker})
+			AND value3 LIKE {string:menu}
+			AND (value7 IS NULL OR value7 NOT LIKE {string:child})
 		LIMIT 1',
-		['type' => 'menubox']
+		['type' => 'menubox', 'name' => 'tinyportal', 'protected_marker' => '-2147483648', 'menu' => 'menu%', 'child' => 'child:%']
 	);
 	if ($request === false) {
 		$render .= '<li>Could not check the existing SMF menu items.</li>';
 		return;
 	}
-	$hasMenuItems = $smcFunc['db_fetch_assoc']($request);
+	$hasTinyPortalButton = $smcFunc['db_fetch_assoc']($request);
 	$smcFunc['db_free_result']($request);
-	if ($hasMenuItems) {
+	if ($hasTinyPortalButton) {
 		return;
 	}
 
@@ -1506,7 +1511,7 @@ function installDefaultSmfMenu()
 	try {
 		$parentId = (int) $smcFunc['db_insert'](
 			'INSERT', '{db_prefix}tp_variables', $columns,
-			['TinyPortal', '0', 'menu#', 'menubox', '0', 0, '0', 'calendar', 'menu_tp.png', 0, ''],
+			['TinyPortal', '0', 'menu#', 'menubox', '0', 0, '-2147483648', 'calendar', 'menu_tp.png', 0, ''],
 			['id'], 1
 		);
 		if ($parentId <= 0) {

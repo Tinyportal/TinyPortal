@@ -234,7 +234,7 @@ function template_tpshout_admin()
 	}
 	echo '
 					</select>
-					<button type="submit" class="button floatnone">', $txt['tp-shoutbox-filter-apply'], '</button>
+					<button type="submit" class="button floatnone">', $txt['tp-filter'], '</button>
 					</div>';
 	if (!empty($context['TPortal']['shoutbox_filter_label'])) {
 		echo '<div class="tp-shout-admin-filter-status">',
@@ -256,7 +256,7 @@ function template_tpshout_admin()
 			$blockTitles[] = $title . ' (#' . $id . ')';
 		}
 		echo '<p class="tp_pad">', $txt['tp-shoutbox-filter-blocks'], ' ',
-			$blockTitles ? implode(', ', $blockTitles) : $txt['tp-shoutbox-filter-no-blocks'], '</p>';
+			$blockTitles ? implode(', ', $blockTitles) : $txt['tp-none-value'], '</p>';
 	}
 	echo '
 	<form class="tborder" accept-charset="', $context['character_set'], '" name="TPadmin" action="', htmlspecialchars($context['TPortal']['admin_shoutbox_save_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '" method="post">
@@ -290,7 +290,7 @@ function template_tpshout_admin()
 								', $admin_shouts['poster'], ' <span class="tp-shout-admin-time">', $admin_shouts['time'], '</span><br>
 								[', htmlspecialchars((string) $admin_shouts['ip'], ENT_QUOTES, 'UTF-8'), ']
 								<details class="tp_form_section">
-									<summary>', $txt['tp-shoutbox-filter-apply'], '</summary>
+									<summary>', $txt['tp-filter'], '</summary>
 									', $admin_shouts['sort_shoutbox_id'], '<br>
 									', $admin_shouts['sort_member'], '<br>
 									', $admin_shouts['sort_ip'], '

@@ -5,7 +5,6 @@
 // Menu
 $txt['tp-artsettings'] = 'Article settings';
 $txt['tp-articles-in-category'] = 'Articles in category %s';
-$txt['tp-tabs4'] = 'Submissions';
 $txt['tp-addmenu'] = 'Add menu';
 $txt['custom_modules'] = 'TP modules';
 $txt['tp-dlmanager'] = 'TPdownloads';
@@ -126,8 +125,6 @@ $txt['tp-articles_headerstyle'] = 'Title style for articles';
 $txt['tp-articles_divbody'] = 'Frame style for articles';
 
 // Navigation links
-$txt['tp-tabs5'] = 'Categories';
-$txt['tp-tabs6'] = 'Add category';
 $txt['tp-tabs11'] = 'Cat list';
 $txt['tp-tabs2'] = '+HTML';
 $txt['tp-tabs3'] = '+PHP';
@@ -203,12 +200,6 @@ $txt['tp-articleoptions15'] = 'Allow to comment';
 $txt['tp-articleoptions14'] = 'Display comments underneath article';
 
 $txt['tp-paneloff'] = '<i>The panel is switched off</i>';
-$txt['tp-articleoptions8'] = 'Display left panel';
-$txt['tp-articleoptions7'] = 'Display right panel';
-$txt['tp-articleoptions10'] = 'Display top panel';
-$txt['tp-articleoptions6'] = 'Display center panel';
-$txt['tp-articleoptions11'] = 'Display lower panel';
-$txt['tp-articleoptions9'] = 'Display bottom panel';
 $txt['tp-articleoptions24'] = 'Use settings from category instead!';
 
 $txt['tp-others'] = 'Others';
@@ -227,13 +218,11 @@ $txt['tp-createnew2'] = 'Approve and assign selected to a new category -> ';
 $txt['tp-approveto'] = 'Approve and assign to ';
 
 // Submissions
-$txt['tp-submissionsettings'] = 'Submissions';
 $txt['tp-helpsubmissions'] = 'Articles that have been submitted or updated by members and need to be approved by an administrator. Unless a member is part of a membergroup that has permission to submit or update without approval all new articles and article updates must be approved prior to publication.';
 $txt['tp-nosubmissions'] = 'Currently there are no submissions awaiting approval.';
 
 // Icons
 $txt['tp-adminiconsinfo'] = 'Article icons may be uploaded as PNG, JPG or GIF files, max-size: %d KB. Images will be resized so the shortest side is %d px, while retaining aspect ratio. Note that the top area of the image will be used as article icon.';
-$txt['tp-article-icon-upload-failed'] = 'The article icon could not be uploaded.';
 
 // Add-Edit Article Category
 $txt['tp-editcategory'] = 'Edit article category';
@@ -296,8 +285,6 @@ $txt['tp-panelstylehelp'] = 'Default style for the blocks in the panel';
 $txt['tp-panelstylehelpdesc'] = 'This setting determines the default style used for displaying blocks in this panel. If a specific style is chosen for a block in the block settings, the block style will take priority over any panel style chosen here.';
 
 // Navigation links called from source files
-$txt['tp-allpanels'] = 'Panels';
-$txt['tp-allblocks'] = 'Blocks';
 $txt['tp-addarticle'] = 'Add article';
 $txt['tp-addarticle-in-category'] = 'Add article in category %s';
 $txt['tp-permissions'] = 'Permissions';
@@ -363,7 +350,6 @@ $txt['tp-hideunder900'] = 'Hide at screen width under 900px';
 $txt['tp-hideover600'] = 'Hide at screen width 600px or more';
 $txt['tp-hideover900'] = 'Hide at screen width 900px or more';
 
-$txt['tp-actions'] = 'Actions';
 $txt['tp-blockstylehelpdesc'] = 'This setting determines the style used for displaying the block. If a specific style is chosen for a block, the block style will take priority over the panel style.';
 $txt['tp-langhelp'] = 'Language specific titles';
 $txt['tp-membergrouphelp'] = 'Choose the membergroups that will able to see this block';
@@ -389,7 +375,6 @@ $txt['tp-allboards'] = 'Display on all boards';
 
 // Block overview
 $txt['tp-block-management'] = 'Block Management';
-$txt['tp-block-section-appearance'] = 'Appearance';
 $txt['tp-block-section-visibility'] = 'Visibility';
 $txt['tp-activate'] = 'Activate';
 $txt['tp-use-article-scheduling'] = 'Use article scheduling';
@@ -430,7 +415,6 @@ $txt['tp-block-publications-help'] = 'View the saved schedule for each block. St
 $txt['tp-block-publications-disabled'] = 'Block scheduling is disabled. Saved schedules are shown below and are currently ignored.';
 $txt['tp-block-publications-empty'] = 'There are no blocks to display.';
 $txt['tp-block-publications-unknown-panel'] = 'Unknown panel';
-$txt['tp-block-publications-block'] = 'Block';
 $txt['tp-block-publications-ignored'] = 'Scheduling disabled';
 $txt['tp-block-publications-within'] = 'Within publication period';
 $txt['tp-block-publications-outside'] = 'Outside publication period';
@@ -444,7 +428,6 @@ $txt['tp-editblock'] = 'Edit block';
 $txt['tp-blocknotice'] = 'NB! The type of block has changed.<br>Please save first to see the new options!';
 $txt['tp-blockcodes'] = 'Insert block code snippet';
 $txt['tp-blockcodes_overwrite'] = 'Overwrite?';
-$txt['tp-no_title'] = '-no title-';
 $txt['tp-publication-mode'] = 'Publication schedule';
 $txt['tp-block-section-placement'] = 'Placement';
 $txt['tp-noaccess'] = 'This block is not set to display on any page or section yet.';
@@ -547,7 +530,6 @@ $txt['tp-showstatsbox'] = 'Display these stats in the article/downloads box';
 $txt['tp-showuserbox'] = 'Display these items in the statbox';
 $txt['tp-userbox5'] = 'Member stats';
 $txt['tp-userbox6'] = 'Online users';
-$txt['tp-userbox7'] = 'Forum stats';
 $txt['tp-showuserbox2'] = 'Display these items in the userbox';
 $txt['tp-userbox1'] = 'Avatar (if any)';
 $txt['tp-userbox2'] = 'Logged-in time';
@@ -579,14 +561,11 @@ $txt['tp-block-unread-page'] = 'Unread';
 $txt['tp-addmenuitem'] = 'Add menu item';
 $txt['tp-new-menu'] = 'New menu';
 $txt['tp-new-menu-item'] = 'New menu item';
-$txt['tp-menu-cancel'] = 'Cancel';
 $txt['tp-menu-add-to'] = 'Add to';
 $txt['tp-menu-destination'] = 'Destination';
 $txt['tp-menu-url'] = 'URL';
-$txt['tp-menu-article-category'] = 'Article category';
 $txt['tp-menu-select-article'] = 'Select an article';
 $txt['tp-menu-select-category'] = 'Select a category';
-$txt['tp-menu-download'] = 'Download';
 $txt['tp-menu-download-category'] = 'Download category';
 $txt['tp-menu-article-search'] = 'Article Search';
 $txt['tp-menu-download-search'] = 'Download Search';
@@ -615,7 +594,6 @@ $txt['tp-menu-icon'] = 'Menu icon';
 $txt['tp-menu-icon-upload'] = 'Upload a menu icon';
 $txt['tp-menu-icon-upload-help'] = 'PNG, JPEG or GIF, up to %d KB. The image is converted to a 16 × 16 PNG.';
 $txt['tp-menu-icon-uploading'] = 'Uploading icon…';
-$txt['tp-menu-icon-upload-too-large'] = 'Choose an image no larger than %d KB.';
 $txt['tp-menu-icon-upload-failed'] = 'The menu icon could not be uploaded. Choose a valid PNG, JPEG or GIF and try again.';
 $txt['tp-windowopen'] = 'Open in';
 $txt['tp-sitemap_on'] = 'Sitemap?';
@@ -626,11 +604,16 @@ $txt['tp-link'] = 'Link';
 $txt['tp-windowmenu'] = 'New window';
 $txt['tp-nowindowmenu'] = 'Same window';
 $txt['tp-suremenu'] = 'Are you sure you want to delete this item?';
+$txt['tp-menu-protected'] = 'The TinyPortal menu button is protected and cannot be deleted.';
+$txt['tp-menu-protected-check-failed'] = 'Could not check whether the menu item is protected. Please try again.';
+$txt['tp-menu-protected-parent'] = 'The protected TinyPortal menu button must remain a top-level SMF menu item.';
 $txt['tp-menu-delete-failed'] = 'The menu item could not be deleted. Please try again.';
 $txt['tp-nomenuitem'] = 'There are no items in this menu.';
 $txt['tp-smf-menu-help'] = 'Manage the buttons that appear in the SMF forum navigation. Select a button name to edit its destination, placement, or icon.';
 $txt['tp-helpmenus'] = 'Edit the <strong>SMF Menu</strong> to add buttons to the forum navigation. To create a menu for a TinyPortal block, enter its name in the last row and select <strong>Add menu</strong>. Use the block settings to choose where those menus appear and which membergroups can see them.';
 $txt['tp-editmenu'] = 'Edit menu item';
+$txt['tp-menu-previous-item'] = 'Previous menu item';
+$txt['tp-menu-next-item'] = 'Next menu item';
 $txt['tp-showmenus'] = 'Use menu';
 $txt['tp-showmenustyle'] = 'Menu style';
 $txt['tp-menu-icon2'] = 'Choose or upload an image for this button in the <strong>SMF Menu</strong>. An uploaded icon is selected and previewed automatically. Save the menu item to use it. Choose <em>None</em> to display the button without an image.';
@@ -644,8 +627,6 @@ $txt['tp-shoutbox_direction'] = 'Position of new messages';
 $txt['tp-shoutbox_directiontop'] = 'Top';
 $txt['tp-shoutbox_directionbottom'] = 'Bottom';
 $txt['tp-shoutbox_barposition'] = 'Position of the post bar';
-$txt['tp-shoutbox_barpositiontop'] = 'Top';
-$txt['tp-shoutbox_barpositionbottom'] = 'Bottom';
 $txt['tp-shoutboxsettingsinfo'] = 'The settings on this page apply to all shoutboxes in your forum. If you have multiple shoutbox blocks, these settings apply to all.';
 $txt['tp-shoutbox_showsmile'] = 'Display smilies buttons';
 $txt['tp-shoutbox_showicons'] = 'Display BBC buttons';
@@ -675,12 +656,9 @@ $txt['tp-shoutmessages'] = 'Shout messages';
 
 // Shoutbox admin
 $txt['tp-shoutbox_id'] = 'Shoutbox id';
-$txt['tp-shoutbox-filter-apply'] = 'Filter';
 $txt['tp-shoutbox-filter-blocks'] = 'Blocks using this shoutbox';
-$txt['tp-shoutbox-filter-no-blocks'] = 'None';
 $txt['tp-shoutboxadmin'] = 'Shoutbox administration';
 $txt['tp-shoutboxadmininfo'] = 'Edit or remove messages from all shoutboxes. Use the shoutbox selector above the list or open Filter beside a message to filter by shoutbox, member, or IP address.';
-$txt['tp-member'] = 'Member';
 $txt['tp-IP'] = 'IP address';
 $txt['tp-shoutboxitems'] = 'Edit/Remove last shouts';
 $txt['tp-filtered'] = 'Filtered';
@@ -719,12 +697,12 @@ $txt['tp-shortnamedesc'] = 'Here you can create \'meaningful URLs\': specify a s
 $txt['tp_article_import_hint'] = 'Use the name of an HTML file in tp-files/tp-articles/imported.';
 
 // TParticle
-$txt['tp-tportaladmin-panels'] = 'Panels';
 $txt['tp_article_code_readonly'] = 'Only forum administrators can edit the code of this PHP article.';
 
-// TPBlockLayout
-
 // TPdladmin
+$txt['tp-dladmin'] = 'Administration';
+$txt['tp-dlheader2'] = 'You can create categories here, edit each one with permissions, names and icons and upload files into them. There is also a ftp screen where you can assign pre-uploaded files to a download item or category. Submitted files screen can also be found here, it allows you to either approve or reject (delete) them.';
+$txt['tp-dlheader3'] = 'Manage categories and items in TPdownloads';
 $txt['tp-showdownload'] = 'Show TPdownloads';
 $txt['tp-dlallowedtypes'] = 'Allowed file extensions';
 $txt['tp-dlmustapprove'] = 'Require approval for new uploads';
@@ -733,8 +711,6 @@ $txt['tp-dlwysiwyg'] = 'Show text editor';
 $txt['tp-dl-editor-help'] = 'Choose the editor used for downloads. The introduction switches immediately. Existing download descriptions may need adjustment after you change the editor format.';
 $txt['tp-dlintrotext'] = 'Text for introduction';
 $txt['tp-dluseformat'] = 'Show filesize in format';
-$txt['tp-tportaladmin-mb'] = ' Mb';
-$txt['tp-tportaladmin-gb'] = ' Gb';
 $txt['tp-dlusescreenshot'] = 'Use screenshot instead of icon where available';
 $txt['tp-dlscreenshotsize1'] = 'Resize screenshot for thumbnail';
 $txt['tp-dlscreenshotsize2'] = 'Resize screenshot for featured';
@@ -743,10 +719,13 @@ $txt['tp-dl-section-publication'] = 'Publication';
 $txt['tp-dl-allow-topic'] = 'Allow topic to be created';
 $txt['tp-dl-allow-topic-help'] = 'Lets members with permission to create support topics choose to create one when uploading a download. Select at least one forum board below to make this option available.';
 $txt['tp-dlcreatetopicboards'] = 'Boards to use for support topics';
-$txt['tp-dl-edit-url'] = 'External URL';
 $txt['tp-dl-edit-file-required'] = 'Choose an existing file or upload a replacement.';
 $txt['tp-dl-edit-linked'] = 'Linked downloads';
 $txt['tp-dl-edit-delete'] = 'Delete download';
+$txt['tp-dlfilenotdel'] = 'Unable to delete the actual file, but the item was deleted.';
+$txt['tp-dl-delete-failed'] = 'The download could not be deleted. Reload the page and try again.';
+$txt['tp-dl-screenshot-replace-failed'] = 'The screenshot could not be replaced. Reload the page and try again.';
+$txt['tp-dl-screenshot-cleanup-failed'] = 'Could not remove the old download screenshot file: %s.';
 $txt['tp-dl-edit-delete-help'] = 'Once you delete a download, there is no going back. Please be certain.';
 $txt['tp-dlusefeatured'] = 'Show featured file on main page of TPdownloads';
 $txt['tp-dluselatest'] = 'Show recent files';
@@ -756,7 +735,6 @@ $txt['tp-dllimitlength'] = 'Characters to display per download on category page'
 $txt['tp-tportaladmin-dltabs4'] = 'Admin';
 $txt['tp-helpdownload1'] = 'These are your main download categories with the number of files each category holds. Selecting a category will bring you to the list of files for that category. The actions icons allow you to view the category page or directly edit the category settings.';
 $txt['tp-dlsubmitted'] = 'Approval';
-$txt['tp-dledit'] = 'Actions';
 $txt['tp-dlviewcat'] = 'View files in this category';
 $txt['tp-tportaladmin-confirmdelete'] = 'Are you sure you want to delete?';
 $txt['tp-nocats'] = 'No categories found.';
@@ -764,12 +742,12 @@ $txt['tp-helpdownload2'] = 'This page shows all list of all files in the chosen 
 $txt['tp-dlfile'] = 'Filename / uploader';
 $txt['tp-authorby'] = 'by';
 $txt['tp-dlmaxerror'] = 'The maximum size for an uploaded file is %1$d %2$s.';
-$txt['tp-tportaladmin-dlsubmissions'] = 'Submissions';
 $txt['tp-helpdlsubmissions'] = 'Downloads that have been submitted by members need to be approved by an administrator and assigned to a category.';
 $txt['tp-tportaladmin-dlftp'] = 'FTP';
 $txt['tp-assignftp'] = 'Here you can add unassigned files to TPdownloads: by using the links behind each file, you can select individual files to directly create a download item. If you wish to process multiple files at once you can use the checkboxes.';
 $txt['tp-ftpstrays'] = 'Assign new files in the tp_dlmanager table';
 $txt['tp-ftpfolder'] = 'FTP folder';
+$txt['tp-ftpfolderdesc'] = 'Using an FTP client you can upload multiple files to the tp-downloads folder on your server. This is the folder used. If you write something in the "New category" field, a new category will be automatically created with that name. Otherwise the file(s) will be assigned to the category selected in the dropdown list. Note that this also acts as a parent category when using new-category option.';
 $txt['tp-adminftp_nonewfiles'] = 'No files were added: no category specified.';
 $txt['tp-adminftp_newfiles'] = 'Files were added successfully. ';
 $txt['tp-adminftp_newfilescat'] = 'Check out the category they were inserted into.';
@@ -778,15 +756,7 @@ $txt['tp-adminftp_newfileview'] = 'Check out the new download.';
 $txt['tp-dlmakeitem'] = 'Process';
 $txt['tp-noftpstrays'] = 'There are no files that are not assigned in the tp_dlmanager table.';
 $txt['tp-assigncatparent'] = 'Assign to / Parent category -> ';
-$txt['tp-newcatassign'] = 'New category';
 $txt['tp-submitftp'] = 'Process selected';
 $txt['tp-dlcatedit'] = 'Edit category';
 $txt['tp-dlparent'] = 'Parent category';
 $txt['tp-dlnocategory'] = '- no category -';
-$txt['tp-dlaccess'] = 'Membergroups that can see this category';
-$txt['tp-dlcatadd'] = 'Add category';
-
-// TPortalAdmin
-$txt['tp-tpadmin'] = 'TP admin';
-$txt['tp-tportaladmin-noname'] = '-no name-';
-$txt['tp-tportaladmin-blockoverview'] = 'Block access';

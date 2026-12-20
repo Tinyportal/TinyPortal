@@ -124,6 +124,10 @@ function articleShowComments()
 {
 	global $smcFunc, $scripturl, $user_info, $txt, $context;
 
+	if (loadLanguage('TParticle') == false) {
+		loadLanguage('TParticle', 'english');
+	}
+
 	require_once SOURCEDIR . '/TPSubs.php';
 
 	$tpstart = max(0, (int) ($context['TPortal']['mystart'] ?? 0));
@@ -205,9 +209,6 @@ function articleShowComments()
 	($showall ? ($context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=showcomments;showall', $tpstart, $check[0], $comments_per_page)) : '');
 	loadTemplate('TParticle');
 	$context['sub_template'] = 'showcomments';
-	if (loadLanguage('TParticle') == false) {
-		loadLanguage('TParticle', 'english');
-	};
 }
 
 function articleDeleteComment()
@@ -722,7 +723,7 @@ function tp_prepare_article_publications()
 
 	$categories = $context['TPortal']['catnames'];
 	asort($categories, SORT_NATURAL | SORT_FLAG_CASE);
-	$categories[0] = $txt['tp-strays'];
+	$categories[0] = $txt['tp-uncategorised'];
 
 	$requested = $_GET['category'] ?? '';
 	$selected = is_string($requested) && ctype_digit($requested) && isset($categories[(int) $requested])

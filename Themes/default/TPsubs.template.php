@@ -903,7 +903,7 @@ function TPortal_module()
 								<div>' . $txt['tp-uploadedby'] . ' <span class="tp-strong">' . $item['author'] . '</span></div>
 								<div>' . $item['date'] . '</div>
 								<div>' . $txt['tp-downloads'] . ': <span class="tp-strong">' . $item['downloads'] . '</span></div>
-								<div>' . $txt['tp-itemviews'] . ': <span class="tp-strong">' . $item['views'] . '</span></div>
+								<div>' . $txt['tp-views'] . ': <span class="tp-strong">' . $item['views'] . '</span></div>
 							</div>
 						</div>
 					</div>';
@@ -922,7 +922,7 @@ function TPortal_module()
 							<div class="tp_dltitle"><a href="' . $item['href'] . '">' . htmlspecialchars((string) $item['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</a></div>
 							<div class="tp_dlinfo">
 								<div>' . $txt['tp-downloads'] . ': <span class="tp-strong">' . $item['downloads'] . '</span></div>
-								<div>' . $txt['tp-itemviews'] . ': <span class="tp-strong">' . $item['views'] . '</span></div>
+								<div>' . $txt['tp-views'] . ': <span class="tp-strong">' . $item['views'] . '</span></div>
 								<div>' . $txt['tp-uploadedby'] . ' <span>' . $item['author'] . '</span></div>
 								<div>' . $item['date'] . '</div>
 							</div>
@@ -942,7 +942,7 @@ function TPortal_module()
 						<div class="tp_dldetails">
 							<div class="tp_dltitle"><a href="' . $item['href'] . '">' . htmlspecialchars((string) $item['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</a></div>
 							<div class="tp_dlinfo">
-								<div>' . $txt['tp-itemviews'] . ': <span class="tp-strong">' . $item['views'] . '</span></div>
+								<div>' . $txt['tp-views'] . ': <span class="tp-strong">' . $item['views'] . '</span></div>
 								<div>' . $txt['tp-downloads'] . ': <span class="tp-strong">' . $item['downloads'] . '</span></div>
 								<div>' . $txt['tp-uploadedby'] . ' <span class="tp-strong">' . $item['author'] . '</span></div>
 								<div>' . $item['date'] . '</div>
@@ -2877,7 +2877,7 @@ function template_tp_article_icon_upload_attributes()
 		. ' data-tp-article-icon-url="' . htmlspecialchars($scripturl . '?action=tportal;sa=uploadarticleicon', ENT_QUOTES, 'UTF-8') . '"'
 		. ' data-tp-session-var="' . htmlspecialchars($context['session_var'], ENT_QUOTES, 'UTF-8') . '"'
 		. ' data-tp-session-id="' . htmlspecialchars($context['session_id'], ENT_QUOTES, 'UTF-8') . '"'
-		. ' data-tp-upload-failed="' . htmlspecialchars($txt['tp-tportal-article-icon-upload-failed'], ENT_QUOTES, 'UTF-8') . '"';
+		. ' data-tp-upload-failed="' . htmlspecialchars($txt['tp-article-icon-upload-failed'], ENT_QUOTES, 'UTF-8') . '"';
 }
 
 function TPwysiwyg($textarea, $body, $upload = true, $uploadname = false, $use = 1, $uploadInPlace = false, $fieldName = null)

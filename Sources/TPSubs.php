@@ -899,13 +899,13 @@ function TP_fetchprofile_areas2($member_id)
 
 	if (!$user_info['is_guest'] && (($context['user']['is_owner'] && allowedTo('profile_view_own')) || allowedTo(['profile_view_any', 'moderate_forum', 'manage_permissions', 'tp_dlmanager', 'tp_blocks', 'tp_articles', 'tp_gallery', 'tp_linkmanager']))) {
 		$context['profile_areas']['tinyportal'] = [
-			'title' => $txt['tp-profilesection'],
+			'title' => $txt['tp-tphelp'],
 			'areas' => []
 		];
 
 		$context['profile_areas']['tinyportal']['areas']['tp_summary'] = '<a href="' . $scripturl . '?action=profile;u=' . $member_id . ';sa=tp_summary">' . $txt['tpsummary'] . '</a>';
 		if ($context['user']['is_owner'] || allowedTo('tp_articles')) {
-			$context['profile_areas']['tinyportal']['areas']['tp_articles'] = '<a href="' . $scripturl . '?action=profile;u=' . $member_id . ';sa=tp_articles">' . $txt['articlesprofile'] . '</a>';
+			$context['profile_areas']['tinyportal']['areas']['tp_articles'] = '<a href="' . $scripturl . '?action=profile;u=' . $member_id . ';sa=tp_articles">' . $txt['tp-articles'] . '</a>';
 		}
 		if (($context['user']['is_owner'] || allowedTo('tp_dlmanager')) && $context['TPortal']['show_download']) {
 			$context['profile_areas']['tinyportal']['areas']['tp_download'] = '<a href="' . $scripturl . '?action=profile;u=' . $member_id . ';sa=tp_download">' . $txt['downloadsprofile'] . '</a>';
@@ -1500,7 +1500,7 @@ function TPadminIndex($tpsub = '', $module_admin = false)
 				'is_selected' => (substr($tpsub, 0, 11) == 'editarticle' || in_array($tpsub, ['articles', 'addarticle', 'addarticle_php', 'addarticle_bbc', 'addarticle_import', 'strays', 'submission'])),
 			],
 			'categories' => [
-				'title' => $txt['tp-tabs5'],
+				'title' => $txt['tp-categories'],
 				'description' => $txt['tp-articledesc2'],
 				'href' => $scripturl . '?action=tpadmin;sa=categories',
 				'is_selected' => in_array($tpsub, ['categories', 'addcategory', 'clist']),
@@ -1517,13 +1517,13 @@ function TPadminIndex($tpsub = '', $module_admin = false)
 	if (allowedTo('tp_blocks')) {
 		$context['admin_tabs']['tp_blocks'] = [
 			'panelsettings' => [
-				'title' => $txt['tp-allpanels'],
+				'title' => $txt['tp-panels'],
 				'description' => $txt['tp-paneldesc1'],
 				'href' => $scripturl . '?action=tpadmin;sa=panels',
 				'is_selected' => $tpsub == 'panels',
 			],
 			'blocks' => [
-				'title' => $txt['tp-allblocks'],
+				'title' => $txt['tp-blocks'],
 				'description' => $txt['tp-blocksdesc1'],
 				'href' => $scripturl . '?action=tpadmin;sa=blocks',
 				'is_selected' => $tpsub == 'blocks',
@@ -2347,7 +2347,7 @@ function tp_profile_articles($member_id)
 {
 	global $txt, $context, $scripturl, $smcFunc;
 
-	$context['page_title'] = $txt['articlesprofile'];
+	$context['page_title'] = $txt['tp-articles'];
 	$context['TPortal']['memID'] = $member_id;
 
 	$tpArticle = TPArticle::getInstance();
@@ -2463,7 +2463,7 @@ function tp_profile_articles($member_id)
 
 	// Create the tabs for the template.
 	$context[$context['profile_menu_name']]['tab_data'] = [
-		'title' => $txt['articlesprofile'],
+		'title' => $txt['tp-articles'],
 		'description' => $txt['articlesprofile2'],
 		'tabs' => [
 			'articles' => [],
@@ -2636,7 +2636,7 @@ function tp_articles($memID)
 	global $txt, $context;
 	TP_article_categories();
 	loadtemplate('TPprofile');
-	$context['page_title'] = $txt['articlesprofile'];
+	$context['page_title'] = $txt['tp-articles'];
 	tp_profile_articles($memID);
 }
 

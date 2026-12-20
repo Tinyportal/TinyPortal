@@ -86,8 +86,8 @@ function template_main()
 					</dt>
 					<dd>
 						<input type="radio" id="tp_dl_fileprefix1" name="tp_dl_fileprefix" value="K" ', $context['TPortal']['dl_fileprefix'] == 'K' ? 'checked' : '' ,'><label for="tp_dl_fileprefix1">' . $txt['tp-kb'] . '</label>
-						<input type="radio" id="tp_dl_fileprefix2" name="tp_dl_fileprefix" value="M" ', $context['TPortal']['dl_fileprefix'] == 'M' ? 'checked' : '' ,'><label for="tp_dl_fileprefix2">' . $txt['tp-tportaladmin-mb'] . '</label>
-						<input type="radio" id="tp_dl_fileprefix3" name="tp_dl_fileprefix" value="G" ', $context['TPortal']['dl_fileprefix'] == 'G' ? 'checked' : '' ,'><label for="tp_dl_fileprefix3">' . $txt['tp-tportaladmin-gb'] . '</label>
+						<input type="radio" id="tp_dl_fileprefix2" name="tp_dl_fileprefix" value="M" ', $context['TPortal']['dl_fileprefix'] == 'M' ? 'checked' : '' ,'><label for="tp_dl_fileprefix2">' . $txt['tp-mb'] . '</label>
+						<input type="radio" id="tp_dl_fileprefix3" name="tp_dl_fileprefix" value="G" ', $context['TPortal']['dl_fileprefix'] == 'G' ? 'checked' : '' ,'><label for="tp_dl_fileprefix3">' . $txt['tp-gb'] . '</label>
 					</dd>
 					<dt>
 						<a href="', $scripturl, '?action=helpadmin;help=tp-dlapprovalhelp" onclick="return reqOverlayDiv(this.href);">
@@ -128,7 +128,7 @@ function template_main()
 				</div>
 			<hr>
 				<details class="tp_form_section" data-tp-dl-section="appearance"', in_array('appearance', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
-					<summary>', $txt['tp-block-section-appearance'], '</summary>
+					<summary>', $txt['tp-appearance'], '</summary>
 					<dl class="settings">
 						<dt><label for="tp_dl_usescreenshot">' . $txt['tp-dlusescreenshot'] . '</label></dt>
 						<dd>
@@ -151,7 +151,7 @@ function template_main()
 						</dt>
 						<dd>
 							<select size="1" name="tp_dltheme" id="tp_dltheme">';
-		echo '<option value="0" ', $context['TPortal']['dlmanager_theme'] == '0' ? 'selected' : '' ,'>' . $txt['tp-noneicon'] . '</option>';
+		echo '<option value="0" ', $context['TPortal']['dlmanager_theme'] == '0' ? 'selected' : '' ,'>' . $txt['tp-none-value'] . '</option>';
 
 		foreach ($context['TPthemes'] as $them) {
 			echo '<option value="' . $them['id'] . '" ',$them['id'] == $context['TPortal']['dlmanager_theme'] ? 'selected' : '' ,'>' . $them['name'] . '</option>';
@@ -161,7 +161,7 @@ function template_main()
 							</select>
 						</dd>
 					</dl>
-					<h4 class="tp-strong">', $txt['tp-allpanels'], '</h4>
+					<h4 class="tp-strong">', $txt['tp-panels'], '</h4>
 					<dl class="settings">';
 		foreach ([1 => 'left', 2 => 'right', 4 => 'top', 3 => 'center', 6 => 'lower', 5 => 'bottom'] as $index => $panel) {
 			echo '
@@ -306,14 +306,12 @@ function template_main()
 										<div class="show-on-responsive">' . $txt['tp-dlsubmitted'] . '</div>
 										' . $cat['submitted'] . '
 									</div>
-									<div class="fullwidth-on-res-layout float-items tpcenter tp-table-cell">
-										<div class="show-on-responsive">' . $txt['tp-dledit'] . '</div>
-';
-					template_tp_download_category_actions($cat);
-					echo '
-									</div>
 									<p class="clearthefloat"></p>
 								</div>
+							</div>
+							<div class="tp-download-list-actions tpcenter tp-table-cell">';
+					template_tp_download_category_actions($cat);
+					echo '
 							</div>
 						</div>
 					</td>
@@ -393,13 +391,11 @@ function template_main()
 										<div class="show-on-responsive">' . $txt['tp-dlsubmitted'] . '</div>
 										' . $cat['submitted'] . '
 									</div>
-									<div class="smalltext fullwidth-on-res-layout float-items tpcenter tp-table-cell">
-										<div class="show-on-responsive" style="word-break: break-all;">' . $txt['tp-dledit'] . '</div>
-';
+								</div>
+							</div>
+							<div class="tp-download-list-actions tpcenter tp-table-cell">';
 					template_tp_download_category_actions($cat);
 					echo '
-									</div>
-								</div>
 							</div>
 						</div>
 					</td>
@@ -448,7 +444,7 @@ function template_main()
 	// Submissions page
 	elseif ($context['TPortal']['dlsub'] == 'adminsubmission') {
 		echo '
-		<div class="cat_bar"><h3 class="catbg">', $txt['tp-tportaladmin-dlsubmissions'], '</h3></div>
+		<div class="cat_bar"><h3 class="catbg">', $txt['tp-submissions'], '</h3></div>
 		<p class="information">', $txt['tp-helpdlsubmissions'], '</p>
 		<div id="any-submitted">';
 
@@ -543,7 +539,7 @@ function template_main()
 					</select>
 				</dt>
 				<dd>
-					<input type="text" name="assign-ftp-newcat" placeholder= "' . $txt['tp-newcatassign'] . '" value="" size="40">
+					<input type="text" name="assign-ftp-newcat" placeholder= "' . $txt['tp-createnewcategory'] . '" value="" size="40">
 				</dd>
 				<dt>
 					<label for="tp_newdladmin_icon">' . $txt['tp-icon'] . '</label>
@@ -641,7 +637,7 @@ function template_main()
 			<details class="tp_form_section">
 				<summary>', $txt['tp-block-section-visibility'], '</summary>
 				<dl class="tp_title settings">
-					<dt>', $txt['tp-dlaccess'], '</dt>
+					<dt>', $txt['tp-allowedgroups'], '</dt>
 					<dd><div class="tp_largelist2">';
 			// access groups
 			// loop through and set membergroups
@@ -677,7 +673,7 @@ function template_main()
 	elseif ($context['TPortal']['dlsub'] == 'adminaddcat') {
 		// Add category page
 		echo '
-		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-dlcatadd'] . '</h3></div>
+		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-addcategory'] . '</h3></div>
 		<div id="dl-addcat">
 			<div class="windowbg noup">
 				<dl class="tp_title settings">
@@ -730,7 +726,7 @@ function template_main()
 				<details class="tp_form_section">
 					<summary>', $txt['tp-block-section-visibility'], '</summary>
 					<dl class="tp_title settings">
-						<dt>', $txt['tp-dlaccess'], '</dt>
+						<dt>', $txt['tp-allowedgroups'], '</dt>
 						<dd><div class="tp_largelist2">';
 		foreach ($context['TPortal']['dlgroups'] as $mg) {
 			if ($mg['posts'] == '-1' && $mg['id'] != '1') {
@@ -783,7 +779,7 @@ function template_tp_download_category_header()
 									<div class="title-admin-area tpcenter tp-table-cell">' . $txt['tp-icon'] . '</div>
 									<div class="title-admin-area tpcenter tp-table-cell">' . $txt['tp-dlfiles'] . '</div>
 									<div class="title-admin-area tpcenter tp-table-cell">' . $txt['tp-dlsubmitted'] . '</div>
-									<div class="title-admin-area tpcenter tp-table-cell">' . $txt['tp-dledit'] . '</div>
+									<div class="title-admin-area tpcenter tp-table-cell">' . $txt['tp-actions'] . '</div>
 								</div>
 							</div>
 						</th>
@@ -819,7 +815,7 @@ function template_tp_download_category_icon($id, $name, $iconUrl = '')
 					<dt><label for="', $id, '">', $txt['tp-icon'], '</label></dt>
 					<dd class="tp_upload_icon">
 						<select id="', $id, '" name="', $name, '" data-tp-upload-icon>
-							<option value="blank.gif">', $txt['tp-noneicon'], '</option>';
+							<option value="blank.gif">', $txt['tp-none-value'], '</option>';
 	foreach ($icons as $icon) {
 		if ($icon === 'blank.gif') {
 			continue;
@@ -863,7 +859,7 @@ function template_tp_download_admin_list(bool $submissions = false)
 	foreach ($context['TPortal']['dl_admitems'] as $item) {
 		$icon = $item['icon'] ?? '';
 		$hasIcon = $icon !== '' && strpos($icon, 'blank.gif') === false;
-		$filename = $item['file'] === '' || $item['file'] === '- empty item -' ? $txt['tp-noneicon'] : $item['file'];
+		$filename = $item['file'] === '' || $item['file'] === '- empty item -' ? $txt['tp-none-value'] : $item['file'];
 
 		echo '
 			<tr class="windowbg">
@@ -899,13 +895,12 @@ function template_tp_download_admin_list(bool $submissions = false)
 									<div class="show-on-responsive">', template_tp_download_admin_sort_link('filesize', $txt['tp-dlfilesize']), '</div>
 									<div class="size-on-responsive">', $item['filesize'], $txt['tp-kb'], '</div>
 								</div>
-								', !$submissions ? '<div class="tp_pos fullwidth-on-res-layout float-items tpcenter tp-table-cell">
-									<div class="show-on-responsive">' . $txt['tp-dlpreview'] . '</div>
-									<a class="button floatnone tp-admin-icon-button" href="' . $scripturl . '?action=tportal;sa=download;dl=item' . $item['id'] . '"><img title="' . $txt['tp-dlpreview'] . '" src="' . $settings['tp_images_url'] . '/TPfilter.png" alt="' . $txt['tp-dlpreview'] . '"></a>
-								</div>' : '', '
 								<p class="clearthefloat"></p>
 							</div>
 						</div>
+						', !$submissions ? '<div class="tp-download-list-actions tpcenter tp-table-cell">
+							<a class="button floatnone tp-admin-icon-button" href="' . $scripturl . '?action=tportal;sa=download;dl=item' . $item['id'] . '"><img title="' . $txt['tp-dlpreview'] . '" src="' . $settings['tp_images_url'] . '/TPfilter.png" alt="' . $txt['tp-dlpreview'] . '"></a>
+						</div>' : '', '
 					</div>
 				</td>
 			</tr>';
@@ -985,7 +980,7 @@ function template_tp_download_admin_item(array $item)
 			</fieldset>
 			<input type="hidden" name="tp_dluploadfile_editID" value="', $id, '">
 			<dl class="tp_title settings" data-tp-upload-source="file">
-				<dt><label for="dladmin_file">', $txt['tp-dlfilename'], '</label></dt>
+				<dt><label for="dladmin_file">', $txt['tp-filename'] . ':', '</label></dt>
 				<dd class="tp_upload_filename">';
 	if ($source === 'file') {
 		echo '<input type="text" name="dladmin_file', $id, '" id="dladmin_file" value="', $escape($item['file']), '">';
@@ -993,7 +988,7 @@ function template_tp_download_admin_item(array $item)
 	else {
 		echo '
 					<select name="dladmin_file', $id, '" id="dladmin_file">
-						<option value="">', $txt['tp-noneicon'], '</option>';
+						<option value="">', $txt['tp-none-value'], '</option>';
 		foreach ($portal['tp-downloads'] as $file) {
 			echo '
 						<option value="', $escape($file['file']), '">', $escape($file['file']), ' – ', $escape($file['size']), ' ', $txt['kilobyte'], '</option>';
@@ -1017,7 +1012,7 @@ function template_tp_download_admin_item(array $item)
 				</dd>
 			</dl>
 			<dl class="tp_title settings" data-tp-upload-source="url">
-				<dt><label for="tp_dl_edit_url">', $txt['tp-dl-edit-url'], '</label></dt>
+				<dt><label for="tp_dl_edit_url">', $txt['tp-dl-upload-source-url'], '</label></dt>
 				<dd>
 					<input type="url" id="tp_dl_edit_url" name="tp_dl_edit_url" inputmode="url" data-tp-upload-required
 						value="', $source === 'url' ? $escape($item['file']) : '', '">';
@@ -1043,12 +1038,12 @@ function template_tp_download_admin_item(array $item)
 			</div>
 			<hr>
 			<details class="tp_form_section">
-				<summary>', $txt['tp-block-section-appearance'], '</summary>
+				<summary>', $txt['tp-appearance'], '</summary>
 				<dl class="tp_title settings">
 					<dt><label for="dladmin_icon">', $txt['tp-icon'], '</label></dt>
 					<dd class="tp_upload_icon">
 						<select name="dladmin_icon', $id, '" id="dladmin_icon" data-tp-upload-icon>
-							<option value="blank.gif">', $txt['tp-noneicon'], '</option>';
+							<option value="blank.gif">', $txt['tp-none-value'], '</option>';
 	foreach ($portal['dlicons'] as $icon) {
 		if ($icon !== 'blank.gif') {
 			echo '<option value="', $escape($icon), '"', $selectedIcon === $icon ? ' selected' : '', '>', $escape($icon), '</option>';

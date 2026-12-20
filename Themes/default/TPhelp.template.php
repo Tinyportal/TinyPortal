@@ -29,6 +29,8 @@ function template_tpcredits()
 		<div class="windowbg">
 			<div class="content">
 				' . $txt['tp-credit1'] . '
+				<br><br>
+				' . $txt['tp-credit-image-link'] . '
 			</div>
 		</div>
 	</div>';

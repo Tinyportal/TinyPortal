@@ -40,7 +40,7 @@ function TPMembers(array $memberIds)
 			$users[$user_id] = $member['member_name'];
 		}
 		else {
-			$users[$user_id] = $txt['tp-listimage-username'] . ' ' . $user_id;
+			$users[$user_id] = $txt['tp-member'] . ' ' . $user_id;
 		}
 		$smcFunc['db_free_result']($data);
 	}
@@ -377,7 +377,7 @@ function tp_image_manager_upload($type, $maxKb, array $locations)
 	$file = $_FILES['image'] ?? [];
 	if (in_array($file['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
 		|| (int) ($file['size'] ?? 0) > $maxKb * 1024) {
-		return sprintf($txt['tp-image-manager-too-large'], $maxKb);
+		return sprintf($txt['tp-image-too-large'], $maxKb);
 	}
 	if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) || !is_string($file['name'] ?? null)) {
 		return $txt['tp-image-manager-upload-failed'];

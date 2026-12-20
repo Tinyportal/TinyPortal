@@ -566,8 +566,8 @@ echo '
 							' . $txt['tp-shoutbox_barposition'] . '
 						</dt>
 						<dd>
-							<input type="radio" id="tp_shoutbox_barpositiontop" name="tp_block_set_shoutbox_barposition" value="0" ' , $context['TPortal']['blockedit']['shoutbox_barposition'] == '0' ? ' checked="checked"' : '' ,'><label for="tp_shoutbox_barpositiontop">' . $txt['tp-shoutbox_barpositiontop'] . '</label>
-							<input type="radio" id="tp_shoutbox_barpositionbottom" name="tp_block_set_shoutbox_barposition" value="1" ' , $context['TPortal']['blockedit']['shoutbox_barposition'] == '1' ? ' checked="checked"' : '' ,' required><label for="tp_shoutbox_barpositionbottom">' . $txt['tp-shoutbox_barpositionbottom'] . '</label>
+							<input type="radio" id="tp_shoutbox_barpositiontop" name="tp_block_set_shoutbox_barposition" value="0" ' , $context['TPortal']['blockedit']['shoutbox_barposition'] == '0' ? ' checked="checked"' : '' ,'><label for="tp_shoutbox_barpositiontop">' . $txt['tp-shoutbox_directiontop'] . '</label>
+							<input type="radio" id="tp_shoutbox_barpositionbottom" name="tp_block_set_shoutbox_barposition" value="1" ' , $context['TPortal']['blockedit']['shoutbox_barposition'] == '1' ? ' checked="checked"' : '' ,' required><label for="tp_shoutbox_barpositionbottom">' . $txt['tp-shoutbox_directionbottom'] . '</label>
 						</dd>
 					</dl>';
 		}
@@ -612,7 +612,7 @@ echo '
 		echo '	<dd>
 							<input type="checkbox" id="tp_userbox_options4" name="tp_userbox_options4" value="stats" ', (isset($context['TPortal']['userbox']['stats']) && $context['TPortal']['userbox']['stats']) ? 'checked' : '' , '><label for="tp_userbox_options4"> ' . $txt['tp-userbox5'] . '</label><br>
 							<input type="checkbox" id="tp_userbox_options5" name="tp_userbox_options5" value="online" ', (isset($context['TPortal']['userbox']['online']) && $context['TPortal']['userbox']['online']) ? 'checked' : '' , '><label for="tp_userbox_options5"> ' . $txt['tp-userbox6'] . '</label><br>
-							<input type="checkbox" id="tp_userbox_options6" name="tp_userbox_options6" value="stats_all" ', (isset($context['TPortal']['userbox']['stats_all']) && $context['TPortal']['userbox']['stats_all']) ? 'checked' : '' , '><label for="tp_userbox_options6"> ' . $txt['tp-userbox7'] . '</label>
+							<input type="checkbox" id="tp_userbox_options6" name="tp_userbox_options6" value="stats_all" ', (isset($context['TPortal']['userbox']['stats_all']) && $context['TPortal']['userbox']['stats_all']) ? 'checked' : '' , '><label for="tp_userbox_options6"> ' . $txt['tp-ssi-boardstats'] . '</label>
 						</dd>
 					</dl>';
 	}
@@ -919,7 +919,7 @@ echo '
 	echo '
 				<hr>
 				<details class="tp_form_section" data-tp-block-section="appearance"', in_array('appearance', $openSections, true) ? ' open' : '', '>
-					<summary>', $txt['tp-block-section-appearance'], '</summary>
+					<summary>', $txt['tp-appearance'], '</summary>
 				<dl class="tp_title settings">
 					<dt><label for="tp-showwidth">' . $txt['tp-showwidth'] . '</label></dt>
 					<dd>

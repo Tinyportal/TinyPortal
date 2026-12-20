@@ -544,7 +544,7 @@ function TPortalDLManager()
 
 	// is the DLmanager even active?
 	if (!$context['TPortal']['show_download']) {
-		fatal_error($txt['tp-tpdlmanager-dlmanageroff'], false);
+		fatal_error($txt['tp-dlmanageroff'], false);
 	}
 
 	// add visual options to this section
@@ -1421,7 +1421,7 @@ function TPortalDLManager()
 				$context['TPortal']['sortlinks']['links'][] = [
 					'url' => $scripturl . '?action=tportal;sa=download;dl=' . 'cat' . $currentcat
 						. ';dlsort=' . $column . ';' . $nextDirection . ';p=' . $start,
-					'label' => $txt['tp-' . $column],
+					'label' => $txt['tp-' . ($column === 'author_id' ? 'author' : $column)],
 					'active' => $active,
 				];
 			}
@@ -2439,7 +2439,7 @@ function tp_prepare_download_admin_sort(string $route): array
 	$context['TPortal']['dl_admin_sort_urls'] = $urls;
 	$links = [];
 	foreach (['id', 'name', 'downloads', 'created', 'author_id'] as $column) {
-		$links[] = ['url' => $urls[$column], 'label' => $txt['tp-' . $column], 'active' => $sort === $column];
+		$links[] = ['url' => $urls[$column], 'label' => $txt['tp-' . ($column === 'author_id' ? 'author' : $column)], 'active' => $sort === $column];
 	}
 	$context['TPortal']['sortlinks'] = ['label' => $txt['tp-sortby'], 'ascending' => $ascending, 'links' => $links];
 
@@ -2669,7 +2669,7 @@ function TPortalDLAdmin()
 		$name = strip_tags($_POST['newdladmin_name']);
 		// no html here
 		if (empty($name)) {
-			$name = $txt['tp-dlnotitle'];
+			$name = $txt['tp-no_title'];
 		}
 
 		$link = $_POST['newdladmin_link'];
@@ -3692,7 +3692,7 @@ function TPortalDLAdmin()
 		redirectexit('action=tportal;sa=download;dl=admin');
 	}
 	elseif (substr($admsub, 0, 8) == 'settings') {
-		$context['TPortal']['dl_title'] = $txt['tp-dlsettings'];
+		$context['TPortal']['dl_title'] = $txt['tp-settings'];
 	}
 	elseif (substr($admsub, 0, 4) == 'item') {
 		$item = substr($admsub, 4);
@@ -3865,7 +3865,7 @@ function TPortalDLAdmin()
 	// setup admin tabs according to subaction
 	$context['admin_area'] = 'tp_dlmanager';
 	$context['admin_tabs'] = [
-		'title' => $txt['tp-dlheader1'],
+		'title' => $txt['tp-downloads'],
 		'help' => $txt['tp-dlheader2'],
 		'description' => $txt['tp-dlheader3'],
 		'tabs' => [],
@@ -3873,32 +3873,32 @@ function TPortalDLAdmin()
 	if (allowedTo('tp_dlmanager')) {
 		$context['TPortal']['subtabs'] = [
 			'settings' => [
-				'text' => 'tp-dltabs1',
+				'text' => 'tp-settings',
 				'url' => $scripturl . '?action=tportal;sa=download;dl=adminsettings',
 				'active' => $context['TPortal']['dlsub'] == 'adminsettings',
 			],
 			'admin' => [
-				'text' => 'tp-dltabs4',
+				'text' => 'tp-tportaladmin-dltabs4',
 				'url' => $scripturl . '?action=tportal;sa=download;dl=admin',
 				'active' => substr($context['TPortal']['dlsub'], 0, 5) == 'admin' && $context['TPortal']['dlsub'] != 'adminsettings' && $context['TPortal']['dlsub'] != 'adminaddcat' && $context['TPortal']['dlsub'] != 'adminftp' && $context['TPortal']['dlsub'] != 'adminsubmission',
 			],
 			'addcategory' => [
-				'text' => 'tp-dltabs2',
+				'text' => 'tp-addcategory',
 				'url' => $scripturl . '?action=tportal;sa=download;dl=adminaddcat',
 				'active' => $context['TPortal']['dlsub'] == 'adminaddcat',
 			],
 			'submissions' => [
-				'text' => 'tp-dlsubmissions',
+				'text' => 'tp-submissions',
 				'url' => $scripturl . '?action=tportal;sa=download;dl=adminsubmission',
 				'active' => $context['TPortal']['dlsub'] == 'adminsubmission',
 			],
 			'upload' => [
-				'text' => 'tp-dltabs3',
+				'text' => 'tp-upload',
 				'url' => $scripturl . '?action=tportal;sa=download;dl=upload',
 				'active' => $context['TPortal']['dlsub'] == 'upload',
 			],
 			'ftp' => [
-				'text' => 'tp-dlftp',
+				'text' => 'tp-tportaladmin-dlftp',
 				'url' => $scripturl . '?action=tportal;sa=download;dl=adminftp',
 				'active' => $context['TPortal']['dlsub'] == 'adminftp',
 			],
