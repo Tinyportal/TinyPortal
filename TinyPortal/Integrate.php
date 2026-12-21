@@ -472,7 +472,7 @@ class Integrate
 		$request = $dB->db_query(
 			'',
 			'
-            SELECT id, subtype, value1 AS name, value2 AS newlink, value3 AS href, value5 AS off, value7 AS position, value8 AS menuicon, value9 AS visibility_groups, value4 AS destination_marker
+            SELECT id, subtype, value1 AS name, value2 AS newlink, value3 AS href, value5 AS off, value7 AS position, value8 AS menuicon, value9 AS menu_settings, value4 AS destination_marker
             FROM {db_prefix}tp_variables
             WHERE type = {string:type}
             AND value3 LIKE {string:mainmenu}
@@ -489,6 +489,7 @@ class Integrate
 		$parentKeys = [];
 		$i = 0;
 		while ($row = $dB->db_fetch_assoc($request)) {
+			$row['name'] = Util::menuItemTitle((string) $row['name'], $row['menu_settings']);
 			$href = substr($row['href'], 4);
 			$row['href'] = strpos($href, '?') === 0 ? $scripturl . $href : $href;
 			if (strpos($row['position'], 'child:') === 0) {
@@ -512,7 +513,7 @@ class Integrate
 						'title' => $row['name'],
 						'target' => $row['newlink'] == 1 ? ' target="_blank"' : '',
 						'href' => $row['href'],
-						'show' => Util::canSeeMenuItem($row['visibility_groups']),
+						'show' => Util::canSeeMenuItem($row['menu_settings']),
 						'tp_free_url' => $row['destination_marker'] === 'url',
 					],
 				],
@@ -528,7 +529,7 @@ class Integrate
 			}
 
 			foreach (Util::orderMenuChildren($siblings) as $row) {
-				if ((int) $row['off'] !== 0 || !Util::canSeeMenuItem($row['visibility_groups'])) {
+				if ((int) $row['off'] !== 0 || !Util::canSeeMenuItem($row['menu_settings'])) {
 					continue;
 				}
 				if ($row['href'] === ':separator') {

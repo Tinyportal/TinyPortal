@@ -240,7 +240,6 @@ function tp_prepare_block_publications()
 	TPadd_linktree($scripturl . '?action=tpadmin;sa=blocks', $txt['tp-blocks']);
 	TPadd_linktree($scripturl . '?action=tpadmin;sa=blocks;publication', $txt['tp-block-publications']);
 	loadTemplate('TPPublication');
-	loadJavaScriptFile('tinyportal/TPBlockPublications.js', ['default_theme' => true, 'defer' => true], 'tp_block_publications');
 
 	$tpBlock = TPBlock::getInstance();
 	$panelTabs = array_slice(blockAdminTabs(), 1);

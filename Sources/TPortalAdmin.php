@@ -583,6 +583,7 @@ function do_menus()
 			if ($context['TPortal']['subaction'] == 'linkmanager') {
 				$menuid = (int) ($_GET['linkedit'] ?? 0);
 				if ($menuid == $row['id']) {
+					$menuSettings = TPUtil::menuItemSettings($row['value9']);
 					$context['TPortal']['editmenuitem'] = [
 						'id' => $row['id'],
 						'menuID' => $row['subtype2'],
@@ -596,7 +597,8 @@ function do_menus()
 						'menuicon' => $row['value8'],
 						'subtype' => $row['subtype'],
 						'protected' => tp_is_protected_menu_item($row),
-						'visibility_groups' => explode(',', (string) $row['value9']),
+						'visibility_groups' => explode(',', $menuSettings['groups']),
+						'language_titles' => $menuSettings['titles'],
 						'newlink' => $newlink,
 					];
 				}
@@ -680,6 +682,8 @@ function do_menus()
 	}
 
 	if ($context['TPortal']['subaction'] === 'addmenu' || !empty($context['TPortal']['editmenuitem'])) {
+		get_langfiles();
+		$context['TPortal']['menu_title_languages'] = count($context['TPortal']['langfiles']) > 1 ? $context['TPortal']['langfiles'] : [];
 		$context['TPortal']['menu_membergroups'] = tp_menu_membergroups();
 		$context['TPortal']['menu_action_groups'] = tp_menu_action_groups($context['TPortal']['menu_membergroups']);
 		$context['TPortal']['menu_downloads'] = ['dlitem' => [], 'dlcat' => []];
@@ -2647,6 +2651,38 @@ function do_postchecks()
 				}
 			}
 
+			$languageTitles = [];
+			if (!$isSeparator && $mtype !== 'spac') {
+				if ($editingId > 0) {
+					$request = $smcFunc['db_query']('', '
+						SELECT value9 FROM {db_prefix}tp_variables
+						WHERE id = {int:id} AND type = {string:type} LIMIT 1',
+						['id' => $editingId, 'type' => 'menubox']
+					);
+					$stored = $smcFunc['db_fetch_assoc']($request);
+					$smcFunc['db_free_result']($request);
+					$languageTitles = TPUtil::menuItemSettings($stored['value9'] ?? null)['titles'];
+				}
+
+				$submittedTitles = $_POST['tp_menu_titles'] ?? [];
+				if (is_array($submittedTitles) && $submittedTitles) {
+					get_langfiles();
+					foreach ($context['TPortal']['langfiles'] as $languageId => $languageName) {
+						if (!isset($submittedTitles[$languageId]) || !is_string($submittedTitles[$languageId])) {
+							continue;
+						}
+						$title = trim(strip_tags($submittedTitles[$languageId]));
+						if ($title === '') {
+							unset($languageTitles[$languageId]);
+						}
+						else {
+							$languageTitles[$languageId] = $title;
+						}
+					}
+				}
+			}
+			$menuSettings = $languageTitles ? json_encode(['groups' => $visibilityGroups, 'titles' => $languageTitles], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : $visibilityGroups;
+
 			if ($from === 'singlemenuedit') {
 				$id = filter_var($_POST['tpadmin_form_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 				if ($id === false) {
@@ -2659,7 +2695,7 @@ function do_postchecks()
 					UPDATE {db_prefix}tp_variables
 					SET value1 = {string:name}, value2 = {string:newlink}, value3 = {string:destination},
 						value4 = {string:indent}, subtype2 = {int:menu}, value7 = {string:position}, value8 = {string:icon},
-						value9 = {string:visibility_groups},
+						value9 = {string:menu_settings},
 						subtype = CASE WHEN {int:protected} = 1 THEN {string:protected_marker} ELSE subtype END
 					WHERE id = {int:id} AND type = {string:type}',
 					[
@@ -2670,7 +2706,7 @@ function do_postchecks()
 						'menu' => $mid,
 						'position' => $mpos,
 						'icon' => $menuicon,
-						'visibility_groups' => $visibilityGroups,
+						'menu_settings' => $menuSettings,
 						'protected' => (int) $isProtected,
 						'protected_marker' => TP_PROTECTED_MENU_SUBTYPE,
 						'id' => $id,
@@ -2698,7 +2734,7 @@ function do_postchecks()
 					'value8' => 'string',
 					'value9' => 'string',
 				],
-				[$mtitle, $mnewlink, $mtype, 'menubox', $msub, -1, $mid, $mpos, $menuicon, $visibilityGroups],
+				[$mtitle, $mnewlink, $mtype, 'menubox', $msub, -1, $mid, $mpos, $menuicon, $menuSettings],
 				['id']
 			);
 
@@ -3311,7 +3347,7 @@ function get_langfiles()
 {
 	global $context;
 
-	// get all languages for blocktitles
+	// Get all installed languages for language-specific titles.
 	$context['TPortal']['langfiles'] = [];
 	$languages = getLanguages();
 

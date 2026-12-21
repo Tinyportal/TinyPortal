@@ -17,10 +17,13 @@
 	const placements = form.querySelectorAll('[data-menu-scope]');
 	const separatorOption = type.querySelector('[data-menu-separator]');
 	const labels = form.querySelectorAll('[data-menu-label]');
+	const translations = form.querySelector('[data-menu-translations]');
 	const toggleGroups = form.querySelector('[data-menu-toggle-groups]');
 	const groups = [...form.querySelectorAll('input[name="tp_menu_groups[]"]')];
 	const blockTypes = type.querySelectorAll('[data-menu-block]');
 	const options = document.getElementById('tp-menu-options');
+	const sectionDivider = form.querySelector('[data-menu-section-divider]');
+	const sections = [...form.querySelectorAll('details[data-tp-section]')];
 	const iconUpload = document.getElementById('tp-menu-icon-upload');
 	const uploadStatus = document.getElementById('tp-menu-icon-upload-status');
 	let suggestedName = '';
@@ -70,8 +73,9 @@
 		for (const row of placements) {
 			const rowScope = row.dataset.menuScope;
 			row.hidden = rowScope === 'top' ? !topLevel : rowScope !== scope;
-			if (row.tagName === 'FIELDSET') {
-				row.hidden = row.disabled = row.hidden || isSeparator;
+			if (row.tagName === 'DETAILS') {
+				row.hidden = row.hidden || isSeparator;
+				row.querySelector('fieldset').disabled = row.hidden;
 				continue;
 			}
 			const field = row.querySelector('input, select');
@@ -82,12 +86,19 @@
 
 		const isSpacer = type.value === 'spac';
 		const hasLink = !isSpacer && !isSeparator && type.value !== 'head';
+		if (translations) {
+			translations.hidden = isSpacer || isSeparator;
+			for (const field of translations.querySelectorAll('input')) {
+				field.disabled = translations.hidden;
+			}
+		}
 		for (const row of labels) {
 			row.hidden = isSeparator;
 		}
 		name.disabled = isSeparator;
 		name.required = !isSpacer && !isSeparator;
 		options.hidden = !hasLink;
+		sectionDivider.hidden = sections.every(section => section.hidden);
 		form.elements.tp_menu_newlink.disabled = !hasLink;
 		for (const group of groups) {
 			group.disabled = group.dataset.menuDeniedActions.split(' ').includes(type.value);

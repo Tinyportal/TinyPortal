@@ -289,7 +289,7 @@ function template_tpshout_admin()
 							<td class="tp_wrapanywhere" role="cell">
 								', $admin_shouts['poster'], ' <span class="tp-shout-admin-time">', $admin_shouts['time'], '</span><br>
 								[', htmlspecialchars((string) $admin_shouts['ip'], ENT_QUOTES, 'UTF-8'), ']
-								<details class="tp_form_section">
+								<details class="tp_form_section" data-tp-section="shout-filter:', $id, '">
 									<summary>', $txt['tp-filter'], '</summary>
 									', $admin_shouts['sort_shoutbox_id'], '<br>
 									', $admin_shouts['sort_member'], '<br>

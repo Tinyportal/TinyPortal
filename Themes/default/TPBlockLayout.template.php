@@ -818,7 +818,7 @@ echo '
 
 	echo '
 				<hr>
-				<details class="tp_form_section" data-tp-block-section="management"', in_array('management', $openSections, true) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="block-edit:management" data-tp-block-section="management"', in_array('management', $openSections, true) ? ' open' : '', '>
 					<summary>', $txt['tp-block-management'], '</summary>
 					<dl class="tp_title settings">
 					<dt>', $txt['tp-status'], '</dt>
@@ -858,16 +858,14 @@ echo '
 				</details>';
 	if (!empty($context['TPortal']['use_block_scheduling'])) {
 		echo '
-				<hr>
-				<details id="tp-block-publication" class="tp_form_section" data-tp-block-section="publication"', in_array('publication', $openSections, true) ? ' open' : '', '>
+				<details id="tp-block-publication" class="tp_form_section" data-tp-section="block-edit:publication" data-tp-block-section="publication"', isset($_GET['open_publication']) ? ' data-tp-section-force-open' : '', in_array('publication', $openSections, true) ? ' open' : '', '>
 					<summary>', $txt['tp-publication-mode'], '</summary>';
 		template_tp_publication_schedule($block, 'tp_block_');
 		echo '
 				</details>';
 	}
 	echo '
-				<hr>
-				<details class="tp_form_section" data-tp-block-section="visibility"', in_array('visibility', $openSections, true) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="block-edit:visibility" data-tp-block-section="visibility"', in_array('visibility', $openSections, true) ? ' open' : '', '>
 					<summary>', $txt['tp-block-section-visibility'], '</summary>
 				<dl class="tp_title settings">
 					<dt>
@@ -917,8 +915,7 @@ echo '
 				</dl>
 				</details>';
 	echo '
-				<hr>
-				<details class="tp_form_section" data-tp-block-section="appearance"', in_array('appearance', $openSections, true) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="block-edit:appearance" data-tp-block-section="appearance"', in_array('appearance', $openSections, true) ? ' open' : '', '>
 					<summary>', $txt['tp-appearance'], '</summary>
 				<dl class="tp_title settings">
 					<dt><label for="tp-showwidth">' . $txt['tp-showwidth'] . '</label></dt>
@@ -983,8 +980,7 @@ echo '
 				</details>';
 	echo '
 				</div>
-				<hr>
-				<details class="tp_form_section" data-tp-block-section="placement"', in_array('placement', $openSections, true) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="block-edit:placement" data-tp-block-section="placement"', in_array('placement', $openSections, true) ? ' open' : '', '>
 					<summary>', $txt['tp-block-section-placement'], '</summary>
 					<dl class="tp_title settings">
 						<dt><label for="tp_block_panel">', $txt['tp-panel'], '</label></dt>

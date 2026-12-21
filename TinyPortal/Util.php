@@ -186,11 +186,35 @@ class Util
 		return null;
 	}
 
-	public static function canSeeMenuItem(?string $groups): bool
+	public static function menuItemSettings(?string $value): array
+	{
+		// Existing menu items store only a comma-separated membergroup list.
+		$settings = json_decode((string) $value, true);
+		if (is_array($settings) && isset($settings['groups']) && is_string($settings['groups'])) {
+			return [
+				'groups' => $settings['groups'],
+				'titles' => isset($settings['titles']) && is_array($settings['titles']) ? array_filter($settings['titles'], 'is_string') : [],
+			];
+		}
+		return ['groups' => (string) $value, 'titles' => []];
+	}
+
+	public static function menuItemTitle(string $default, ?string $value): string
+	{
+		global $user_info, $context;
+
+		$language = $user_info['language'] ?? $context['user']['language'] ?? '';
+		$settings = self::menuItemSettings($value);
+		$title = $settings['titles'][$language] ?? '';
+		return $title !== '' ? htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) : $default;
+	}
+
+	public static function canSeeMenuItem(?string $value): bool
 	{
 		global $user_info;
 
-		return $groups === null || $groups === '' || array_intersect(explode(',', $groups), $user_info['groups'] ?? []) !== [];
+		$groups = self::menuItemSettings($value)['groups'];
+		return $groups === '' || array_intersect(explode(',', $groups), $user_info['groups'] ?? []) !== [];
 	}
 
 	public static function menuIconFilename($icon)

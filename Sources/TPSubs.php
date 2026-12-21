@@ -727,6 +727,7 @@ function TP_getmenu($menu_id)
 	if ($smcFunc['db_num_rows']($request) > 0) {
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			if ($row['value5'] != -1 && $row['value2'] != '-1') {
+				$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
 				$mtype = substr($row['value3'], 0, 4);
 				$idtype = substr($row['value3'], 4);
 				if ($mtype != 'cats' && $mtype != 'arti' && $mtype != 'head' && $mtype != 'spac') {

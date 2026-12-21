@@ -1033,7 +1033,7 @@ function template_tp_download_upload()
 	echo '
 				</div>
 				<hr>
-				<details class="tp_form_section"', isset($errors['screenshot']) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="download-upload:appearance"', isset($errors['screenshot']) ? ' data-tp-section-force-open' : '', isset($errors['screenshot']) ? ' open' : '', '>
 					<summary>', $txt['tp-appearance'], '</summary>
 					<dl class="tp_title settings">
 						<dt><label for="tp_dluploadicon">', $txt['tp-icon'], '</label></dt>
@@ -1064,8 +1064,7 @@ function template_tp_download_upload()
 
 	if ($portal['attachitems'] && !$isFtp) {
 		echo '
-				<hr>
-				<details class="tp_form_section"', !empty($draft['tp_dluploadattach']) || isset($errors['attachment']) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="download-upload:attachment"', isset($errors['attachment']) ? ' data-tp-section-force-open' : '', !empty($draft['tp_dluploadattach']) || isset($errors['attachment']) ? ' open' : '', '>
 					<summary>', $txt['tp-dl-upload-attachment'], '</summary>
 					<dl class="tp_title settings">
 						<dt><label for="tp_dluploadattach">', $txt['tp-dluploadattach'], '</label></dt>
@@ -1090,8 +1089,7 @@ function template_tp_download_upload()
 	}
 	if ($portal['boards']) {
 		echo '
-				<hr>
-				<details class="tp_form_section"', isset($draft['create_topic']) || isset($errors['topic']) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="download-upload:topic"', isset($errors['topic']) ? ' data-tp-section-force-open' : '', isset($draft['create_topic']) || isset($errors['topic']) ? ' open' : '', '>
 					<summary>', $txt['tp-dl-upload-topic'], '</summary>
 					<dl class="tp_title settings">
 						<dt><label for="create_topic">', $txt['tp-dlcreatetopic'], '</label></dt>

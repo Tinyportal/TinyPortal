@@ -158,6 +158,10 @@ function TPortal_init()
 	$uploadScriptPath = $settings['default_theme_dir'] . $uploadScript;
 	$uploadScriptVersion = is_file($uploadScriptPath) ? (filemtime($uploadScriptPath) ?: TPVERSION) : TPVERSION;
 	$context['html_headers'] .= '<script defer src="' . $settings['default_theme_url'] . $uploadScript . '?v=' . $uploadScriptVersion . '"></script>';
+	$sectionScript = '/scripts/tinyportal/TPSectionState.js';
+	$sectionScriptPath = $settings['default_theme_dir'] . $sectionScript;
+	$sectionScriptVersion = is_file($sectionScriptPath) ? (filemtime($sectionScriptPath) ?: TPVERSION) : TPVERSION;
+	$context['html_headers'] .= '<script defer src="' . $settings['default_theme_url'] . $sectionScript . '?v=' . $sectionScriptVersion . '"></script>';
 
 	// if we are in permissions admin section, load all permissions
 	if ((isset($_GET['action']) && $_GET['action'] == 'permissions') || (isset($_GET['area']) && $_GET['area'] == 'permissions')) {
@@ -1698,6 +1702,7 @@ function doTPfrontpage()
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
 				$icon = '';
 				if ($row['value5'] != -1 && $row['value2'] != '-1') {
+					$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
 					$mtype = substr($row['value3'], 0, 4);
 					$idtype = substr($row['value3'], 4);
 					if ($mtype != 'cats' && $mtype != 'arti' && $mtype != 'head' && $mtype != 'spac') {
@@ -2103,6 +2108,7 @@ function TPortal_menubox()
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			$icon = '';
 			if ($row['value5'] < 1) {
+				$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
 				$mtype = substr($row['value3'], 0, 4);
 				$idtype = substr($row['value3'], 4);
 				if ($mtype == 'menu') {

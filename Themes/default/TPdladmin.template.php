@@ -127,7 +127,7 @@ function template_main()
 		echo '
 				</div>
 			<hr>
-				<details class="tp_form_section" data-tp-dl-section="appearance"', in_array('appearance', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="download-settings:appearance" data-tp-dl-section="appearance"', in_array('appearance', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
 					<summary>', $txt['tp-appearance'], '</summary>
 					<dl class="settings">
 						<dt><label for="tp_dl_usescreenshot">' . $txt['tp-dlusescreenshot'] . '</label></dt>
@@ -175,8 +175,7 @@ function template_main()
 		echo '
 					</dl>
 				</details>
-			<hr>
-				<details class="tp_form_section" data-tp-dl-section="viewing"', in_array('viewing', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="download-settings:viewing" data-tp-dl-section="viewing"', in_array('viewing', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
 					<summary>', $txt['tp-articleoptions'], '</summary>
 					<dl class="settings">
 						<dt><label for="tp_dl_showfeatured">' . $txt['tp-dlusefeatured'] . '</label></dt>
@@ -216,8 +215,7 @@ function template_main()
 							</dd>
 					</dl>
 				</details>
-			<hr>
-				<details class="tp_form_section" data-tp-dl-section="stats"', in_array('stats', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="download-settings:stats" data-tp-dl-section="stats"', in_array('stats', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
 					<summary>', $txt['tp-dl-section-stats'], '</summary>
 					<input type="hidden" name="tp_dl_stats_settings" value="1">
 					<dl class="settings">';
@@ -229,8 +227,7 @@ function template_main()
 		echo '
 					</dl>
 				</details>
-			<hr>
-				<details class="tp_form_section" data-tp-dl-section="publication"', in_array('publication', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
+				<details class="tp_form_section" data-tp-section="download-settings:publication" data-tp-dl-section="publication"', in_array('publication', $context['TPortal']['dl_open_sections'], true) ? ' open' : '', '>
 					<summary>', $txt['tp-dl-section-publication'], '</summary>
 					<dl class="settings">
 						<dt>
@@ -634,7 +631,7 @@ function template_main()
 			echo '
 				</div>
 			<hr>
-			<details class="tp_form_section">
+			<details class="tp_form_section" data-tp-section="download-category:visibility">
 				<summary>', $txt['tp-block-section-visibility'], '</summary>
 				<dl class="tp_title settings">
 					<dt>', $txt['tp-allowedgroups'], '</dt>
@@ -723,7 +720,7 @@ function template_main()
 		echo '
 				</div>
 				<hr>
-				<details class="tp_form_section">
+				<details class="tp_form_section" data-tp-section="download-category:visibility">
 					<summary>', $txt['tp-block-section-visibility'], '</summary>
 					<dl class="tp_title settings">
 						<dt>', $txt['tp-allowedgroups'], '</dt>
@@ -1037,7 +1034,7 @@ function template_tp_download_admin_item(array $item)
 	echo '
 			</div>
 			<hr>
-			<details class="tp_form_section">
+			<details class="tp_form_section" data-tp-section="download-edit:appearance">
 				<summary>', $txt['tp-appearance'], '</summary>
 				<dl class="tp_title settings">
 					<dt><label for="dladmin_icon">', $txt['tp-icon'], '</label></dt>
@@ -1068,8 +1065,7 @@ function template_tp_download_admin_item(array $item)
 					</dd>
 				</dl>
 			</details>
-			<hr>
-			<details class="tp_form_section">
+			<details class="tp_form_section" data-tp-section="download-edit:linked">
 				<summary>', $txt['tp-dl-edit-linked'], '</summary>
 				<dl class="tp_title settings">';
 	if (!empty($item['subitem'])) {
@@ -1110,8 +1106,7 @@ function template_tp_download_admin_item(array $item)
 			</details>';
 	if ($item['approved'] == '0') {
 		echo '
-			<hr>
-			<details class="tp_form_section" open>
+			<details class="tp_form_section" data-tp-section="download-edit:publication" open>
 				<summary>', $txt['tp-dl-section-publication'], '</summary>
 				<dl class="tp_title settings">
 					<dt id="dl_admin_approve_label', $id, '">', $txt['tp-approved'], '</dt>

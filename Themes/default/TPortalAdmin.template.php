@@ -362,7 +362,7 @@ function template_frontpage()
 					</dd>
 				</dl>
 				<hr>
-				<details class="tp_form_section">
+				<details class="tp_form_section" data-tp-section="frontpage:layout">
 					<summary>', $txt['tp-frontpage-section-layout'], '</summary>';
 	echo '
 					<span class="tp-strong">', $txt['tp-frontpage_layout'], '</span>
@@ -429,8 +429,7 @@ function template_frontpage()
 	}
 	echo '
 				</details>
-				<hr>
-				<details class="tp_form_section">
+				<details class="tp_form_section" data-tp-section="frontpage:articles">
 					<summary>', $txt['tp-frontpage-section-articles'], '</summary>
 				<dl class="settings">
 					<dt>
@@ -457,8 +456,7 @@ function template_frontpage()
 					</dd>
 				</dl>
 				</details>
-				<hr>
-				<details class="tp_form_section">
+				<details class="tp_form_section" data-tp-section="frontpage:forum-topics">
 					<summary>', $txt['tp-frontpage-section-forum-topics'], '</summary>
 				<dl class="settings">
 					<dt>
@@ -711,7 +709,7 @@ function template_editcategory()
 				</dl>
 				<input type="submit" class="button floatnone" name="' . $txt['tp-send'] . '" value="' . $txt['tp-send'] . '">
 				<hr>
-				<details class="tp_form_section">
+				<details class="tp_form_section" data-tp-section="article-category:appearance">
 					<summary>', $txt['tp-appearance'], '</summary>';
 	echo '
 					<span class="tp-strong">', $txt['tp-catlayouts'], '</span>
@@ -817,8 +815,7 @@ function template_editcategory()
 					</dd>
 				</dl>
 				</details>
-				<hr>
-				<details class="tp_form_section">
+				<details class="tp_form_section" data-tp-section="article-category:visibility">
 					<summary>', $txt['tp-block-section-visibility'], '</summary>
 				<dl class="tp_title settings">
 					<dt>
@@ -2377,7 +2374,7 @@ function template_blockpublications()
 	};
 	foreach ($panels as $panel => $blocks) {
 		$panelTitle = $txt['tp-' . $panel . 'sideblocks'] ?? $txt['tp-block-publications-unknown-panel'];
-		echo '<details class="tp_form_section" data-tp-block-publication-panel="', htmlspecialchars($panel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '" open><summary>', $panelTitle, '</summary>';
+		echo '<details class="tp_form_section" data-tp-section="block-publication:', htmlspecialchars($panel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '" open><summary>', $panelTitle, '</summary>';
 		template_tp_publication_overview_table($blocks, $txt['tp-block'], $txt['tp-block-publications-empty'], $txt['tp-block-access-untitled'], $editUrl);
 		echo '</details>';
 	}
@@ -2478,7 +2475,7 @@ function template_blockoverview()
 			$editUrl = $scripturl . '?action=tpadmin;sa=editblock;id=' . $id . ';' . $context['session_var'] . '=' . $context['session_id'];
 
 			echo '
-			<details class="tp-block-access-row" data-block-id="', $id, '"', in_array($id, $openBlocks, true) ? ' open' : '', '>
+			<details class="tp-block-access-row" data-tp-section="block-access:', $id, '" data-block-id="', $id, '"', in_array($id, $openBlocks, true) ? ' open' : '', '>
 				<summary>
 					', $escape($block['title'] !== '' ? $block['title'] : $txt['tp-block-access-untitled']), '
 					<span class="smalltext">', $txt['tp-blocktype' . $block['type']] ?? $txt['tp-blocktype0'], '</span>
@@ -2989,6 +2986,9 @@ function template_menucore(array $item = [])
 	$parent = strpos($position, 'child:') === 0 ? substr($position, 6) : '';
 	$topLevel = $mainMenu && $parent === '';
 	$isSeparator = $type === 'separator';
+	$showTranslations = !empty($context['TPortal']['menu_title_languages']) && !$isSeparator && $type !== 'spac';
+	$showVisibility = $mainMenu && !$isSeparator;
+	$showOptions = !in_array($type, ['head', 'spac', 'separator'], true);
 	$parents = [];
 	foreach ($context['menu_buttons'] ?? [] as $key => $button) {
 		if (!preg_match('/^tpbutton[0-9]+$/D', $key)) {
@@ -3140,11 +3140,30 @@ function template_menucore(array $item = [])
 	echo '
 			</select></dd>
 		</dl>
-		<fieldset class="tp_form_section" data-menu-scope="main"', $mainMenu && !$isSeparator ? '' : ' hidden disabled', '>
-			<legend>', $txt['tp-menu-visible-groups'], '</legend>
-			<p class="smalltext">', $txt['tp-menu-visible-groups-help'], '</p>
-			<p class="smalltext">', $txt['tp-menu-action-groups-help'], '</p>
-			<div class="tp-block-access-groups">';
+		<hr data-menu-section-divider', $showTranslations || $showVisibility || $showOptions ? '' : ' hidden', '>';
+	if (!empty($context['TPortal']['menu_title_languages'])) {
+		echo '
+		<details class="tp_form_section" data-tp-section="menu-item:translations" data-menu-translations', $showTranslations ? '' : ' hidden', '>
+			<summary>', $txt['tp-menu-language-titles'], '</summary>
+			<p class="smalltext">', $txt['tp-menu-language-titles-help'], '</p>
+			<dl class="tp_title settings">';
+		foreach ($context['TPortal']['menu_title_languages'] as $languageId => $languageName) {
+			$field = 'tp_menu_title_' . $escape($languageId);
+			echo '
+				<dt><label for="', $field, '">', $escape($languageName), '</label></dt>
+				<dd><input type="text" id="', $field, '" name="tp_menu_titles[', $escape($languageId), ']" size="40" value="', $escape($item['language_titles'][$languageId] ?? ''), '"', $showTranslations ? '' : ' disabled', '></dd>';
+		}
+		echo '
+			</dl>
+		</details>';
+	}
+	echo '
+		<details class="tp_form_section" data-tp-section="menu-item:visibility" data-menu-scope="main"', $showVisibility ? '' : ' hidden', '>
+			<summary id="tp-menu-visible-groups">', $txt['tp-menu-visible-groups'], '</summary>
+			<fieldset aria-labelledby="tp-menu-visible-groups"', $showVisibility ? '' : ' disabled', '>
+				<p class="smalltext">', $txt['tp-menu-visible-groups-help'], '</p>
+				<p class="smalltext">', $txt['tp-menu-action-groups-help'], '</p>
+				<div class="tp-block-access-groups">';
 	foreach ($context['TPortal']['menu_membergroups'] as $group) {
 		$id = (string) $group['id'];
 		$deniedActions = [];
@@ -3155,14 +3174,15 @@ function template_menucore(array $item = [])
 		}
 		$disabled = in_array($type, $deniedActions, true);
 		echo '
-				<label><input type="checkbox" name="tp_menu_groups[]" value="', $escape($id), '" data-menu-denied-actions="', $escape(implode(' ', $deniedActions)), '"',
+					<label><input type="checkbox" name="tp_menu_groups[]" value="', $escape($id), '" data-menu-denied-actions="', $escape(implode(' ', $deniedActions)), '"',
 				$disabled ? ' disabled' : (in_array($id, $item['visibility_groups'] ?? [], true) ? ' checked' : ''), '> ', $escape($group['name']), '</label>';
 	}
 	echo '
-			</div>
-			<label hidden><input type="checkbox" data-menu-toggle-groups> ', $txt['tp-checkall'], '</label>
-		</fieldset>
-		<details id="tp-menu-options"', in_array($type, ['head', 'spac', 'separator'], true) ? ' hidden' : '', '>
+				</div>
+				<label hidden><input type="checkbox" data-menu-toggle-groups> ', $txt['tp-checkall'], '</label>
+			</fieldset>
+		</details>
+		<details class="tp_form_section" data-tp-section="menu-item:options" id="tp-menu-options"', $showOptions ? '' : ' hidden', '>
 			<summary>', $txt['tp-menu-optional-settings'], '</summary>
 			<dl class="tp_title settings">
 				<dt data-menu-scope="top"', $topLevel ? '' : ' hidden', '>
