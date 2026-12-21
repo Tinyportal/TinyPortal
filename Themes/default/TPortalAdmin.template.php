@@ -3073,6 +3073,17 @@ function template_menucore(array $item = [])
 
 	echo '
 			</select></dd>
+			<dt data-menu-scope="main"', $mainMenu ? '' : ' hidden', '><label for="tp_menu_parent">', $txt['tp-menu-parent'], '</label></dt>
+			<dd data-menu-scope="main"', $mainMenu ? '' : ' hidden', '>
+				<select name="tp_menu_parent" id="tp_menu_parent"', $mainMenu ? '' : ' disabled', '>
+					<option value="">', $txt['tp-menu-top-level'], '</option>';
+	foreach ($parents as $key => $title) {
+		echo '
+					<option value="', $escape($key), '"', (string) $key === $parent ? ' selected' : '', '>', $escape($title), '</option>';
+	}
+	echo '
+				</select>
+			</dd>
 			<dt><label for="tp_menu_type">', $txt['tp-menu-destination'], '</label></dt>
 			<dd><select name="tp_menu_type" id="tp_menu_type">';
 	foreach ($destinationOptions as $key => [$label, $attributes]) {
@@ -3109,17 +3120,6 @@ function template_menucore(array $item = [])
 	echo '
 			<dt data-menu-label', $isSeparator ? ' hidden' : '', '><label for="tp_menu_name">', $txt['tp-menu-label'], '</label></dt>
 			<dd data-menu-label', $isSeparator ? ' hidden' : '', '><input type="text" name="tp_menu_name" id="tp_menu_name" size="40" value="', $escape($item['name'] ?? ''), '"', $isSeparator ? ' disabled' : ($type === 'spac' ? '' : ' required'), '></dd>
-			<dt data-menu-scope="main"', $mainMenu ? '' : ' hidden', '><label for="tp_menu_parent">', $txt['tp-menu-parent'], '</label></dt>
-			<dd data-menu-scope="main"', $mainMenu ? '' : ' hidden', '>
-				<select name="tp_menu_parent" id="tp_menu_parent"', $mainMenu ? '' : ' disabled', '>
-					<option value="">', $txt['tp-menu-top-level'], '</option>';
-	foreach ($parents as $key => $title) {
-		echo '
-					<option value="', $escape($key), '"', (string) $key === $parent ? ' selected' : '', '>', $escape($title), '</option>';
-	}
-	echo '
-				</select>
-			</dd>
 			<dt data-menu-scope="top"', $topLevel ? '' : ' hidden', '><label for="tp_menu_position">', $txt['tp-menu-place-after'], '</label></dt>
 			<dd data-menu-scope="top"', $topLevel ? '' : ' hidden', '><select name="tp_menu_position" id="tp_menu_position"', $topLevel ? '' : ' disabled', '>';
 	foreach ($context['menu_buttons'] as $key => $button) {
