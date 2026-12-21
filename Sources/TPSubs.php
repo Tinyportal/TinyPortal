@@ -1562,7 +1562,7 @@ function tp_collectArticleIcons()
 			'thvar' => 'name', 'tbvar' => 'images_url', 'mem_id' => 0,
 		]
 	);
-	if (is_resource($request) && $smcFunc['db_num_rows']($request) > 0) {
+	if ($smcFunc['db_num_rows']($request) > 0) {
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			$context['TPthemes'][] = [
 				'id' => $row['id_theme'],

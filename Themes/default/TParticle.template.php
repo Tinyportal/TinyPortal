@@ -71,7 +71,7 @@ function template_submitarticle()
 	}
 
 	echo'
-		<div class="cat_bar"><h3 class="catbg"><img class="tp_article_on" src="' . $settings['tp_images_url'] . '/TP' , $mg['off'] == '1' ? 'red' : 'green' , '.png" alt=""  />' , $mg['id'] == '' ? sprintf($txt['tp-addarticle-in-category'], htmlspecialchars($context['TPortal']['category_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false)) : $txt['tp-editarticle'] . ' ' . $mg['subject_html'] , '' , $mg['id'] == 0 ? '' : '&nbsp;-&nbsp;<a href="' . $scripturl . '?page=' . $mg['id'] . '">[' . $txt['tp-viewarticle'] . ']</a>';
+		<div class="cat_bar"><h3 class="catbg"><img class="tp_article_on" src="' . $settings['tp_images_url'] . '/TP' , $mg['off'] == '1' ? 'red' : 'green' , '.png" alt=""  />' , $mg['id'] == '' ? sprintf($txt['tp-addarticle-in-category'], htmlspecialchars($context['TPortal']['category_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false)) : $txt['tp-editarticle'] . ' ' . $mg['subject_html'] , '' , empty($mg['id']) ? '' : '&nbsp;-&nbsp;<a href="' . $scripturl . '?page=' . $mg['id'] . '">[' . $txt['tp-viewarticle'] . ']</a>';
 	echo '</h3></div>
 		<div id="edit-add-single-article">
 		<div class="windowbg noup">
@@ -234,6 +234,9 @@ function template_submitarticle()
 			echo '
 				</dd>
 			</dl>';
+		}
+		else {
+			echo '</dl>';
 		}
 		echo '
 			<dl class="tp_title settings">

@@ -1267,51 +1267,7 @@ function do_articles()
 	// are we starting a new one?
 	if (isset($_GET['sa']) && substr($_GET['sa'], 0, 11) == 'addarticle_') {
 		TPadd_linktree($scripturl . '?action=tpadmin;sa=' . $_GET['sa'], $txt['tp-addarticle']);
-		$context['TPortal']['editarticle'] = [
-			'id' => '',
-			'date' => time(),
-			'body' => '',
-			'intro' => '',
-			'useintro' => 0,
-			'category' => !empty($_GET['cu']) ? $_GET['cu'] : 0,
-			'frontpage' => 1,
-			'author_id' => $context['user']['id'],
-			'subject' => '',
-			'author' => $context['user']['name'],
-			'frame' => 'theme',
-			'approved' => 0,
-			'off' => 1,
-			'options' => 'date,title,author,linktree,top,cblock,rblock,lblock,bblock,tblock,lbblock,category,catlist,comments,commentallow,commentupshrink,views,rating,ratingallow,avatar,inherit,social,nofrontsetting',
-			'parse' => 0,
-			'comments' => 0,
-			'comments_var' => '',
-			'views' => 0,
-			'rating' => 0,
-			'voters' => '',
-			'id_theme' => 0,
-			'shortname' => '',
-			'sticky' => 0,
-			'fileimport' => '',
-			'topic' => 0,
-			'locked' => 0,
-			'illustration' => '',
-			'headers' => '',
-			'type' => substr($_GET['sa'], 11),
-			'featured' => 0,
-			'real_name' => $context['user']['name'],
-			'author_id' => $context['user']['id'],
-			'articletype' => substr($_GET['sa'], 11),
-			'id_theme' => 0,
-			'pub_start' => 0,
-			'pub_end' => 0,
-		];
-		$context['html_headers'] .= '
-			<script type="text/javascript"><!-- // --><![CDATA[
-				function changeIllu(node,name)
-				{
-					node.src = \'' . $boardurl . '/tp-files/tp-articles/illustrations/\' + name;
-				}
-			// ]]></script>';
+		tp_prepare_new_article(substr($_GET['sa'], 11), !empty($_GET['cu']) ? (int) $_GET['cu'] : 0);
 		tp_prepare_switchable_article_editors();
 	}
 
@@ -1520,32 +1476,7 @@ function do_articles()
 	// get the icons needed
 	tp_collectArticleIcons();
 
-	// fetch all categories and subcategories
-	$request = $smcFunc['db_query'](
-		'',
-		'
-		SELECT	id, value1 as name, value2 as parent
-		FROM {db_prefix}tp_variables
-		WHERE type = {string:type}',
-		['type' => 'category']
-	);
-
-	$context['TPortal']['allcats'] = [];
-	$allsorted = [];
-
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$allsorted[$row['id']] = $row;
-		}
-
-		$smcFunc['db_free_result']($request);
-		if (count($allsorted) > 1) {
-			$context['TPortal']['allcats'] = chain('id', 'parent', 'name', $allsorted);
-		}
-		else {
-			$context['TPortal']['allcats'] = $allsorted;
-		}
-	}
+	tp_collect_article_categories();
 	// not quite done yet lol, now we need to sort out if articles are to be listed
 	if (isset($where)) {
 		// check if we have any start values
@@ -1623,33 +1554,6 @@ function do_articles()
 			}
 			$smcFunc['db_free_result']($request);
 		}
-	}
-
-	// get all themes for selection
-	$context['TPthemes'] = [];
-	$request = $smcFunc['db_query'](
-		'',
-		'
-            SELECT th.value AS name, th.id_theme as id_theme, tb.value AS path
-            FROM {db_prefix}themes AS th
-            LEFT JOIN {db_prefix}themes AS tb ON th.id_theme = tb.id_theme
-            WHERE th.variable = {string:thvar}
-            AND tb.variable = {string:tbvar}
-            AND th.id_member = {int:id_member}
-            ORDER BY th.value ASC',
-		[
-			'thvar' => 'name', 'tbvar' => 'images_url', 'id_member' => 0,
-		]
-	);
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$context['TPthemes'][] = [
-				'id' => $row['id_theme'],
-				'path' => $row['path'],
-				'name' => $row['name']
-			];
-		}
-		$smcFunc['db_free_result']($request);
 	}
 
 	$context['html_headers'] .= '

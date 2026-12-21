@@ -912,6 +912,87 @@ function tp_prepare_switchable_article_editors($bbcBody = '')
 	}
 }
 
+function tp_prepare_new_article(string $articleType, int $categoryId = 0): void
+{
+	global $context, $boardurl;
+
+	$context['TPortal']['editarticle'] = [
+		'id' => '',
+		'date' => time(),
+		'body' => '',
+		'intro' => '',
+		'useintro' => 0,
+		'category' => $categoryId,
+		'frontpage' => 1,
+		'author_id' => $context['user']['id'],
+		'subject' => '',
+		'author' => $context['user']['name'],
+		'frame' => 'theme',
+		'approved' => 0,
+		'off' => 1,
+		'options' => 'date,title,author,linktree,top,cblock,rblock,lblock,bblock,tblock,lbblock,category,catlist,comments,commentallow,commentupshrink,views,rating,ratingallow,avatar,inherit,social,nofrontsetting',
+		'parse' => 0,
+		'comments' => 0,
+		'comments_var' => '',
+		'views' => 0,
+		'rating' => 0,
+		'voters' => '',
+		'id_theme' => 0,
+		'shortname' => '',
+		'sticky' => 0,
+		'fileimport' => '',
+		'topic' => 0,
+		'locked' => 0,
+		'illustration' => '',
+		'headers' => '',
+		'type' => $articleType,
+		'featured' => 0,
+		'real_name' => $context['user']['name'],
+		'articletype' => $articleType,
+		'pub_start' => 0,
+		'pub_end' => 0,
+	];
+	$context['html_headers'] .= '
+		<script type="text/javascript"><!-- // --><![CDATA[
+			function changeIllu(node,name)
+			{
+				node.src = \'' . $boardurl . '/tp-files/tp-articles/illustrations/\' + name;
+			}
+		// ]]></script>';
+}
+
+function tp_collect_article_categories(): void
+{
+	global $context, $smcFunc;
+
+	// fetch all categories and subcategories
+	$request = $smcFunc['db_query'](
+		'',
+		'
+		SELECT	id, value1 as name, value2 as parent
+		FROM {db_prefix}tp_variables
+		WHERE type = {string:type}',
+		['type' => 'category']
+	);
+
+	$context['TPortal']['allcats'] = [];
+	$allsorted = [];
+
+	if ($smcFunc['db_num_rows']($request) > 0) {
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$allsorted[$row['id']] = $row;
+		}
+
+		$smcFunc['db_free_result']($request);
+		if (count($allsorted) > 1) {
+			$context['TPortal']['allcats'] = chain('id', 'parent', 'name', $allsorted);
+		}
+		else {
+			$context['TPortal']['allcats'] = $allsorted;
+		}
+	}
+}
+
 function articleNew()
 {
 	global $context, $settings;
@@ -944,11 +1025,14 @@ function articleNew()
 	}
 
 	if ($canSwitchType) {
+		tp_prepare_new_article($context['TPortal']['articletype'], (int) TPUtil::filter('cu', 'get', 'int'));
+		tp_collectArticleIcons();
+		tp_collect_article_categories();
 		tp_prepare_switchable_article_editors();
 		loadJavaScriptFile('suggest.js', ['minimize' => true], 'smf_suggest');
 	}
 
-	$context['TPortal']['subaction'] = 'submitarticle';
+	$context['TPortal']['subaction'] = $canSwitchType ? 'addarticle_' . $context['TPortal']['articletype'] : 'submitarticle';
 	if (TPArticle::schedulingEnabled() && $canSwitchType) {
 		require_once SOURCEDIR . '/TPPublication.php';
 		tp_load_publication_editor();
