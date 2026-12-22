@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -77,7 +77,7 @@ function template_tpshout_admin_settings()
 	<form class="tborder" accept-charset="', $context['character_set'], '" name="TPadmin" action="' . $scripturl . '?action=tpshout;shout=admin"  method="post">
 		<input type="hidden" name="TPadmin_blocks" value="set" />
 		<input type="hidden" name="', $context['session_var'], '" value="', $context['session_id'], '" />
-		<input type="hidden" name="tpadmin_form" value="singlemenuedit">
+		<input type="hidden" name="tpadmin_form" value="shoutsettings">
 		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-shoutboxsettings'] . '</h3></div>
 		<p class="information">' , $txt['tp-shoutboxsettingsinfo'] , '</p>
 			<div class="cat_bar"><h3 class="catbg">' . $txt['tp-settings'] . '</h3></div>
@@ -85,45 +85,41 @@ function template_tpshout_admin_settings()
 				<div class="windowbg noup">
 					<dl class="settings">
 						<dt>
-							' . $txt['tp-shoutbox_showsmile'] . '
+							<label for="tp_shoutbox_smile">' . $txt['tp-shoutbox_showsmile'] . '</label>
 						</dt>
 						<dd>
-							<input type="radio" name="tp_shoutbox_smile" value="1" ' , $context['TPortal']['show_shoutbox_smile'] == '1' ? 'checked="checked"' : '' , ' /> ' . $txt['tp-yes'] . '
-							<input type="radio" name="tp_shoutbox_smile" value="0" ' , $context['TPortal']['show_shoutbox_smile'] == '0' ? 'checked="checked"' : '' , ' /> ' . $txt['tp-no'] . '<br>
+							<input type="checkbox" id="tp_shoutbox_smile" name="tp_shoutbox_smile" value="1"', $context['TPortal']['show_shoutbox_smile'] == '1' ? ' checked' : '', ' />
 						</dd>
 						<dt>
-							' . $txt['tp-shoutbox_showicons'] . '
+							<label for="tp_shoutbox_icons">' . $txt['tp-shoutbox_showicons'] . '</label>
 						</dt>
 						<dd>
-							<input type="radio" name="tp_shoutbox_icons" value="1" ' , $context['TPortal']['show_shoutbox_icons'] == '1' ? 'checked="checked"' : '' , ' /> ' . $txt['tp-yes'] . '
-							<input type="radio" name="tp_shoutbox_icons" value="0" ' , $context['TPortal']['show_shoutbox_icons'] == '0' ? 'checked="checked"' : '' , ' /> ' . $txt['tp-no'] . '<br>
+							<input type="checkbox" id="tp_shoutbox_icons" name="tp_shoutbox_icons" value="1"', $context['TPortal']['show_shoutbox_icons'] == '1' ? ' checked' : '', ' />
 						</dd>
 						<dt>
-							' . $txt['tp-shout-allow-links'] . '
+							<label for="tp_shout_allow_links">' . $txt['tp-shout-allow-links'] . '</label>
 						</dt>
 						<dd>
-							<input type="radio" name="tp_shout_allow_links" value="1" ' , $context['TPortal']['shout_allow_links'] == '1' ? ' checked="checked"' : '' , ' /> ' . $txt['tp-yes'] . '
-							<input type="radio" name="tp_shout_allow_links" value="0" ' , $context['TPortal']['shout_allow_links'] == '0' ? ' checked="checked"' : '' , ' /> ' . $txt['tp-no'] . '<br>
+							<input type="checkbox" id="tp_shout_allow_links" name="tp_shout_allow_links" value="1"', $context['TPortal']['shout_allow_links'] == '1' ? ' checked' : '', ' />
 						</dd>
 						<dt>
-							' . $txt['tp-shoutboxusescroll'] . '
+							<label for="tp_shoutbox_usescroll">' . $txt['tp-shoutboxusescroll'] . '</label>
 						</dt>
 						<dd>
-							<input type="radio" name="tp_shoutbox_usescroll" value="1" ' , $context['TPortal']['shoutbox_usescroll'] > 0 ? ' checked="checked"' : '' , ' /> ' . $txt['tp-yes'] . '
-							<input type="radio" name="tp_shoutbox_usescroll" value="0" ' , $context['TPortal']['shoutbox_usescroll'] == '0' ? ' checked="checked"' : '' , ' /> ' . $txt['tp-no'] . '<br>
+							<input type="checkbox" id="tp_shoutbox_usescroll" name="tp_shoutbox_usescroll" value="1"', $context['TPortal']['shoutbox_usescroll'] > 0 ? ' checked' : '', ' />
 						</dd>
 						<dt>
 							<label for="tp_shoutbox_scrollduration">' . $txt['tp-shoutboxduration'] . '</label>
 						</dt>
 						<dd>
-							<input type="number" name="tp_shoutbox_scrollduration" id="tp_shoutbox_scrollduration" value="' . $context['TPortal']['shoutbox_scrollduration'] . '" style="width: 6em" min="1" max="5" step="1" /><br>
+							<input type="number" name="tp_shoutbox_scrollduration" id="tp_shoutbox_scrollduration" value="' . $context['TPortal']['shoutbox_scrollduration'] . '" class="tp_compact_input" min="1" max="5" step="1" /><br>
 						</dd>
 						<dt>
 							<label for="tp_shoutbox_refresh">' . $txt['tp-shout-autorefresh'] . '</label><br>
 							<div class="noticebox">' . $txt['tp-shout-autorefreshdesc'] . '</div>
 						</dt>
 						<dd>
-							<input type="number" name="tp_shoutbox_refresh" id="tp_shoutbox_refresh" value="' ,$context['TPortal']['shoutbox_refresh'], '" style="width: 6em" min="0" max="60" step="1" /><br>
+							<input type="number" name="tp_shoutbox_refresh" id="tp_shoutbox_refresh" value="' ,$context['TPortal']['shoutbox_refresh'], '" class="tp_compact_input" min="0" max="60" step="1" /><br>
 						</dd>
 						<dt>
 							' . $txt['shout_submit_returnkey'] . '
@@ -141,13 +137,13 @@ function template_tpshout_admin_settings()
 							<label for="tp_shoutbox_limit">' . $txt['tp-shoutboxlimit'] . '</label>
 						</dt>
 						<dd>
-							<input type="number" id="tp_shoutbox_limit" name="tp_shoutbox_limit" value="' ,$context['TPortal']['shoutbox_limit'], '" style="width: 6em" /><br>
+							<input type="number" id="tp_shoutbox_limit" name="tp_shoutbox_limit" value="' ,$context['TPortal']['shoutbox_limit'], '" class="tp_compact_input" /><br>
 						</dd>
 						<dt>
 							<label for="tp_shoutbox_maxlength">' . $txt['tp-shoutboxmaxlength'] . '</label>
 						</dt>
 						<dd>
-							<input type="number" id="tp_shoutbox_maxlength" name="tp_shoutbox_maxlength" value="' ,$context['TPortal']['shoutbox_maxlength'], '" style="width: 6em" /><br>
+							<input type="number" id="tp_shoutbox_maxlength" name="tp_shoutbox_maxlength" value="' ,$context['TPortal']['shoutbox_maxlength'], '" class="tp_compact_input" /><br>
 						</dd>
 						<dt>
 							<a href="', $scripturl, '?action=helpadmin;help=time_format" onclick="return reqOverlayDiv(this.href);">
@@ -159,21 +155,19 @@ function template_tpshout_admin_settings()
 					</dl>
 					<hr>
 					<dl class="settings">
-						<dt>
-							<span class="font-strong">
+						<dt class="tp-strong">
 							<a href="', $scripturl, '?action=helpadmin;help=tp-shoutboxcolorsdesc" onclick="return reqOverlayDiv(this.href);">
-							<span class="tptooltip" title="', $txt['help'], '"></span></a>' . $txt['tp-shoutboxcolors'] . '</span>
+							<span class="tptooltip" title="', $txt['help'], '"></span></a>' . $txt['tp-shoutboxcolors'] . '
 						</dt>
 						<dd></dd>';
 	if (isset($context['TPortal']['use_groupcolor']) && (($context['TPortal']['use_groupcolor']) != 1)) {
 		echo '
 						<dt>
 							<a href="', $scripturl, '?action=helpadmin;help=tp-shoutbox_use_groupcolordesc" onclick="return reqOverlayDiv(this.href);">
-							<span class="tptooltip" title="', $txt['help'], '"></span></a>' . $txt['tp-shoutbox_use_groupcolor'] . '
+							<span class="tptooltip" title="', $txt['help'], '"></span></a><label for="tp_shoutbox_use_groupcolor">' . $txt['tp-shoutbox_use_groupcolor'] . '</label>
 						</dt>
 						<dd>
-							<input type="radio" name="tp_shoutbox_use_groupcolor" value="1" ' , $context['TPortal']['shoutbox_use_groupcolor'] == '1' ? 'checked="checked"' : '' , ' /> ' . $txt['tp-yes'] . '
-							<input type="radio" name="tp_shoutbox_use_groupcolor" value="0" ' , $context['TPortal']['shoutbox_use_groupcolor'] == '0' ? 'checked="checked"' : '' , ' /> ' . $txt['tp-no'] . '<br>
+							<input type="checkbox" id="tp_shoutbox_use_groupcolor" name="tp_shoutbox_use_groupcolor" value="1"', $context['TPortal']['shoutbox_use_groupcolor'] == '1' ? ' checked' : '', ' />
 						</dd>';
 	}
 	echo '
@@ -205,11 +199,10 @@ function template_tpshout_admin_settings()
 					<hr>
 					<dl class="settings">
 						<dt>
-							' . $txt['tp-show_profile_shouts'] . '
+							<label for="tp_show_profile_shouts">' . $txt['tp-show_profile_shouts'] . '</label>
 						</dt>
 						<dd>
-							<input type="radio" name="tp_show_profile_shouts" value="1" ' , $context['TPortal']['profile_shouts_hide'] == '1' ? ' checked="checked"' : '' , ' /> ' . $txt['tp-yes'] . '
-							<input type="radio" name="tp_show_profile_shouts" value="0" ' , $context['TPortal']['profile_shouts_hide'] == '0' ? ' checked="checked"' : '' , ' /> ' . $txt['tp-no'] . '<br>
+							<input type="checkbox" id="tp_show_profile_shouts" name="tp_show_profile_shouts" value="1"', $context['TPortal']['profile_shouts_hide'] == '1' ? ' checked' : '', ' />
 						</dd>
 					</dl>
 				<input type="submit" class="button" value="' . $txt['tp-send'] . '" name="' . $txt['tp-send'] . '">
@@ -225,48 +218,106 @@ function template_tpshout_admin()
 	global $context, $scripturl, $txt;
 
 	echo '
-	<form class="tborder" accept-charset="', $context['character_set'], '" name="TPadmin" action="' . $scripturl . '?action=tpshout;shout=admin"  method="post">
-		<input type="hidden" name="TPadmin_blocks" value="set" />
-		<input type="hidden" name="', $context['session_var'], '" value="', $context['session_id'], '" />
-		<input type="hidden" name="tpadmin_form" value="singlemenuedit">
 		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-shoutboxadmin'] . '</h3></div>
 		<p class="information">' , $txt['tp-shoutboxadmininfo'] , '</p>
 		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-shoutmessages'] . '</h3></div>
 		<div id="tpshout_admin">
 			<div class="windowbg noup">
-				<div class="tp_addborder">
-					<div class="tp_flexbox">
-						<div class="tp_name"><b>' . $txt['tp-shoutboxitems'] . '</b></div>
-						<div>' . $context['TPortal']['shoutbox_pageindex'] . '</div>
-					</div>
-				</div>';
-
-	foreach ($context['TPortal']['admin_shoutbox_items'] as $admin_shouts) {
-		echo '
-				<div class="tp_flexbox tp_addborder">
-					<div class="tp_shoutip fullwidth-on-res-layout">
-						' . $admin_shouts['poster'] . ' [' . $admin_shouts['ip'] . ']<br>' . $admin_shouts['time'] . '<br>
-						' . $admin_shouts['sort_shoutbox_id'] . '&nbsp;(' . $admin_shouts['shoutbox_id'] . ') <br> ' . $admin_shouts['sort_member'] . ' <br> ' . $admin_shouts['sort_ip'] . '<br>' . $admin_shouts['single'] . '
-					</div>
-					<div>
-						<textarea name="tp_shoutbox_item' . $admin_shouts['id'] . '" class="tp_shoutbox_item" rows="5" cols="40">' . html_entity_decode($admin_shouts['body']) . '</textarea>
-					</div>
-					<div>
-						<input type="hidden" name="tp_shoutbox_hidden' . $admin_shouts['id'] . '" value="1">
-						<div><b><input type="checkbox" name="tp_shoutbox_remove' . $admin_shouts['id'] . '" value="ON"> ' . $txt['tp-remove'] . '</b></div>
-					</div>
-				</div>';
+				<form class="tp_pad tp-shout-admin-filter" action="', htmlspecialchars($scripturl, ENT_QUOTES, 'UTF-8'), '" method="get">
+					<input type="hidden" name="action" value="tpshout">
+					<input type="hidden" name="shout" value="admin">
+					<div class="tp-shout-admin-filter-controls"><label for="tp-admin-shoutbox-filter">', $txt['tp-shoutbox_id'], '</label>
+					<select id="tp-admin-shoutbox-filter" name="shoutbox_id">
+						<option value="">', $txt['tp-allshouts'], '</option>';
+	foreach ($context['TPortal']['admin_shoutbox_ids'] as $id) {
+		echo '<option value="', $id, '"', $id === $context['TPortal']['admin_shoutbox_filter'] ? ' selected' : '', '>', $id, '</option>';
 	}
 	echo '
+					</select>
+					<button type="submit" class="button floatnone">', $txt['tp-filter'], '</button>
+					</div>';
+	if (!empty($context['TPortal']['shoutbox_filter_label'])) {
+		echo '<div class="tp-shout-admin-filter-status">',
+			htmlspecialchars($context['TPortal']['shoutbox_filter_label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false),
+			' (<a href="', htmlspecialchars($scripturl, ENT_QUOTES, 'UTF-8'), '?action=tpshout;shout=admin">', $txt['remove'], '</a>)</div>';
+	}
+	echo '</form>';
+	if ($context['TPortal']['admin_shoutbox_filter'] > 0) {
+		$blockTitles = [];
+		$canEditBlocks = allowedTo('tp_blocks');
+		foreach ($context['TPortal']['admin_shoutbox_blocks'] as $block) {
+			$id = (int) $block['id'];
+			$title = trim($block['title']) === '' ? $txt['tp-block-access-untitled'] : $block['title'];
+			$title = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+			if ($canEditBlocks) {
+				$url = $scripturl . '?action=tpadmin;sa=editblock;id=' . $id . ';' . $context['session_var'] . '=' . $context['session_id'];
+				$title = '<a href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">' . $title . '</a>';
+			}
+			$blockTitles[] = $title . ' (#' . $id . ')';
+		}
+		echo '<p class="tp_pad">', $txt['tp-shoutbox-filter-blocks'], ' ',
+			$blockTitles ? implode(', ', $blockTitles) : $txt['tp-none-value'], '</p>';
+	}
+	echo '
+	<form class="tborder" accept-charset="', $context['character_set'], '" name="TPadmin" action="', htmlspecialchars($context['TPortal']['admin_shoutbox_save_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '" method="post">
+		<input type="hidden" name="TPadmin_blocks" value="set" />
+		<input type="hidden" name="', $context['session_var'], '" value="', $context['session_id'], '" />
+		<input type="hidden" name="tpadmin_form" value="singlemenuedit">
+				<div class="tp_flexbox">
+					<div class="tp-strong">', $txt['tp-shoutboxitems'], '</div>
+					<div class="tpright tp-shout-admin-pagination">', $context['TPortal']['shoutbox_pageindex'], '</div>
+				</div>
+				<table class="table_grid tp_admin tp-shout-admin-list" role="table">
+					<thead role="rowgroup">
+						<tr class="title_bar" role="row">
+							<th scope="col" role="columnheader" class="tpleft">', $txt['tp-member'], '</th>
+							<th scope="col" role="columnheader" class="tpleft">', $txt['tp-shoutmessages'], '</th>
+							<th scope="col" role="columnheader">', $txt['tp-remove'], '</th>
+						</tr>
+					</thead>
+					<tbody role="rowgroup">';
+
+	foreach ($context['TPortal']['admin_shoutbox_items'] as $admin_shouts) {
+		$id = (int) $admin_shouts['id'];
+		$body = htmlspecialchars(
+			html_entity_decode($admin_shouts['body'], ENT_QUOTES, 'UTF-8'),
+			ENT_QUOTES | ENT_SUBSTITUTE,
+			'UTF-8'
+		);
+		echo '
+						<tr class="windowbg" role="row">
+							<td class="tp_wrapanywhere" role="cell">
+								', $admin_shouts['poster'], ' <span class="tp-shout-admin-time">', $admin_shouts['time'], '</span><br>
+								[', htmlspecialchars((string) $admin_shouts['ip'], ENT_QUOTES, 'UTF-8'), ']
+								<details class="tp_form_section" data-tp-section="shout-filter:', $id, '">
+									<summary>', $txt['tp-filter'], '</summary>
+									', $admin_shouts['sort_shoutbox_id'], '<br>
+									', $admin_shouts['sort_member'], '<br>
+									', $admin_shouts['sort_ip'], '
+								</details>', $admin_shouts['single'], '
+							</td>
+							<td class="tp-shout-admin-message" role="cell">
+								<textarea name="tp_shoutbox_item', $id, '" class="tp_shoutbox_item" rows="3" cols="40" aria-label="',
+									htmlspecialchars($txt['tp-shoutmessages'], ENT_QUOTES, 'UTF-8', false), '">', $body, '</textarea>
+							</td>
+							<td class="tp-shout-admin-remove" role="cell">
+								<input type="hidden" name="tp_shoutbox_hidden', $id, '" value="1">
+								<label><input type="checkbox" name="tp_shoutbox_remove', $id, '" value="ON"> ', $txt['tp-remove'], '</label>
+							</td>
+						</tr>';
+	}
+	echo '
+					</tbody>
+				</table>
 				<div class="tpright">' . $context['TPortal']['shoutbox_pageindex'] . '</div>
 				<div class="padding-div">
-					<input type="checkbox" name="tp_shoutsdelall" value="ON" onclick="javascript:return confirm(\'' . $txt['tp-confirm'] . '\')"> <strong>' . $txt['tp-deleteallshouts'] . '</strong>
+					<input type="checkbox" name="tp_shoutsdelall" value="ON" onclick="javascript:return confirm(\'' . $txt['tp-confirm'] . '\')"> <span class="tp-strong">' . $txt['tp-deleteallshouts'] . '</span>
 					<input type="submit" class="button" name="' . $txt['tp-send'] . '" value="' . $txt['tp-send'] . '">
 					<p class="clearthefloat"></p>
 				</div>
+	</form>
 			</div>
-		</div>
-	</form>';
+		</div>';
 }
 
 // Shoutbox Block template
@@ -511,7 +562,7 @@ function template_tpshout_profile()
 		<p class="information">' . $txt['shoutboxprofile2'] . '</p>
 		<div id="tpshout_profile">
 			<div class="windowbg">
-				' . $txt['tp-prof_allshouts'] . ' <b>', $context['TPortal']['all_shouts'] ,'</b>
+				' . $txt['tp-prof_allshouts'] . ' <span class="tp-strong">', $context['TPortal']['all_shouts'] ,'</span>
 			</div>';
 
 	if (isset($context['TPortal']['profile_shouts']) && sizeof($context['TPortal']['profile_shouts']) > 0) {

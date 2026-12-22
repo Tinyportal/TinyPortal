@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -16,6 +16,7 @@
  */
 use TinyPortal\Article as TPArticle;
 use TinyPortal\Util as TPUtil;
+use TinyPortal\Integrate as TPIntegrate;
 
 if (!defined('SMF')) {
 	die('Hacking attempt...');
@@ -119,125 +120,6 @@ function TPcollectPermissions()
 		'tp_submithtml' => 1,
 		'tp_submitbbc' => 1,
 	];
-}
-
-function tp_getbuttons()
-{
-	global $scripturl, $txt, $context;
-
-	if (loadLanguage('TPortal') == false) {
-		loadLanguage('TPortal', 'english');
-	}
-
-	$buts = [];
-
-	if (!empty($context['TPortal']['show_download'])) {
-		$buts['downloads'] = [
-			'title' => $txt['tp-downloads'],
-			'href' => $scripturl . '?action=tportal;sa=download;dl',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-
-	if ($context['user']['is_logged'] && (allowedTo('tp_submithtml') || allowedTo('tp_submitbbc') || allowedTo('tp_articles'))) {
-		$buts['tpeditwonarticle'] = [
-			'title' => $txt['tp-myarticles'],
-			'href' => $scripturl . '?action=tportal;sa=myarticles',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-
-	if (allowedTo('tp_submithtml') || allowedTo('tp_articles')) {
-		$buts['tpeditwonarticle']['sub_buttons']['submithtml'] = [
-			'title' => $txt['tp-submitarticle'],
-			'href' => $scripturl . '?action=' . (allowedTo('tp_articles') ? 'tpadmin' : 'tportal') . ';sa=addarticle_html',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-
-	if (allowedTo('tp_submitbbc') || allowedTo('tp_articles')) {
-		$buts['tpeditwonarticle']['sub_buttons']['submitbbc'] = [
-			'title' => $txt['tp-submitarticlebbc'],
-			'href' => $scripturl . '?action=' . (allowedTo('tp_articles') ? 'tpadmin' : 'tportal') . ';sa=addarticle_bbc',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-
-	// the admin functions - divider
-	if (allowedTo('tp_settings') || allowedTo('tp_articles') || allowedTo('tp_blocks') || allowedTo('tp_dlmanager') || allowedTo('tp_shoutbox')) {
-		$buts['divde1'] = [
-			'title' => '<span class="tp_menu_horizontal">&nbsp;</span>',
-			'href' => '#button_tpadmin',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-
-	if (allowedTo('tp_settings')) {
-		$buts['tpsettings'] = [
-			'title' => $txt['tp-adminheader1'],
-			'href' => $scripturl . '?action=tpadmin;sa=settings',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-	if (allowedTo('tp_articles')) {
-		$buts['tparticles'] = [
-			'title' => $txt['tp_menuarticles'],
-			'href' => $scripturl . '?action=tpadmin;sa=articles',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-	if (allowedTo('tp_blocks')) {
-		$buts['tpblocks'] = [
-			'title' => $txt['tp-adminpanels'],
-			'href' => $scripturl . '?action=tpadmin;sa=blocks',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-	if (allowedTo('tp_blocks')) {
-		$buts['tpmenuman'] = [
-			'title' => $txt['tp-menumanager'],
-			'href' => $scripturl . '?action=tpadmin;sa=menubox',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-	if (allowedTo('tp_dlmanager')) {
-		$buts['tpdlmanager'] = [
-			'title' => $txt['permissionname_tp_dlmanager'],
-			'href' => $scripturl . '?action=tportal;sa=download;dl=admin',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [
-			],
-		];
-	}
-	if (allowedTo('tp_shoutbox')) {
-		$buts['tpshoutbox'] = [
-			'title' => $txt['permissionname_tp_can_admin_shout'],
-			'href' => $scripturl . '?action=tpshout;shout=admin;settings',
-			'show' => true,
-			'active_button' => false,
-			'sub_buttons' => [],
-		];
-	}
-	return $buts;
 }
 
 function TPcollectSnippets()
@@ -551,14 +433,6 @@ function chainCMP($a, $b)
 	return($a[$a['key']] < $b[$b['key']]) ? -1 : 1;
 }
 
-function tp_cleantitle($text)
-{
-	$tmp = strtr($text, 'ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöøùúûüýÿ', 'SZszYAAAAAACEEEEIIIINOOOOOOUUUUYaaaaaaceeeeiiiinoooooouuuuyy');
-	$tmp = strtr($tmp, ['Þ' => 'TH', 'þ' => 'th', 'Ð' => 'DH', 'ð' => 'dh', 'ß' => 'ss', '' => 'OE', '' => 'oe', 'Æ' => 'AE', 'æ' => 'ae', 'µ' => 'u']);
-	$cleaned = preg_replace(['/\s/', '/[^\w_\.\-]/'], ['_', ''], $tmp);
-	return $cleaned;
-}
-
 function TP_permaTheme($theme)
 {
 	global $context, $smcFunc;
@@ -627,17 +501,6 @@ function TP_setThemeLayer($layer, $template, $subtemplate, $admin = false)
 	}
 }
 
-function TP_notify($text)
-{
-	global $context;
-
-	$context['TPortal']['tpnotify'] = $text;
-	if ($context['user']['is_admin']) {
-		$context['template_layers'][] = 'tpnotify';
-		$context['subtemplate'] = '';
-	}
-}
-
 function TP_error($text)
 {
 	global $context;
@@ -646,39 +509,7 @@ function TP_error($text)
 	$context['template_layers'][] = 'tperror';
 }
 
-function tp_renderbbc($message)
-{
-	global $context, $txt;
-
-	$descriptionEditorOptions = [
-		'id' => 'description',
-		'value' => $context['theme']['description'],
-		// We do XML preview here.
-		'preview_type' => 0,
-		// Specify the size
-		'rows' => 7,
-		'columns' => 120,
-		'width' => '99%',
-	];
-	create_control_richedit($descriptionEditorOptions);
-
-	// We do not yet support spell checking.
-	$context['show_spellchecking'] = false;
-	$context['can_post_team'] = siteAllowedTo('postAsTeam');
-	$context['sub_template'] = 'themepost';
-	$context['page_title'] = $context['editing'] ? $txt['ts_editing_theme'] . $context['theme']['name'] : $txt['ts_add_new_theme'];
-	loadTemplate('Post');
-
-	echo '
-			<tr>
-				<td class="windowbg" colspan="2">';
-
-	echo '
-				</td>
-			</tr>';
-}
-
-function TPwysiwyg_setup()
+function TPwysiwyg_setup($isolateEditor = false)
 {
 	global $context, $settings, $txt, $user_info;
 
@@ -697,6 +528,10 @@ function TPwysiwyg_setup()
 			sort($images, SORT_STRING);
 		}
 		$context['TPortal']['editor_image_quicklist'] = $images;
+	}
+
+	if ($isolateEditor) {
+		$context['html_headers'] .= '<script>window.tpSmfEditor = window.sceditor;</script>';
 	}
 
 	$context['html_headers'] .= '
@@ -743,6 +578,18 @@ function TPwysiwyg_setup()
 				},
 			});
 		</script>';
+	if ($isolateEditor) {
+		if ($context['TPortal']['use_dragdrop']) {
+			$context['html_headers'] .= '<script src="' . $settings['default_theme_url'] . '/scripts/tinyportal/sceditor/minified/plugins/dragdrop.js"></script>';
+		}
+		$context['html_headers'] .= '<script>
+			window.tpHtmlEditor = window.sceditor;
+			window.sceditor = window.tpSmfEditor;
+			delete window.tpSmfEditor;
+		</script>';
+		return;
+	}
+
 	if ($context['TPortal']['use_dragdrop']) {
 		$context['html_headers'] .= '
 			<script src="' . $settings['default_theme_url'] . '/scripts/tinyportal/sceditor/minified/plugins/dragdrop.js"></script>
@@ -830,7 +677,7 @@ function TPwysiwyg_setup()
 
 function TP_getallmenus()
 {
-	global $smcFunc;
+	global $smcFunc, $txt;
 
 	$request = $smcFunc['db_query'](
 		'',
@@ -845,7 +692,7 @@ function TP_getallmenus()
 	$menus = [];
 	$menus[0] = [
 		'id' => 0,
-		'name' => 'Internal',
+		'name' => $txt['tp-internalmenu'],
 	];
 
 	if ($smcFunc['db_num_rows']($request) > 0) {
@@ -880,6 +727,7 @@ function TP_getmenu($menu_id)
 	if ($smcFunc['db_num_rows']($request) > 0) {
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			if ($row['value5'] != -1 && $row['value2'] != '-1') {
+				$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
 				$mtype = substr($row['value3'], 0, 4);
 				$idtype = substr($row['value3'], 4);
 				if ($mtype != 'cats' && $mtype != 'arti' && $mtype != 'head' && $mtype != 'spac') {
@@ -902,8 +750,12 @@ function TP_getmenu($menu_id)
 				<a href="' . $scripturl . '?page=' . $idtype . '"' . ($row['value2'] == '1' ? 'target="_blank"' : '') . '>' . $row['value1'] . '</a>';
 						break;
 					case 'link':
+						if (!TPIntegrate::canSeeMenuDestination($idtype)) {
+							continue 2;
+						}
+						$url = strpos($idtype, '?') === 0 ? $scripturl . $idtype : $idtype;
 						$href = '
-				<a href="' . $idtype . '"' . ($row['value2'] == '1' ? 'target="_blank"' : '') . '>' . $row['value1'] . '</a>';
+				<a href="' . $url . '"' . ($row['value2'] == '1' ? ' target="_blank"' : '') . '>' . $row['value1'] . '</a>';
 						break;
 					default:
 						$href = '
@@ -1027,61 +879,6 @@ function tp_hidepanel2($id, $id2, $alt)
 	return $what;
 }
 
-function tp_collectArticleAttached($art)
-{
-	global $context, $smcFunc;
-
-	// get attached images
-	$context['TPortal']['illustrations'] = [];
-	$context['TPortal']['illustrations_align'] = [];
-	$context['TPortal']['illustrations_text'] = [];
-
-	if (is_array($art)) {
-		$tagquery = 'FIND_IN_SET(subtype2, "' . implode(',', $art) . '")';
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT * FROM {db_prefix}tp_variables
-			WHERE type = {string:type}
-			AND value5 = {int:val5}
-			AND {string:tag}
-			ORDER BY subtype2 ASC',
-			[
-				'type' => 'articleimage', 'val5' => 0, 'tag' => $tagquery,
-			]
-		);
-	}
-	else {
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT * FROM {db_prefix}tp_variables
-			WHERE type = {string:type}
-			AND subtype2 = {int:subtype}
-			ORDER BY value5 ASC',
-			[
-				'type' => 'articleimage', 'subtype' => $art,
-			]
-		);
-	}
-
-	if ($smcFunc['db_num_row']($request) > 0) {
-		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			if (is_array($art)) {
-				$context['TPortal']['illustrations'][$row['subtype2']][$row['value5']] = $row['value1'];
-				$context['TPortal']['illustrations_align'][$row['subtype2']][$row['value5']] = $row['value2'];
-				$context['TPortal']['illustrations_text'][$row['subtype2']][$row['value5']] = $row['value3'];
-			}
-			else {
-				$context['TPortal']['illustrations'][$art][$row['value5']] = $row['value1'];
-				$context['TPortal']['illustrations_align'][$art][$row['value5']] = $row['value2'];
-				$context['TPortal']['illustrations_text'][$art][$row['value5']] = $row['value3'];
-			}
-		}
-		$smcFunc['db_free_result']($request);
-	}
-}
-
 function TP_fetchprofile_areas()
 {
 	global $smcFunc;
@@ -1103,13 +900,13 @@ function TP_fetchprofile_areas2($member_id)
 
 	if (!$user_info['is_guest'] && (($context['user']['is_owner'] && allowedTo('profile_view_own')) || allowedTo(['profile_view_any', 'moderate_forum', 'manage_permissions', 'tp_dlmanager', 'tp_blocks', 'tp_articles', 'tp_gallery', 'tp_linkmanager']))) {
 		$context['profile_areas']['tinyportal'] = [
-			'title' => $txt['tp-profilesection'],
+			'title' => $txt['tp-tphelp'],
 			'areas' => []
 		];
 
 		$context['profile_areas']['tinyportal']['areas']['tp_summary'] = '<a href="' . $scripturl . '?action=profile;u=' . $member_id . ';sa=tp_summary">' . $txt['tpsummary'] . '</a>';
 		if ($context['user']['is_owner'] || allowedTo('tp_articles')) {
-			$context['profile_areas']['tinyportal']['areas']['tp_articles'] = '<a href="' . $scripturl . '?action=profile;u=' . $member_id . ';sa=tp_articles">' . $txt['articlesprofile'] . '</a>';
+			$context['profile_areas']['tinyportal']['areas']['tp_articles'] = '<a href="' . $scripturl . '?action=profile;u=' . $member_id . ';sa=tp_articles">' . $txt['tp-articles'] . '</a>';
 		}
 		if (($context['user']['is_owner'] || allowedTo('tp_dlmanager')) && $context['TPortal']['show_download']) {
 			$context['profile_areas']['tinyportal']['areas']['tp_download'] = '<a href="' . $scripturl . '?action=profile;u=' . $member_id . ';sa=tp_download">' . $txt['downloadsprofile'] . '</a>';
@@ -1191,14 +988,6 @@ function TPstrip_linktree()
 	$context['linktree'][] = ['url' => $scripturl, 'name' => $context['forum_name']];
 }
 
-function normalizeNewline($text)
-{
-	str_replace("\r\n", "\n", $text);
-	str_replace("\r", "\n", $text);
-
-	return addslashes($text);
-}
-
 // Constructs a page list.
 function TPageIndex($base_url, &$start, $max_value, $num_per_page)
 {
@@ -1222,9 +1011,6 @@ function TPageIndex($base_url, &$start, $max_value, $num_per_page)
 	}
 
 	// Wireless will need the protocol on the URL somewhere.
-	if (defined('WIRELESS') && WIRELESS) {
-		$base_url .= ';' . WIRELESS_PROTOCOL;
-	}
 
 	$base_link = '<a class="navPages" href="' . ($flexible_start ? $base_url : strtr($base_url, ['%' => '%%']) . ';p=%d') . '">%s</a> ';
 
@@ -1236,7 +1022,7 @@ function TPageIndex($base_url, &$start, $max_value, $num_per_page)
 		// Show all the pages.
 		$display_page = 1;
 		for ($counter = 0; $counter < $max_value; $counter += $num_per_page) {
-			$pageindex .= $start == $counter && !$start_invalid ? '<b>' . $display_page++ . '</b> ' : sprintf($base_link, $counter, $display_page++);
+			$pageindex .= $start == $counter && !$start_invalid ? '<span class="tp-strong">' . $display_page++ . '</span> ' : sprintf($base_link, $counter, $display_page++);
 		}
 
 		// Show the right arrow.
@@ -1259,7 +1045,7 @@ function TPageIndex($base_url, &$start, $max_value, $num_per_page)
 
 		// Show the ... after the first page.  (1 >...< 6 7 [8] 9 10 ... 15)
 		if ($start > $num_per_page * ($PageContiguous + 1)) {
-			$pageindex .= '<b> ... </b>';
+			$pageindex .= '<span class="tp-strong"> ... </span>';
 		}
 
 		// Show the pages before the current one. (1 ... >6 7< [8] 9 10 ... 15)
@@ -1272,7 +1058,7 @@ function TPageIndex($base_url, &$start, $max_value, $num_per_page)
 
 		// Show the current page. (1 ... 6 7 >[8]< 9 10 ... 15)
 		if (!$start_invalid) {
-			$pageindex .= '[<b>' . ($start / $num_per_page + 1) . '</b>] ';
+			$pageindex .= '[<span class="tp-strong">' . ($start / $num_per_page + 1) . '</span>] ';
 		}
 		else {
 			$pageindex .= sprintf($base_link, $start, $start / $num_per_page + 1);
@@ -1289,7 +1075,7 @@ function TPageIndex($base_url, &$start, $max_value, $num_per_page)
 
 		// Show the '...' part near the end. (1 ... 6 7 [8] 9 10 >...< 15)
 		if ($start + $num_per_page * ($PageContiguous + 1) < $tmpMaxPages) {
-			$pageindex .= '<b> ... </b>';
+			$pageindex .= '<span class="tp-strong"> ... </span>';
 		}
 
 		// Show the last number in the list. (1 ... 6 7 [8] 9 10 ... >15<)
@@ -1369,7 +1155,7 @@ function tp_renderarticle($intro = '')
 		else {
 			$data .= $context['TPortal']['article']['intro'];
 		}
-		$data .= '<p class="tp_readmore"><b><a href="' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '' . ((defined('WIRELESS') && WIRELESS) ? ';' . WIRELESS_PROTOCOL : '') . '">' . $txt['tp-readmore'] . '</a></b></p>';
+		$data .= '<p class="tp_readmore"><a href="' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '">' . $txt['tp-readmore'] . '</a></p>';
 	}
 	else {
 		if ($context['TPortal']['article']['rendertype'] == 'php') {
@@ -1715,7 +1501,7 @@ function TPadminIndex($tpsub = '', $module_admin = false)
 				'is_selected' => (substr($tpsub, 0, 11) == 'editarticle' || in_array($tpsub, ['articles', 'addarticle', 'addarticle_php', 'addarticle_bbc', 'addarticle_import', 'strays', 'submission'])),
 			],
 			'categories' => [
-				'title' => $txt['tp-tabs5'],
+				'title' => $txt['tp-categories'],
 				'description' => $txt['tp-articledesc2'],
 				'href' => $scripturl . '?action=tpadmin;sa=categories',
 				'is_selected' => in_array($tpsub, ['categories', 'addcategory', 'clist']),
@@ -1726,25 +1512,19 @@ function TPadminIndex($tpsub = '', $module_admin = false)
 				'href' => $scripturl . '?action=tpadmin;sa=artsettings',
 				'is_selected' => $tpsub == 'artsettings',
 			],
-			'icons' => [
-				'title' => $txt['tp-adminicons'],
-				'description' => $txt['tp-articledesc5'],
-				'href' => $scripturl . '?action=tpadmin;sa=articons',
-				'is_selected' => $tpsub == 'articons',
-			],
 		];
 	}
 
 	if (allowedTo('tp_blocks')) {
 		$context['admin_tabs']['tp_blocks'] = [
 			'panelsettings' => [
-				'title' => $txt['tp-allpanels'],
+				'title' => $txt['tp-panels'],
 				'description' => $txt['tp-paneldesc1'],
 				'href' => $scripturl . '?action=tpadmin;sa=panels',
 				'is_selected' => $tpsub == 'panels',
 			],
 			'blocks' => [
-				'title' => $txt['tp-allblocks'],
+				'title' => $txt['tp-blocks'],
 				'description' => $txt['tp-blocksdesc1'],
 				'href' => $scripturl . '?action=tpadmin;sa=blocks',
 				'is_selected' => $tpsub == 'blocks',
@@ -1782,7 +1562,7 @@ function tp_collectArticleIcons()
 			'thvar' => 'name', 'tbvar' => 'images_url', 'mem_id' => 0,
 		]
 	);
-	if (is_resource($request) && $smcFunc['db_num_rows']($request) > 0) {
+	if ($smcFunc['db_num_rows']($request) > 0) {
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			$context['TPthemes'][] = [
 				'id' => $row['id_theme'],
@@ -1838,14 +1618,6 @@ function tp_recordevent($date, $id_member, $textvariable, $link, $description, $
 		[$id_member, $date, $textvariable, $link, $description, $allowed, $eventid, 0],
 		['id']
 	);
-}
-
-function tp_fatal_error($error)
-{
-	global $context;
-
-	$context['sub_template'] = 'tp_fatal_error';
-	$context['TPortal']['errormessage'] = $error;
 }
 
 // Recent topic list:   [board] Subject by Poster	Date
@@ -2022,10 +1794,7 @@ function art_recentitems($max = 5, $type = 'date')
 			SELECT art.id, art.date, art.subject, art.views, art.rating, art.comments
 			FROM {db_prefix}tp_articles as art
 			WHERE art.off = {int:off} and art.approved = {int:approved}
-			AND ((art.pub_start = 0 AND art.pub_end = 0)
-				OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-				OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-				OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+			' . TPArticle::publicationFilter('art', $now) . '
 			ORDER BY {raw:orderby} DESC LIMIT {int:limit}',
 		[
 			'off' => 0, 'approved' => 1, 'orderby' => $orderby, 'limit' => $max,
@@ -2436,7 +2205,7 @@ function updateTPSettings($addSettings, $check = false)
 
 	if ($check) {
 		foreach ($addSettings as $variable => $value) {
-			$request = $smcFunc['db_query']('', 'SELECT value FROM {db_prefix}tp_settings WHERE name = \'' . $variable . '\'');
+			$request = $smcFunc['db_query']('', 'SELECT value FROM {db_prefix}tp_settings WHERE name = {string:variable}', ['variable' => $variable]);
 
 			if ($smcFunc['db_num_rows']($request) == 0) {
 				$smcFunc['db_query'](
@@ -2579,7 +2348,7 @@ function tp_profile_articles($member_id)
 {
 	global $txt, $context, $scripturl, $smcFunc;
 
-	$context['page_title'] = $txt['articlesprofile'];
+	$context['page_title'] = $txt['tp-articles'];
 	$context['TPortal']['memID'] = $member_id;
 
 	$tpArticle = TPArticle::getInstance();
@@ -2598,14 +2367,18 @@ function tp_profile_articles($member_id)
 		}
 	}
 
+	$context['TPortal']['tpsort'] = $sorting;
+	$sortAscending = $context['TPortal']['sort_ascending'] = TPUtil::listSortAscending(!in_array($sorting, ['date', 'views', 'comments'], true), $_GET['sort_dir'] ?? null);
+
 	// get all articles written by member
-	$max = $tpArticle->getTotalAuthorArticles($member_id, false, true);
+	$publicationTime = allowedTo('tp_articles') || (int) $member_id === (int) $context['user']['id'] ? null : time();
+	$max = $tpArticle->getTotalAuthorArticles($member_id, false, true, $publicationTime);
 
 	// get all not approved articles
-	$max_approve = $tpArticle->getTotalAuthorArticles($member_id, false, false);
+	$max_approve = $tpArticle->getTotalAuthorArticles($member_id, false, false, $publicationTime);
 
 	// get all articles currently being off
-	$max_off = $tpArticle->getTotalAuthorArticles($member_id, true, true);
+	$max_off = $tpArticle->getTotalAuthorArticles($member_id, true, true, $publicationTime);
 
 	$context['TPortal']['all_articles'] = $max;
 	$context['TPortal']['approved_articles'] = $max_approve;
@@ -2618,10 +2391,11 @@ function tp_profile_articles($member_id)
 			art.author_id as authorID, art.category, art.locked
 		FROM {db_prefix}tp_articles AS art
 		WHERE art.author_id = {int:auth}
+		' . ($publicationTime === null ? '' : TPArticle::publicationFilter('art', $publicationTime)) . '
 		ORDER BY art.{raw:sort} {raw:sorter} LIMIT {int:limit} OFFSET {int:start}',
 		['auth' => $member_id,
 			'sort' => $sorting,
-			'sorter' => in_array($sorting, ['date', 'views', 'comments']) ? 'DESC' : 'ASC',
+			'sorter' => $sortAscending ? 'ASC' : 'DESC',
 			'start' => $start,
 			'limit' => $articles_per_page
 		]
@@ -2679,7 +2453,7 @@ function tp_profile_articles($member_id)
 	// construct pageindexes
 	$context['TPortal']['pageindex'] = '';
 	if ($max > 0) {
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=profile;area=tparticles;u=' . $member_id . ';tpsort=' . $sorting, $start, $max, $articles_per_page);
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=profile;area=tparticles;u=' . $member_id . ';tpsort=' . $sorting . ';sort_dir=' . ($sortAscending ? 'asc' : 'desc'), $start, $max, $articles_per_page);
 	}
 
 	// setup subaction
@@ -2690,7 +2464,7 @@ function tp_profile_articles($member_id)
 
 	// Create the tabs for the template.
 	$context[$context['profile_menu_name']]['tab_data'] = [
-		'title' => $txt['articlesprofile'],
+		'title' => $txt['tp-articles'],
 		'description' => $txt['articlesprofile2'],
 		'tabs' => [
 			'articles' => [],
@@ -2777,6 +2551,8 @@ function tp_profile_download($memID)
 	if (!in_array($sorting, ['name', 'created', 'views', 'downloads', 'category'])) {
 		$sorting = 'created';
 	}
+	$context['TPortal']['tpsort'] = $sorting;
+	$sortAscending = $context['TPortal']['sort_ascending'] = TPUtil::listSortAscending(!in_array($sorting, ['created', 'views', 'downloads'], true), $_GET['sort_dir'] ?? null);
 	$request = $smcFunc['db_query'](
 		'',
 		'
@@ -2788,7 +2564,7 @@ function tp_profile_download($memID)
 		['auth' => $memID,
 			'type' => 'dlitem',
 			'sort' => $sorting,
-			'sorter' => in_array($sorting, ['created', 'views', 'downloads']) ? 'DESC' : 'ASC',
+			'sorter' => $sortAscending ? 'ASC' : 'DESC',
 			'start' => $start,
 			'limit' => $downloads_per_page]
 	);
@@ -2840,17 +2616,11 @@ function tp_profile_download($memID)
 	}
 	// construct pageindexes
 	if ($max > 0) {
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=profile;area=tpdownload;u=' . $memID . ';tpsort=' . $sorting, $start, $max, $downloads_per_page);
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=profile;area=tpdownload;u=' . $memID . ';tpsort=' . $sorting . ';sort_dir=' . ($sortAscending ? 'asc' : 'desc'), $start, $max, $downloads_per_page);
 	}
 	else {
 		$context['TPortal']['pageindex'] = '';
 	}
-}
-
-function tp_pro_shoutbox()
-{
-	global $txt, $context;
-	$context['page_title'] = $txt['tp-shouts'];
 }
 
 // TinyPortal
@@ -2867,7 +2637,7 @@ function tp_articles($memID)
 	global $txt, $context;
 	TP_article_categories();
 	loadtemplate('TPprofile');
-	$context['page_title'] = $txt['articlesprofile'];
+	$context['page_title'] = $txt['tp-articles'];
 	tp_profile_articles($memID);
 }
 

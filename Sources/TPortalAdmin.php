@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -17,11 +17,17 @@
 use TinyPortal\Admin as TPAdmin;
 use TinyPortal\Article as TPArticle;
 use TinyPortal\Block as TPBlock;
+use TinyPortal\Publication as TPPublication;
+use TinyPortal\Upload as TPUpload;
 use TinyPortal\Util as TPUtil;
 
 if (!defined('SMF')) {
 	die('Hacking attempt...');
 }
+
+const TP_MENU_ICON_MAX_KB = 1024;
+// Reserved numeric subtype for the protected top-level menu button.
+const TP_PROTECTED_MENU_SUBTYPE = '-2147483648';
 
 // TinyPortal admin
 function TPortalAdmin()
@@ -33,6 +39,10 @@ function TPortalAdmin()
 	}
 	if (loadLanguage('TPortal') == false) {
 		loadLanguage('TPortal', 'english');
+	}
+
+	if (($_GET['sa'] ?? '') === 'uploadmenuicon') {
+		tp_upload_menu_icon();
 	}
 
 	require_once $sourcedir . '/TPcommon.php';
@@ -128,9 +138,16 @@ function TPortalAdmin()
 
 		call_user_func_array($subActions[$subAction][1], $subActions[$subAction][2]);
 	}
+	elseif ($subAction === 'addarticle') {
+		$categoryId = TPUtil::filter('cu', 'get', 'int');
+		redirectexit('action=tpadmin;sa=addarticle_html' . ($categoryId > 0 ? ';cu=' . $categoryId : ''));
+	}
 	elseif (isset($_GET['sa'])) {
 		$context['TPortal']['subaction'] = $tpsub = $_GET['sa'];
 		if (substr($_GET['sa'], 0, 11) == 'editarticle') {
+			if (loadLanguage('TParticle') == false) {
+				loadLanguage('TParticle', 'english');
+			}
 			loadTemplate('TParticle');
 			$context['sub_template'] = 'submitarticle';
 			$tpsub = 'articles';
@@ -140,13 +157,18 @@ function TPortalAdmin()
 			if (in_array($_GET['sa'], ['addarticle_php', 'addarticle_import'], true)) {
 				isAllowedTo('admin_forum');
 			}
+			if (loadLanguage('TParticle') == false) {
+				loadLanguage('TParticle', 'english');
+			}
 			loadTemplate('TParticle');
 			$context['sub_template'] = 'submitarticle';
 			$tpsub = 'articles';
 			$context['TPortal']['subaction'] = $_GET['sa'];
-			if ($_GET['sa'] == 'addarticle_html') {
-				TPwysiwyg_setup();
-			}
+		}
+		if (in_array(substr($subAction, 0, 11), ['editarticle', 'addarticle_'], true) && TPArticle::schedulingEnabled()
+			&& (allowedTo('admin_forum') || allowedTo('tp_articles'))) {
+			require_once SOURCEDIR . '/TPPublication.php';
+			tp_load_publication_editor();
 		}
 		do_subaction($tpsub);
 	}
@@ -184,13 +206,19 @@ function TPortalAdmin()
 
 	// done with all POST values, go to the correct screen
 	$context['TPortal']['subtabs'] = '';
-	if (in_array($tpsub, ['articles', 'addarticle_php', 'addarticle_html', 'addarticle_bbc', 'addarticle_import', 'strays', 'submission']) && allowedTo('tp_articles')) {
+	if (in_array($tpsub, ['articles', 'articlepublications', 'addarticle_php', 'addarticle_html', 'addarticle_bbc', 'addarticle_import', 'strays', 'submission']) && allowedTo('tp_articles')) {
 		$context['TPortal']['subtabs'] = [
 			'articles' => [
 				'lang' => true,
 				'text' => 'tp-articles',
 				'url' => $scripturl . '?action=tpadmin;sa=articles',
 				'active' => ($context['TPortal']['subaction'] == 'articles' || $context['TPortal']['subaction'] == 'editarticle') && $context['TPortal']['subaction'] != 'strays',
+			],
+			'articlepublications' => [
+				'lang' => true,
+				'text' => 'tp-block-publications',
+				'url' => $scripturl . '?action=tpadmin;sa=articlepublications',
+				'active' => $tpsub === 'articlepublications',
 			],
 			'articles_nocat' => [
 				'lang' => true,
@@ -200,7 +228,7 @@ function TPortalAdmin()
 			],
 			'submissions' => [
 				'lang' => true,
-				'text' => 'tp-tabs4',
+				'text' => 'tp-submissions',
 				'url' => $scripturl . '?action=tpadmin;sa=articles;sa=submission',
 				'active' => $context['TPortal']['subaction'] == 'submission',
 			],
@@ -210,17 +238,17 @@ function TPortalAdmin()
 				'url' => $scripturl . '?action=tpadmin;sa=addarticle_html' . (isset($_GET['cu']) ? ';cu=' . $_GET['cu'] : ''),
 				'active' => $context['TPortal']['subaction'] == 'addarticle_html',
 			],
-			'addarticle_php' => [
-				'lang' => true,
-				'text' => 'tp-tabs3',
-				'url' => $scripturl . '?action=tpadmin;sa=addarticle_php' . (isset($_GET['cu']) ? ';cu=' . $_GET['cu'] : ''),
-				'active' => $context['TPortal']['subaction'] == 'addarticle_php',
-			],
 			'addarticle_bbc' => [
 				'lang' => true,
 				'text' => 'tp-addbbc',
 				'url' => $scripturl . '?action=tpadmin;sa=addarticle_bbc' . (isset($_GET['cu']) ? ';cu=' . $_GET['cu'] : ''),
 				'active' => $context['TPortal']['subaction'] == 'addarticle_bbc',
+			],
+			'addarticle_php' => [
+				'lang' => true,
+				'text' => 'tp-tabs3',
+				'url' => $scripturl . '?action=tpadmin;sa=addarticle_php' . (isset($_GET['cu']) ? ';cu=' . $_GET['cu'] : ''),
+				'active' => $context['TPortal']['subaction'] == 'addarticle_php',
 			],
 			'article_import' => [
 				'lang' => true,
@@ -237,13 +265,13 @@ function TPortalAdmin()
 		$context['TPortal']['subtabs'] = [
 			'categories' => [
 				'lang' => true,
-				'text' => 'tp-tabs5',
+				'text' => 'tp-categories',
 				'url' => $scripturl . '?action=tpadmin;sa=categories',
 				'active' => $tpsub == 'categories',
 			],
 			'addcategory' => [
 				'lang' => true,
-				'text' => 'tp-tabs6',
+				'text' => 'tp-addcategory',
 				'url' => $scripturl . '?action=tpadmin;sa=addcategory',
 				'active' => $tpsub == 'addcategory',
 			],
@@ -261,13 +289,19 @@ function TPortalAdmin()
 				'lang' => true,
 				'text' => 'tp-blocks',
 				'url' => $scripturl . '?action=tpadmin;sa=blocks',
-				'active' => $tpsub == 'blocks' && !isset($_GET['overview']) && !isset($_GET['addblock']),
+				'active' => $tpsub == 'blocks' && !isset($_GET['overview']) && !isset($_GET['publication']) && !isset($_GET['addblock']),
 			],
 			'blockoverview' => [
 				'lang' => true,
 				'text' => 'tp-blockoverview',
 				'url' => $scripturl . '?action=tpadmin;sa=blocks;overview',
-				'active' => $tpsub == 'blocks' && isset($_GET['overview']),
+				'active' => $tpsub == 'blocks' && isset($_GET['overview']) && !isset($_GET['publication']),
+			],
+			'blockpublications' => [
+				'lang' => true,
+				'text' => 'tp-block-publications',
+				'url' => $scripturl . '?action=tpadmin;sa=blocks;publication',
+				'active' => isset($_GET['publication']),
 			],
 			'addblock' => [
 				'lang' => true,
@@ -285,12 +319,6 @@ function TPortalAdmin()
 				'url' => $scripturl . '?action=tpadmin;sa=menubox',
 				'active' => $tpsub == 'menubox',
 			],
-			'addmenu' => [
-				'lang' => true,
-				'text' => 'tp-addmenu',
-				'url' => $scripturl . '?action=tpadmin;sa=addmenu;fullmenu',
-				'active' => $tpsub == 'addmenu' && !isset($_GET['overview']),
-			],
 		];
 	}
 
@@ -301,7 +329,13 @@ function TPortalAdmin()
 		$context['template_layers'][] = 'subtab';
 	}
 
-	loadTemplate('TPortalAdmin');
+	if ($tpsub === 'credits') {
+		require_once SOURCEDIR . '/TPhelp.php';
+		tp_load_credits_template();
+	}
+	else {
+		loadTemplate('TPortalAdmin');
+	}
 	TPadminIndex($tpsub);
 
 	call_integration_hook('integrate_tp_post_admin_subactions');
@@ -312,7 +346,16 @@ function do_subaction($tpsub)
 {
 	global $context, $txt;
 
-	if (in_array($tpsub, ['articles', 'strays', 'categories', 'addcategory', 'submission', 'artsettings', 'articons', 'clist']) && (allowedTo(['tp_articles', 'tp_editownarticle']))) {
+	if (in_array($tpsub, ['addarticle_html', 'addarticle_bbc', 'addarticle_php', 'addarticle_import'], true)) {
+		isAllowedTo('tp_articles');
+		do_articles();
+	}
+	elseif ($tpsub === 'articlepublications') {
+		isAllowedTo('tp_articles');
+		require_once SOURCEDIR . '/TPArticle.php';
+		tp_prepare_article_publications();
+	}
+	elseif (in_array($tpsub, ['articles', 'strays', 'categories', 'addcategory', 'submission', 'artsettings', 'clist']) && allowedTo(['tp_articles', 'tp_editownarticle'])) {
 		do_articles();
 	}
 	elseif (in_array($tpsub, ['blocks', 'panels']) && (allowedTo('tp_blocks'))) {
@@ -347,10 +390,50 @@ function do_blocks()
 	adminBlocks();
 }
 
+function tp_upload_menu_icon()
+{
+	global $boarddir;
+
+	if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+		http_response_code(405);
+		exit;
+	}
+	checkSession('post');
+	isAllowedTo('tp_blocks');
+
+	$file = $_FILES['image'] ?? [];
+	if (in_array($file['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+		|| (is_int($file['size'] ?? null) && $file['size'] > TP_MENU_ICON_MAX_KB * 1024)) {
+		http_response_code(413);
+		exit;
+	}
+	if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) || !is_string($file['name'] ?? null)) {
+		http_response_code(400);
+		exit;
+	}
+
+	$directory = $boarddir . '/tp-images/menuicons';
+	$upload = TPUpload::getInstance();
+	$upload->set_max_file_size(TP_MENU_ICON_MAX_KB);
+	$filename = $upload->upload_image_file($file['tmp_name'], $directory, 'menu', $file['name'], 16);
+	if ($filename === false) {
+		http_response_code($upload->get_error(true) === 103 ? 413 : 400);
+		exit;
+	}
+
+	header('Content-Type: application/json; charset=UTF-8');
+	echo json_encode(['filename' => $filename, 'url' => TPUtil::menuIconUrl($filename)]);
+	exit;
+}
+
 function do_menus()
 {
-	global $txt, $context, $scripturl, $smcFunc;
+	global $txt, $context, $scripturl, $smcFunc, $settings, $boarddir;
 	TPadd_linktree($scripturl . '?action=tpadmin;sa=menubox', $txt['tp-menumanager']);
+
+	if ($context['TPortal']['subaction'] === 'addmenu' && isset($_GET['fullmenu'])) {
+		redirectexit('action=tpadmin;sa=menubox');
+	}
 
 	$mid = isset($_GET['mid']) && is_numeric($_GET['mid']) ? $_GET['mid'] : 0;
 	// first check any link stuff
@@ -367,6 +450,7 @@ function do_menus()
 				WHERE id = {int:varid}',
 				['val5' => 0, 'varid' => $what]
 			);
+			updateSettings(['settings_updated' => time()]);
 		}
 		redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
 	}
@@ -383,25 +467,56 @@ function do_menus()
 				WHERE id = {int:varid}',
 				['val5' => 1, 'varid' => $what]
 			);
+			updateSettings(['settings_updated' => time()]);
 		}
 
 		redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
 	}
 	elseif (isset($_GET['linkdelete'])) {
 		checksession('get');
-		$what = is_numeric($_GET['linkdelete']) ? $_GET['linkdelete'] : '0';
+		$what = filter_var($_GET['linkdelete'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
-		if ($what > 0) {
-			$smcFunc['db_query'](
-				'',
-				'
-				DELETE FROM {db_prefix}tp_variables
-				WHERE id = {int:varid}',
-				['varid' => $what]
-			);
+		if ($what !== false) {
+			if (tp_is_protected_menu_item_by_id($what)) {
+				fatal_lang_error('tp-menu-protected', false);
+			}
+			if (!$smcFunc['db_transaction']('begin')) {
+				fatal_lang_error('tp-menu-delete-failed', false);
+			}
+
+			try {
+				$deleted = $smcFunc['db_query']('', '
+					DELETE FROM {db_prefix}tp_variables
+					WHERE id = {int:id} AND type = {string:type}',
+					['id' => $what, 'type' => 'menubox']
+				);
+				if ($deleted === false) {
+					throw new \RuntimeException();
+				}
+				if ($smcFunc['db_affected_rows']() > 0) {
+					$updated = $smcFunc['db_query']('', '
+						UPDATE {db_prefix}tp_variables
+						SET value5 = {int:off}
+						WHERE type = {string:type} AND subtype2 = 0 AND value7 = {string:parent} AND value5 = {int:active}',
+						['off' => 1, 'type' => 'menubox', 'parent' => 'child:item:' . $what, 'active' => 0]
+					);
+					if ($updated === false) {
+						throw new \RuntimeException();
+					}
+				}
+				if (!$smcFunc['db_transaction']('commit')) {
+					throw new \RuntimeException();
+				}
+			}
+			catch (\Throwable $error) {
+				$smcFunc['db_transaction']('rollback');
+				fatal_lang_error('tp-menu-delete-failed', false);
+			}
 		}
 
-		redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
+		updateSettings(['settings_updated' => time()]);
+		$returnToOverview = isset($_GET['fullmenu']) || !isset($_GET['mid']);
+		redirectexit('action=tpadmin;sa=menubox' . ($returnToOverview ? '' : ';mid=' . $mid));
 	}
 
 	$context['TPortal']['menubox'] = [];
@@ -455,16 +570,20 @@ function do_menus()
 				'pos' => $p,
 				'type' => $mtype,
 				'IDtype' => $idtype,
+				'protected' => tp_is_protected_menu_item($row),
+				'destination_type' => $mtype === 'menu' ? ($row['value4'] === 'url' ? 'link' : tp_menu_destination($idtype)[0]) : $mtype,
 				'off' => $row['value5'],
 				'sub' => $row['value4'],
 				'position' => $row['value7'],
 				'menuicon' => $row['value8'],
+				'menuicon_url' => !empty($row['value8']) && $mtype === 'menu' ? TPUtil::menuIconUrl($row['value8']) : '',
 				'subtype' => $row['subtype'],
 				'newlink' => $newlink,
 			];
 			if ($context['TPortal']['subaction'] == 'linkmanager') {
-				$menuid = $_GET['linkedit'];
+				$menuid = (int) ($_GET['linkedit'] ?? 0);
 				if ($menuid == $row['id']) {
+					$menuSettings = TPUtil::menuItemSettings($row['value9']);
 					$context['TPortal']['editmenuitem'] = [
 						'id' => $row['id'],
 						'menuID' => $row['subtype2'],
@@ -477,6 +596,9 @@ function do_menus()
 						'position' => $row['value7'],
 						'menuicon' => $row['value8'],
 						'subtype' => $row['subtype'],
+						'protected' => tp_is_protected_menu_item($row),
+						'visibility_groups' => explode(',', $menuSettings['groups']),
+						'language_titles' => $menuSettings['titles'],
 						'newlink' => $newlink,
 					];
 				}
@@ -496,7 +618,7 @@ function do_menus()
 	$context['TPortal']['menus'] = [];
 	$context['TPortal']['menus'][0] = [
 		'id' => 0,
-		'name' => 'Internal',
+		'name' => $txt['tp-internalmenu'],
 	];
 
 	if ($smcFunc['db_num_rows']($request) > 0) {
@@ -507,6 +629,16 @@ function do_menus()
 			];
 		}
 	}
+
+	if (($context['TPortal']['subaction'] === 'menubox' && isset($_GET['mid']) && $mid == 0) || !empty($context['TPortal']['editmenuitem'])) {
+		$context['TPortal']['smf_menu_buttons'] = array_filter(
+			$context['TPortal']['menubox'][0] ?? [],
+			static function ($item) {
+				return $item['type'] === 'menu';
+			}
+		);
+	}
+
 
 	get_articles();
 	// collect categories
@@ -538,19 +670,260 @@ function do_menus()
 	if (isset($_GET['mid'])) {
 		TPadd_linktree($scripturl . '?action=tpadmin;sa=menubox;mid=' . $_GET['mid'], $context['TPortal']['menus'][$_GET['mid']]['name']);
 	}
-	elseif (isset($_GET['linkedit']) && is_numeric($_GET['linkedit'])) {
+	elseif (!empty($context['TPortal']['editmenuitem'])) {
 		TPadd_linktree($scripturl . '?action=tpadmin;sa=menubox;mid=' . $context['TPortal']['editmenuitem']['menuID'], $context['TPortal']['menus'][$context['TPortal']['editmenuitem']['menuID']]['name']);
 		TPadd_linktree($scripturl . '?action=tpadmin;linkedit=' . $_GET['linkedit'], $context['TPortal']['editmenuitem']['name']);
 	}
-	if (isset($_GET['fullmenu'])) {
-		TPadd_linktree($scripturl . '?action=tpadmin;sa=addmenu', $txt['tp-addmenu']);
+	$context['TPortal']['smf_menu_parents'] = [];
+	foreach ($context['TPortal']['menubox'][0] ?? [] as $button) {
+		if ($button['type'] === 'menu' && strpos($button['position'], 'child:') !== 0) {
+			$context['TPortal']['smf_menu_parents']['item:' . $button['id']] = $button['name'];
+		}
 	}
-	if (($context['TPortal']['subaction'] == 'addmenu') && (isset($_GET['mid']))) {
-		TPadd_linktree($scripturl . '?action=tpadmin;sa=addmenu', $txt['tp-addmenuitem']);
+
+	if ($context['TPortal']['subaction'] === 'addmenu' || !empty($context['TPortal']['editmenuitem'])) {
+		get_langfiles();
+		$context['TPortal']['menu_title_languages'] = count($context['TPortal']['langfiles']) > 1 ? $context['TPortal']['langfiles'] : [];
+		$context['TPortal']['menu_membergroups'] = tp_menu_membergroups();
+		$context['TPortal']['menu_action_groups'] = tp_menu_action_groups($context['TPortal']['menu_membergroups']);
+		$context['TPortal']['menu_downloads'] = ['dlitem' => [], 'dlcat' => []];
+		$request = $smcFunc['db_query'](
+			'',
+			'
+			SELECT id, name, type
+			FROM {db_prefix}tp_dlmanager
+			WHERE type = {string:category}
+				OR (type = {string:item} AND category > 0 AND subitem = 0)
+			ORDER BY name, id',
+			['category' => 'dlcat', 'item' => 'dlitem']
+		);
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$context['TPortal']['menu_downloads'][$row['type']][] = $row;
+		}
+		$smcFunc['db_free_result']($request);
+
+
+		$iconsDir = $boarddir . '/tp-images/menuicons';
+		$icons = [];
+		foreach (is_dir($iconsDir) ? (scandir($iconsDir, SCANDIR_SORT_NONE) ?: []) : [] as $filename) {
+			if (TPUtil::menuIconFilename($filename) === $filename && is_file($iconsDir . '/' . $filename)) {
+				$icons[] = $filename;
+			}
+		}
+
+		natcasesort($icons);
+		$context['TPortal']['menu_icons'] = [];
+		foreach ($icons as $icon) {
+			$context['TPortal']['menu_icons'][$icon] = TPUtil::menuIconUrl($icon);
+		}
+
+
+		$menuScript = '/scripts/tinyportal/TPMenuItem.js';
+		$menuScriptPath = $settings['default_theme_dir'] . $menuScript;
+		$menuScriptVersion = is_file($menuScriptPath) ? (filemtime($menuScriptPath) ?: TPVERSION) : TPVERSION;
+		loadJavaScriptFile($settings['default_theme_url'] . $menuScript . '?v=' . $menuScriptVersion, ['external' => true, 'defer' => true], 'tp_menu_item');
+		if ($context['TPortal']['subaction'] === 'addmenu') {
+			TPadd_linktree($scripturl . '?action=tpadmin;sa=addmenu', $txt['tp-addmenuitem']);
+		}
+		else {
+			$item = &$context['TPortal']['editmenuitem'];
+			$item['menuicon'] = TPUtil::menuIconFilename($item['menuicon']);
+			if ($item['type'] === 'menu' || $item['type'] === 'link') {
+				[$item['type'], $item['IDtype']] = $item['sub'] === 'url' ? ['link', $item['IDtype']] : tp_menu_destination($item['IDtype']);
+			}
+			unset($item);
+		}
 	}
 }
 
 // articles
+function tp_is_protected_menu_item(array $row): bool
+{
+	return $row['type'] === 'menubox' && (int) $row['subtype2'] === 0
+		&& strpos((string) $row['value3'], 'menu') === 0
+		&& strpos((string) $row['value7'], 'child:') !== 0
+		&& ($row['subtype'] === TP_PROTECTED_MENU_SUBTYPE || strcasecmp((string) $row['value1'], 'TinyPortal') === 0);
+}
+
+function tp_is_protected_menu_item_by_id(int $id): bool
+{
+	global $smcFunc;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT type, subtype, subtype2, value1, value3, value7
+		FROM {db_prefix}tp_variables
+		WHERE id = {int:id} AND type = {string:type}
+		LIMIT 1',
+		['id' => $id, 'type' => 'menubox']
+	);
+	if ($request === false) {
+		fatal_lang_error('tp-menu-protected-check-failed', false);
+	}
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	return $row && tp_is_protected_menu_item($row);
+}
+
+function tp_menu_membergroups(): array
+{
+	global $txt;
+
+	return array_merge([
+		['id' => -1, 'name' => $txt['tp-guests']],
+		['id' => 0, 'name' => $txt['tp-ungroupedmembers']],
+	], get_grps(true, false));
+}
+
+function tp_menu_actions()
+{
+	return TPUtil::menuActions();
+}
+
+function tp_menu_action_groups(array $groups): array
+{
+	global $smcFunc;
+
+	$actions = tp_menu_actions();
+	$permissions = [];
+	foreach ($actions as $action) {
+		$permissions = array_merge($permissions, $action[2]);
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id_group, permission, add_deny
+		FROM {db_prefix}permissions
+		WHERE permission IN ({array_string:permissions})',
+		['permissions' => array_values(array_unique($permissions))]
+	);
+	$grants = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		if (!empty($row['add_deny'])) {
+			$grants[$row['id_group']][$row['permission']] = true;
+		}
+	}
+	$smcFunc['db_free_result']($request);
+
+	$allowed = [];
+	foreach ($actions as $type => $action) {
+		$allowed[$type] = [];
+		foreach ($groups as $group) {
+			$id = (int) $group['id'];
+			if ($id === 1 || (($action[3] ?? '') !== 'member' || $id !== -1)
+				&& (!$action[2] || array_intersect($action[2], array_keys($grants[$id] ?? [])))) {
+				$allowed[$type][] = $id;
+			}
+		}
+	}
+
+	return $allowed;
+}
+
+function tp_menu_destination($url)
+{
+	global $scripturl;
+
+	if ($url === ':separator') {
+		return ['separator', ''];
+	}
+
+	$query = strpos($url, $scripturl . '?') === 0 ? substr($url, strlen($scripturl)) : $url;
+	$type = TPUtil::menuActionType($url);
+	if ($type !== null) {
+		return [$type, ''];
+	}
+
+	$routes = [
+		'?page=' => 'arti',
+		'?cat=' => 'cats',
+		'?action=tportal;sa=download;dl=item' => 'dlitem',
+		'?action=tportal;sa=download;dl=cat' => 'dlcat',
+	];
+	foreach ($routes as $route => $type) {
+		if (preg_match('~^' . preg_quote($route, '~') . '([1-9][0-9]*)$~D', $query, $match)) {
+			return [$type, $match[1]];
+		}
+	}
+
+	return ['link', $url];
+}
+
+function tp_order_smf_menu_rows(array $items, array $menuButtons)
+{
+	$mainItems = [];
+	$children = [];
+	foreach ($items as $item) {
+		$position = (string) $item['position'];
+		if (strpos($position, 'child:') === 0) {
+			$children[substr($position, 6)][$item['id']] = $item;
+		}
+		else {
+			$mainItems['item:' . $item['id']] = $item;
+		}
+	}
+
+	// Follow SMF's final menu order for visible buttons, using database IDs for custom parents.
+	$order = [];
+	$visible = [];
+	foreach ($menuButtons as $key => $button) {
+		$itemKey = isset($button['tp_menu_item_id']) ? 'item:' . $button['tp_menu_item_id'] : $key;
+		$order[] = $itemKey;
+		$visible[$key] = $itemKey;
+	}
+
+	// Include inactive items at their configured placement where the anchor still exists.
+	foreach ($mainItems as $key => $item) {
+		if (in_array($key, $order, true)) {
+			continue;
+		}
+		$anchor = $visible[$item['position']] ?? $item['position'];
+		$index = array_search($anchor, $order, true);
+		array_splice($order, $index === false ? count($order) : $index + 1, 0, [$key]);
+	}
+
+	$rows = [];
+	foreach (array_unique($order) as $key) {
+		if (isset($mainItems[$key])) {
+			$rows[] = $mainItems[$key];
+		}
+		elseif (isset($children[$key])) {
+			$rows[] = ['heading' => strip_tags($menuButtons[$key]['title'] ?? $key)];
+		}
+
+		if (isset($children[$key])) {
+			$rows = array_merge($rows, array_values(TPUtil::orderMenuChildren($children[$key])));
+			unset($children[$key]);
+		}
+	}
+
+	// Items with an unavailable parent must remain accessible for editing.
+	foreach ($children as $siblings) {
+		$rows = array_merge($rows, array_values(TPUtil::orderMenuChildren($siblings)));
+	}
+
+	return $rows;
+}
+
+function tp_menu_item_navigation(array $item): array
+{
+	global $context;
+
+	$mid = (int) $item['menuID'];
+	$rows = $mid === 0
+		? tp_order_smf_menu_rows($context['TPortal']['smf_menu_buttons'] ?? [], $context['menu_buttons'] ?? [])
+		: ($context['TPortal']['menubox'][$mid] ?? []);
+	$ids = array_map('intval', array_column($rows, 'id'));
+	$index = array_search((int) $item['id'], $ids, true);
+	if ($index === false) {
+		return [];
+	}
+
+	return [
+		'previous' => $ids[$index - 1] ?? null,
+		'next' => $ids[$index + 1] ?? null,
+	];
+}
+
 function do_articles()
 {
 	global $context, $txt, $settings, $boardurl, $scripturl, $smcFunc;
@@ -876,7 +1249,7 @@ function do_articles()
 	}
 	// show the no category articles?
 	if (isset($_GET['sa']) && $_GET['sa'] == 'strays') {
-		TPadd_linktree($scripturl . '?action=tpadmin;sa=strays', $txt['tp-strays']);
+		TPadd_linktree($scripturl . '?action=tpadmin;sa=strays', $txt['tp-uncategorised']);
 		$show_nocategory = true;
 	}
 
@@ -894,56 +1267,8 @@ function do_articles()
 	// are we starting a new one?
 	if (isset($_GET['sa']) && substr($_GET['sa'], 0, 11) == 'addarticle_') {
 		TPadd_linktree($scripturl . '?action=tpadmin;sa=' . $_GET['sa'], $txt['tp-addarticle']);
-		$context['TPortal']['editarticle'] = [
-			'id' => '',
-			'date' => time(),
-			'body' => '',
-			'intro' => '',
-			'useintro' => 0,
-			'category' => !empty($_GET['cu']) ? $_GET['cu'] : 0,
-			'frontpage' => 1,
-			'author_id' => $context['user']['id'],
-			'subject' => '',
-			'author' => $context['user']['name'],
-			'frame' => 'theme',
-			'approved' => 0,
-			'off' => 1,
-			'options' => 'date,title,author,linktree,top,cblock,rblock,lblock,bblock,tblock,lbblock,category,catlist,comments,commentallow,commentupshrink,views,rating,ratingallow,avatar,inherit,social,nofrontsetting',
-			'parse' => 0,
-			'comments' => 0,
-			'comments_var' => '',
-			'views' => 0,
-			'rating' => 0,
-			'voters' => '',
-			'id_theme' => 0,
-			'shortname' => '',
-			'sticky' => 0,
-			'fileimport' => '',
-			'topic' => 0,
-			'locked' => 0,
-			'illustration' => '',
-			'headers' => '',
-			'type' => substr($_GET['sa'], 11),
-			'featured' => 0,
-			'real_name' => $context['user']['name'],
-			'author_id' => $context['user']['id'],
-			'articletype' => substr($_GET['sa'], 11),
-			'id_theme' => 0,
-			'pub_start' => 0,
-			'pub_end' => 0,
-		];
-		$context['html_headers'] .= '
-			<script type="text/javascript"><!-- // --><![CDATA[
-				function changeIllu(node,name)
-				{
-					node.src = \'' . $boardurl . '/tp-files/tp-articles/illustrations/\' + name;
-				}
-			// ]]></script>';
-		// Add in BBC editor before we call in template so the headers are there
-		if (substr($_GET['sa'], 11) == 'bbc') {
-			$context['TPortal']['editor_id'] = 'tp_article_body';
-			TP_prebbcbox($context['TPortal']['editor_id']);
-		}
+		tp_prepare_new_article(substr($_GET['sa'], 11), !empty($_GET['cu']) ? (int) $_GET['cu'] : 0);
+		tp_prepare_switchable_article_editors();
 	}
 
 	// fetch categories and subcategories
@@ -983,8 +1308,9 @@ function do_articles()
 		$start = (!empty($_GET['p']) && is_numeric($_GET['p'])) ? $_GET['p'] : 0;
 		// sorting?
 		$sort = $context['TPortal']['sort'] = (!empty($_GET['sort']) && in_array($_GET['sort'], ['date', 'id', 'author_id', 'type', 'subject', 'parse'])) ? $_GET['sort'] : 'date';
+		$sortAscending = $context['TPortal']['sort_ascending'] = TPUtil::listSortAscending(!in_array($sort, ['sticky', 'locked', 'frontpage', 'date', 'active'], true), $_GET['sort_dir'] ?? null);
 		$articles_per_page = 20;
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tpadmin;sa=submission;sort=' . $sort, $start, $context['TPortal']['total_submissions'], $articles_per_page);
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tpadmin;sa=submission;sort=' . $sort . ';sort_dir=' . ($sortAscending ? 'asc' : 'desc'), $start, $context['TPortal']['total_submissions'], $articles_per_page);
 		$request = $smcFunc['db_query'](
 			'',
 			'
@@ -1000,7 +1326,7 @@ function do_articles()
 				'approved' => 0,
 				'col' => $sort,
 				'start' => $start,
-				'sort' => in_array($sort, ['sticky', 'locked', 'frontpage', 'date', 'active']) ? 'DESC' : 'ASC',
+				'sort' => $sortAscending ? 'ASC' : 'DESC',
 				'limit' => $articles_per_page,
 			]
 		);
@@ -1019,8 +1345,9 @@ function do_articles()
 		$start = (!empty($_GET['p']) && is_numeric($_GET['p'])) ? $_GET['p'] : 0;
 		// sorting?
 		$sort = $context['TPortal']['sort'] = (!empty($_GET['sort']) && in_array($_GET['sort'], ['off', 'date', 'id', 'author_id', 'locked', 'frontpage', 'sticky', 'featured', 'type', 'subject', 'parse'])) ? $_GET['sort'] : 'date';
+		$sortAscending = $context['TPortal']['sort_ascending'] = TPUtil::listSortAscending(!in_array($sort, ['sticky', 'locked', 'frontpage', 'date', 'active'], true), $_GET['sort_dir'] ?? null);
 		$articles_per_page = 20;
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tpadmin;sa=articles;sort=' . $sort, $start, $context['TPortal']['total_nocategory'], $articles_per_page);
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tpadmin;sa=strays;sort=' . $sort . ';sort_dir=' . ($sortAscending ? 'asc' : 'desc'), $start, $context['TPortal']['total_nocategory'], $articles_per_page);
 		$request = $smcFunc['db_query'](
 			'',
 			'
@@ -1034,7 +1361,7 @@ function do_articles()
 			LIMIT {int:start}, {int:limit}',
 			[
 				'col' => $sort,
-				'sort' => in_array($sort, ['sticky', 'locked', 'frontpage', 'date', 'active']) ? 'DESC' : 'ASC',
+				'sort' => $sortAscending ? 'ASC' : 'DESC',
 				'start' => $start,
 				'limit' => $articles_per_page,
 			]
@@ -1076,6 +1403,12 @@ function do_articles()
 			}
 			$context['TPortal']['editarticle']['articletype'] = $storedType;
 			$context['TPortal']['editing_article'] = true;
+			$articleId = (int) $context['TPortal']['editarticle']['id'];
+			$context['TPortal']['article_open_sections'] = $_SESSION['tp_article_open_sections'][$articleId] ?? [];
+			unset($_SESSION['tp_article_open_sections'][$articleId]);
+			if (isset($_GET['open_publication'])) {
+				$context['TPortal']['article_open_sections'][] = 'publication';
+			}
 			if (!in_array($storedType, ['bbc', 'php'], true)) {
 				$context['TPortal']['editarticle']['body'] = $smcFunc['htmlspecialchars']($context['TPortal']['editarticle']['body'], ENT_QUOTES);
 			}
@@ -1085,14 +1418,8 @@ function do_articles()
 			fatal_error($txt['tp-articlenotexist'], false);
 		}
 
-		if ($context['TPortal']['editarticle']['articletype'] == 'html') {
-			TPwysiwyg_setup();
-		}
-
-		// Add in BBC editor before we call in template so the headers are there
-		if ($context['TPortal']['editarticle']['articletype'] == 'bbc') {
-			$context['TPortal']['editor_id'] = 'tp_article_body';
-			TP_prebbcbox($context['TPortal']['editor_id'], strip_tags($context['TPortal']['editarticle']['body']));
+		if (empty($context['TPortal']['article_code_read_only'])) {
+			tp_prepare_switchable_article_editors($storedType === 'bbc' ? TPUtil::prepareBBCForEditor((string) $context['TPortal']['editarticle']['body']) : '');
 		}
 
 		// fetch the WYSIWYG value
@@ -1123,6 +1450,9 @@ function do_articles()
 				}
 			// ]]></script>';
 	}
+	if (($context['sub_template'] ?? '') === 'submitarticle' && (allowedTo('admin_forum') || allowedTo('tp_articles'))) {
+		loadJavaScriptFile('suggest.js', ['minimize' => true], 'smf_suggest');
+	}
 	// fetch article count for these
 	if (isset($cats)) {
 		$request = $smcFunc['db_query'](
@@ -1146,40 +1476,22 @@ function do_articles()
 	// get the icons needed
 	tp_collectArticleIcons();
 
-	// fetch all categories and subcategories
-	$request = $smcFunc['db_query'](
-		'',
-		'
-		SELECT	id, value1 as name, value2 as parent
-		FROM {db_prefix}tp_variables
-		WHERE type = {string:type}',
-		['type' => 'category']
-	);
-
-	$context['TPortal']['allcats'] = [];
-	$allsorted = [];
-
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$allsorted[$row['id']] = $row;
-		}
-
-		$smcFunc['db_free_result']($request);
-		if (count($allsorted) > 1) {
-			$context['TPortal']['allcats'] = chain('id', 'parent', 'name', $allsorted);
-		}
-		else {
-			$context['TPortal']['allcats'] = $allsorted;
-		}
-	}
+	tp_collect_article_categories();
 	// not quite done yet lol, now we need to sort out if articles are to be listed
 	if (isset($where)) {
 		// check if we have any start values
 		$start = (!empty($_GET['p']) && is_numeric($_GET['p'])) ? $_GET['p'] : 0;
 		// sorting?
 		$sort = $context['TPortal']['sort'] = (!empty($_GET['sort']) && in_array($_GET['sort'], ['off', 'date', 'id', 'author_id', 'locked', 'frontpage', 'sticky', 'featured', 'type', 'subject', 'parse'])) ? $_GET['sort'] : 'date';
+		$sortAscending = $context['TPortal']['sort_ascending'] = TPUtil::listSortAscending(!in_array($sort, ['sticky', 'locked', 'frontpage', 'date', 'active'], true), $_GET['sort_dir'] ?? null);
 		$articles_per_page = 20;
 		$context['TPortal']['categoryID'] = $where;
+		$listUrl = $scripturl . '?action=tpadmin;sa=articles;cu=' . (int) $where;
+		$context['TPortal']['article_sort_urls'] = [];
+		foreach (['parse', 'subject', 'author_id', 'date', 'type'] as $column) {
+			$direction = ($column === $sort ? !$sortAscending : $column !== 'date') ? 'asc' : 'desc';
+			$context['TPortal']['article_sort_urls'][$column] = $listUrl . ';sort=' . $column . ';sort_dir=' . $direction;
+		}
 		// get the name
 		$request = $smcFunc['db_query'](
 			'',
@@ -1212,7 +1524,7 @@ function do_articles()
 		);
 
 		$row = $smcFunc['db_fetch_assoc']($request);
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tpadmin;sa=articles;sort=' . $sort . ';cu=' . $where, $start, $row['total'], $articles_per_page);
+		$context['TPortal']['pageindex'] = TPageIndex($listUrl . ';sort=' . $sort . ';sort_dir=' . ($sortAscending ? 'asc' : 'desc'), $start, $row['total'], $articles_per_page);
 		$smcFunc['db_free_result']($request);
 
 		$request = $smcFunc['db_query'](
@@ -1224,11 +1536,11 @@ function do_articles()
 			FROM {db_prefix}tp_articles AS art
 			LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
 			WHERE art.category = {int:cat}
-			ORDER BY art.{raw:sort} {raw:sorter}
+			ORDER BY art.{raw:sort} {raw:sorter}' . ($sort === 'id' ? '' : ', art.id {raw:sorter}') . '
 			LIMIT {int:limit} OFFSET {int:start}',
 			['cat' => $where,
 				'sort' => $sort,
-				'sorter' => in_array($sort, ['sticky', 'locked', 'frontpage', 'date', 'active']) ? 'DESC' : 'ASC',
+				'sorter' => $sortAscending ? 'ASC' : 'DESC',
 				'start' => $start,
 				'limit' => $articles_per_page
 			]
@@ -1242,33 +1554,6 @@ function do_articles()
 			}
 			$smcFunc['db_free_result']($request);
 		}
-	}
-
-	// get all themes for selection
-	$context['TPthemes'] = [];
-	$request = $smcFunc['db_query'](
-		'',
-		'
-            SELECT th.value AS name, th.id_theme as id_theme, tb.value AS path
-            FROM {db_prefix}themes AS th
-            LEFT JOIN {db_prefix}themes AS tb ON th.id_theme = tb.id_theme
-            WHERE th.variable = {string:thvar}
-            AND tb.variable = {string:tbvar}
-            AND th.id_member = {int:id_member}
-            ORDER BY th.value ASC',
-		[
-			'thvar' => 'name', 'tbvar' => 'images_url', 'id_member' => 0,
-		]
-	);
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$context['TPthemes'][] = [
-				'id' => $row['id_theme'],
-				'path' => $row['path'],
-				'name' => $row['name']
-			];
-		}
-		$smcFunc['db_free_result']($request);
 	}
 
 	$context['html_headers'] .= '
@@ -1290,30 +1575,26 @@ function do_articles()
 
 		function startToggle()
 		{
-			var img = document.getElementsByTagName("img");
+			var handlers = {
+				toggleFront: toggleFront,
+				toggleSticky: toggleSticky,
+				toggleLock: toggleLock,
+				toggleActive: toggleActive,
+				toggleFeatured: toggleFeatured
+			};
 
-			for(var i = 0; i < img.length; i++)
-			{
-				if (img[i].className == "toggleFront")
-					img[i].onclick = toggleFront;
-				else if (img[i].className == "toggleSticky")
-					img[i].onclick = toggleSticky;
-				else if (img[i].className == "toggleLock")
-					img[i].onclick = toggleLock;
-				else if (img[i].className == "toggleActive")
-					img[i].onclick = toggleActive;
-				else if (img[i].className == "toggleFeatured")
-					img[i].onclick = toggleFeatured;
-			}
+			Object.keys(handlers).forEach(function (name) {
+				document.querySelectorAll("img." + name).forEach(function (image) {
+					var control = image.parentNode.tagName === "BUTTON" ? image.parentNode : image;
+					control.onclick = handlers[name].bind(image);
+				});
+			});
 		}
 
-		function toggleActive(e)
-		{
-			var e = e ? e : window.event;
-			var target = e.target ? e.target : e.srcElement;
 
-			while(target.className != "toggleActive")
-				  target = target.parentNode;
+		function toggleActive()
+		{
+			var target = this;
 
 			var id = target.id.replace("artActive", "");
 			var Ajax = getXMLHttpRequest();
@@ -1335,13 +1616,9 @@ function do_articles()
 			var params = "?action=tpadmin;arton=" + id + ";' . $context['session_var'] . '=' . $context['session_id'] . '";
 			Ajax.send(params);
 		}
-		function toggleFront(e)
+		function toggleFront()
 		{
-			var e = e ? e : window.event;
-			var target = e.target ? e.target : e.srcElement;
-
-			while(target.className != "toggleFront")
-				  target = target.parentNode;
+			var target = this;
 
 			var id = target.id.replace("artFront", "");
 			var Ajax = getXMLHttpRequest();
@@ -1363,13 +1640,9 @@ function do_articles()
 			var params = "?action=tpadmin;artfront=" + id + ";' . $context['session_var'] . '=' . $context['session_id'] . '";
 			Ajax.send(params);
 		}
-		function toggleSticky(e)
+		function toggleSticky()
 		{
-			var e = e ? e : window.event;
-			var target = e.target ? e.target : e.srcElement;
-
-			while(target.className != "toggleSticky")
-				  target = target.parentNode;
+			var target = this;
 
 			var id = target.id.replace("artSticky", "");
 			var Ajax = getXMLHttpRequest();
@@ -1391,13 +1664,9 @@ function do_articles()
 			var params = "?action=tpadmin;artsticky=" + id + ";' . $context['session_var'] . '=' . $context['session_id'] . '";
 			Ajax.send(params);
 		}
-		function toggleLock(e)
+		function toggleLock()
 		{
-			var e = e ? e : window.event;
-			var target = e.target ? e.target : e.srcElement;
-
-			while(target.className != "toggleLock")
-				  target = target.parentNode;
+			var target = this;
 
 			var id = target.id.replace("artLock", "");
 			var Ajax = getXMLHttpRequest();
@@ -1419,23 +1688,19 @@ function do_articles()
 			var params = "?action=tpadmin;artlock=" + id + ";' . $context['session_var'] . '=' . $context['session_id'] . '";
 			Ajax.send(params);
 		}
-		function toggleFeatured(e)
+		function toggleFeatured()
 		{
-			var e = e ? e : window.event;
-			var target = e.target ? e.target : e.srcElement;
+			var target = this;
 
 			var aP=document.getElementsByTagName(\'img\');
 			for(var i=0; i<aP.length; i++)
 			{
-				if(aP[i].className===\'toggleFeatured\' && aP[i] != target)
+				if(aP[i].classList.contains(\'toggleFeatured\') && aP[i] != target)
 				{
 					aP[i].src=\'' . $settings['tp_images_url'] . '/TPflag2.png\';
 				}
 			}
 
-
-			while(target.className != "toggleFeatured")
-				  target = target.parentNode;
 
 			var id = target.id.replace("artFeatured", "");
 			var Ajax = getXMLHttpRequest();
@@ -1462,14 +1727,11 @@ function do_articles()
 	if ($context['TPortal']['subaction'] == 'artsettings') {
 		TPadd_linktree($scripturl . '?action=tpadmin;sa=artsettings', $txt['tp-artsettings']);
 	}
-	elseif ($context['TPortal']['subaction'] == 'articons') {
-		TPadd_linktree($scripturl . '?action=tpadmin;sa=articons', $txt['tp-adminicons']);
-	}
 }
 
 function do_admin($tpsub = 'overview')
 {
-	global $context, $txt, $scripturl;
+	global $context, $txt, $scripturl, $settings;
 
 	get_boards();
 	$context['TPortal']['SSI_boards'] = explode(',', $context['TPortal']['SSI_board']);
@@ -1490,6 +1752,7 @@ function do_admin($tpsub = 'overview')
 		}
 		elseif ($tpsub == 'frontpage') {
 			TPadd_linktree($scripturl . '?action=tpadmin;sa=frontpage', $txt['tp-frontpage']);
+			$context['html_headers'] .= '<script defer src="' . $settings['default_theme_url'] . '/scripts/tinyportal/TPFrontpageSettings.js?' . TPVERSION . '"></script>';
 		}
 
 		isAllowedTo('tp_settings');
@@ -1521,7 +1784,7 @@ function panelAdminSettings()
 
 function do_postchecks()
 {
-	global $context, $txt, $settings, $boarddir, $smcFunc, $sourcedir;
+	global $context, $txt, $settings, $boarddir, $smcFunc, $sourcedir, $scripturl;
 
 	// If we have any setting changes add them to this array
 	$updateArray = [];
@@ -1562,6 +1825,11 @@ function do_postchecks()
 			checkSession('post');
 			isAllowedTo('tp_blocks');
 
+			// PHP can truncate large forms before the final field, leaving an incomplete set of permissions.
+			if (($_POST['block_access_complete'] ?? '') !== '1') {
+				fatal_lang_error('tp-block-access-incomplete', false);
+			}
+
 			$block = [];
 			foreach ($_POST as $what => $value) {
 				if (substr($what, 5, 7) == 'tpblock') {
@@ -1599,7 +1867,14 @@ function do_postchecks()
 					);
 				}
 			}
-			return 'blocks;overview';
+			require_once SOURCEDIR . '/TPBlock.php';
+			$tab = $_POST['block_tab'] ?? null;
+			if (!in_array($tab, array_slice(blockAdminTabs(), 1), true)) {
+				return 'blocks;overview';
+			}
+
+			$openBlocks = array_intersect(TPUtil::positiveIds($_POST['open_blocks'] ?? []), array_keys($block));
+			return 'blocks;overview;block_tab=' . $tab . ($openBlocks ? ';open_blocks=' . implode(',', $openBlocks) : '');
 		}
 		elseif (in_array($from, ['settings', 'frontpage', 'artsettings', 'panels'])) {
 			checkSession('post');
@@ -1609,7 +1884,8 @@ function do_postchecks()
 			$checkboxes = [];
 			$default_image_upload_path = $boarddir . "/tp-images/";
 			$panelTab = null;
-			$panelFields = null;
+			$panelFields = [];
+			$canManagePathsAndTemplates = allowedTo('admin_forum');
 			if ($from === 'panels' && array_key_exists('panel_tab', $_POST)) {
 				$tabs = panelAdminSettings();
 				$panelTab = $_POST['panel_tab'];
@@ -1619,117 +1895,112 @@ function do_postchecks()
 				$panelFields = $tabs[$panelTab];
 			}
 
+			$fields = [
+				'settings' => ['redirectforum', 'maxstars', 'image_upload_path', 'copyrightremoval'],
+				'frontpage' => [
+					'front_active', 'front_placement', 'front_placement_url', 'front_type', 'frontblock_type',
+					'frontpage_title', 'frontpage_layout', 'frontpage_catlayout', 'frontpage_template',
+					'frontpage_limit', 'frontpage_limit_len', 'boardnews_divheader', 'boardnews_headerstyle', 'boardnews_divbody',
+					'frontpage_visual_left', 'frontpage_visual_right', 'frontpage_visual_top', 'frontpage_visual_center',
+					'frontpage_visual_lower', 'frontpage_visual_bottom', 'frontpage_usorting', 'frontpage_sorting_order', 'ssiboard',
+				],
+				'artsettings' => ['editorheight', 'icon_height', 'icon_max_size', 'icon_width', 'image_max_size',
+					'articles_divbody', 'articles_divheader', 'articles_headerstyle'],
+				'panels' => $panelTab === null ? array_merge(...array_values(panelAdminSettings())) : $panelFields,
+			];
+			$allowedFields = array_fill_keys($fields[$from], true);
+			if (!$canManagePathsAndTemplates) {
+				unset($allowedFields['image_upload_path'], $allowedFields['frontpage_template']);
+			}
+
+			// Add boolean checkbox settings to the list for the form that renders them.
+			// Omitted fields in that form are saved as 0.
 			switch ($from) {
 				case 'settings':
-					$checkboxes = ['imageproxycheck', 'oldsidebar', 'disable_template_eval', 'fulltextsearch', 'hideadminmenu', 'hideprofileoption', 'use_promote', 'use_groupcolor', 'showstars'];
+					$checkboxes = ['imageproxycheck', 'oldsidebar', 'disable_template_eval', 'fulltextsearch', 'hideprofileoption', 'use_promote', 'use_groupcolor', 'showstars'];
 					break;
 				case 'frontpage':
 					$checkboxes = ['allow_guestnews', 'forumposts_author', 'forumposts_date', 'forumposts_views', 'forumposts_replies', 'forumposts_avatar', 'use_attachment'];
 					break;
 				case 'artsettings':
-					$checkboxes = ['use_wysiwyg', 'use_dragdrop', 'hide_editarticle_link', 'print_articles', 'allow_links_article_comments', 'hide_article_facebook', 'hide_article_twitter', 'hide_article_reddit', 'hide_article_digg', 'hide_article_delicious', 'hide_article_stumbleupon'];
+					$checkboxes = ['use_wysiwyg', 'use_dragdrop', 'use_article_scheduling', 'hide_editarticle_link', 'print_articles', 'allow_links_article_comments', 'hide_article_facebook', 'hide_article_twitter', 'hide_article_reddit', 'hide_article_digg', 'hide_article_delicious', 'hide_article_stumbleupon'];
 					break;
 				case 'panels':
 					if ($panelTab === null || $panelTab === 'general') {
-						$checkboxes = array_diff(panelAdminSettings()['general'], ['padding', 'hidebars_custom']);
+						// Also register new panel settings in panelAdminSettings().
+						$checkboxes = [
+							'useroundframepanels', 'showcollapse', 'hidebars_admin_only', 'hidebars_profile',
+							'hidebars_pm', 'hidebars_memberlist', 'hidebars_search', 'hidebars_calendar',
+						];
 					}
 					break;
 				default:
 					break;
 			}
 
+			if (!$canManagePathsAndTemplates) {
+				$checkboxes = array_diff($checkboxes, ['disable_template_eval']);
+			}
+
 			if (!empty($checkboxes)) {
-				foreach ($checkboxes as $v) {
-					if (TPUtil::checkboxChecked('tp_' . $v)) {
-						$updateArray[$v] = 1;
-					}
-					else {
-						$updateArray[$v] = 0;
-					}
-					// remove the variable so we don't process it twice before the old logic is removed
-					unset($_POST['tp_' . $v]);
+				foreach ($checkboxes as $setting) {
+					$field = 'tp_' . $setting;
+					$updateArray[$setting] = TPUtil::checkboxChecked($field) ? 1 : 0;
+					// Skip these fields in the generic POST loop.
+					unset($_POST[$field]);
 				}
 			}
 
 			foreach ($_POST as $what => $value) {
-				if (substr($what, 0, 3) == 'tp_') {
-					$where = substr($what, 3);
-					if ($panelFields !== null && (!in_array($where, $panelFields, true) || !is_string($value))) {
-						continue;
+				if (strncmp($what, 'tp_', 3) !== 0 || !isset($allowedFields[substr($what, 3)])) {
+					continue;
+				}
+
+				$where = substr($what, 3);
+				if ($where === 'ssiboard') {
+					$ssi = TPUtil::positiveIds($value);
+				}
+				elseif (!is_string($value)) {
+					continue;
+				}
+				elseif (strncmp($where, 'frontpage_visual_', 17) === 0) {
+					if ($value === '1') {
+						$w[] = substr($where, 17);
 					}
-					$clean = $value;
-					// for frontpage, do some extra
-					if ($from == 'frontpage') {
-						if (substr($what, 0, 20) == 'tp_frontpage_visual_') {
-							$w[] = substr($what, 20);
-							unset($clean);
-						}
-						elseif (substr($what, 0, 21) == 'tp_frontpage_usorting') {
-							$w[] = 'sort_' . $value;
-							unset($clean);
-						}
-						elseif (substr($what, 0, 26) == 'tp_frontpage_sorting_order') {
-							$w[] = 'sortorder_' . $value;
-							unset($clean);
-						}
-						// SSI boards
-						elseif (substr($what, 0, 11) == 'tp_ssiboard') {
-							$data = file_get_contents('php://input');
-							$output = TPUtil::http_parse_query($data)['tp_ssiboard'];
-							if (is_string($output)) {
-								$ssi[] = $output;
-							}
-							elseif (is_array($output)) {
-								$ssi = $output;
-							}
-							else {
-								$ssi = [];
-							}
-						}
+				}
+				elseif ($where === 'frontpage_usorting') {
+					if (in_array($value, ['date', 'author_id', 'parse', 'id'], true)) {
+						$w[] = 'sort_' . $value;
 					}
-					if ($from == 'settings' && $what == 'tp_frontpage_title') {
-						$updateArray['frontpage_title'] = $clean;
+				}
+				elseif ($where === 'frontpage_sorting_order') {
+					if (in_array($value, ['asc', 'desc'], true)) {
+						$w[] = 'sortorder_' . $value;
 					}
-					else {
-						if (isset($clean)) {
-							$updateArray[$where] = $clean;
-						}
+				}
+				elseif ($where === 'frontpage_catlayout' && !$canManagePathsAndTemplates
+					&& !in_array($value, ['1', '2', '3', '4', '5', '6', '8', '9'], true)) {
+					continue;
+				}
+				elseif ($where === 'image_upload_path') {
+					$destination = $value === '' ? $default_image_upload_path : $value;
+					try {
+						$updateArray[$where] = TPAdmin::copyImageDirectory($boarddir, $context['TPortal'][$where], $destination);
 					}
-					if ($what == 'tp_image_upload_path') {
-						unset($updateArray['image_upload_path']);
-						if (empty($value)) {
-							$updateArray['image_upload_path'] = $default_image_upload_path;
-						}
-						elseif (strcmp($context['TPortal']['image_upload_path'], $value) != 0) {
-							// Only allow if part of the boarddir
-							if (strncmp($value, $boarddir, strlen($boarddir)) == 0) {
-								// It cann't be part of the existing path
-								if (strncmp($value, $context['TPortal']['image_upload_path'], strlen($context['TPortal']['image_upload_path'])) != 0) {
-									if (tp_create_dir($value)) {
-										tp_recursive_copy($context['TPortal']['image_upload_path'], $value);
-										tp_delete_dir($context['TPortal']['image_upload_path']);
-										$updateArray['image_upload_path'] = $value;
-									}
-								}
-							}
-						}
-						
+					catch (RuntimeException $e) {
+						fatal_lang_error('tp-imageuploadpath-failed', false);
 					}
+				}
+				else {
+					$updateArray[$where] = $value;
 				}
 			}
 
-			// check the frontpage visual setting..
-			if ($from == 'frontpage') {
+			if ($from === 'frontpage') {
 				$updateArray['frontpage_visual'] = implode(',', $w);
-				$updateArray['SSI_board'] = $ssi;
+				$updateArray['SSI_board'] = $ssi ? implode(',', $ssi) : '0';
 			}
-			foreach (['SSI_board', 'frontpage_topics'] as $setting) {
-				if (isset($updateArray[$setting])) {
-					$ids = TPUtil::positiveIds($updateArray[$setting]);
-					$updateArray[$setting] = $setting === 'SSI_board' && !$ids ? '0' : implode(',', $ids);
-				}
-			}
-			updateTPSettings($updateArray);
+			updateTPSettings($updateArray, $from === 'artsettings' && !isset($context['TPortal']['use_article_scheduling']));
 			return $panelTab === null ? $from : 'panels;panel_tab=' . $panelTab;
 		}
 		// categories
@@ -1815,6 +2086,28 @@ function do_postchecks()
 			}
 		}
 		// all the items
+		elseif ($from === 'smfmenupositions') {
+			checkSession('post');
+			isAllowedTo('tp_blocks');
+
+			$positions = $_POST['tp_submenu_pos'] ?? [];
+			foreach (is_array($positions) ? $positions : [] as $id => $value) {
+				$id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+				$position = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+				if ($id === false || $position === false) {
+					continue;
+				}
+				$smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_variables
+					SET subtype = {string:position}
+					WHERE id = {int:id} AND type = {string:type} AND subtype2 = 0
+						AND value3 LIKE {string:menu} AND value7 LIKE {string:child}',
+					['position' => (string) $position, 'id' => $id, 'type' => 'menubox', 'menu' => 'menu%', 'child' => 'child:%']
+				);
+			}
+			updateSettings(['settings_updated' => time()]);
+			redirectexit('action=tpadmin;sa=menubox;mid=0');
+		}
 		elseif ($from == 'menuitems') {
 			checkSession('post');
 			isAllowedTo('tp_blocks');
@@ -1889,141 +2182,6 @@ function do_postchecks()
 			}
 			redirectexit('action=tpadmin;sa=menubox');
 		}
-		elseif ($from == 'singlemenuedit') {
-			checkSession('post');
-			isAllowedTo('tp_blocks');
-
-			$where = isset($_POST['tpadmin_form_id']) ? $_POST['tpadmin_form_id'] : 0;
-
-			foreach ($_POST as $what => $value) {
-				if ($what == 'tp_menu_name') {
-					// make sure special charachters can't be done
-					$value = preg_replace('~&#\d+$~', '', $value);
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value1 = {string:val1}
-						WHERE id = {int:varid}',
-						[
-							'val1' => $value,
-							'varid' => $where,
-						]
-					);
-				}
-				elseif ($what == 'tp_menu_newlink') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value2 = {string:var2}
-						WHERE id = {int:varid}',
-						[
-							'var2' => $value,
-							'varid' => $where,
-						]
-					);
-				}
-				elseif ($what == 'tp_menu_menuid') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET subtype2 = {int:subtype2}
-						WHERE id = {int:varid}',
-						[
-							'subtype2' => $value,
-							'varid' => $where,
-						]
-					);
-				}
-				elseif ($what == 'tp_menu_type') {
-					if ($value == 'cats') {
-						$idtype = 'cats' . $_POST['tp_menu_category'];
-					}
-					elseif ($value == 'arti') {
-						$idtype = 'arti' . $_POST['tp_menu_article'];
-					}
-					elseif ($value == 'link') {
-						$idtype = $_POST['tp_menu_link'];
-					}
-					elseif ($value == 'head') {
-						$idtype = 'head';
-					}
-					elseif ($value == 'spac') {
-						$idtype = 'spac';
-					}
-					elseif ($value == 'menu') {
-						$idtype = 'menu' . $_POST['tp_menu_link'];
-					}
-
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value3 = {string:val3}
-						WHERE id = {int:varid}',
-						[
-							'val3' => $idtype,
-							'varid' => $where,
-						]
-					);
-				}
-				elseif ($what == 'tp_menu_sub') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value4 = {string:val4}
-						WHERE id = {int:varid}',
-						[
-							'val4' => $value,
-							'varid' => $where,
-						]
-					);
-				}
-				elseif ($what == 'tp_menu_position') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value7 = {string:val7}
-						WHERE id = {int:varid}',
-						[
-							'val7' => $value,
-							'varid' => $where,
-						]
-					);
-				}
-				elseif ($what == 'tp_menu_icon') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value8 = {string:val8}
-						WHERE id = {int:varid}',
-						[
-							'val8' => $value,
-							'varid' => $where,
-						]
-					);
-				}
-				elseif (substr($what, 0, 15) == 'tp_menu_newlink') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value2 =
-						WHERE id = {int:varid}',
-						[
-							'val2' => $value,
-							'varid' => $where,
-						]
-					);
-				}
-			}
-			redirectexit('action=tpadmin;linkedit=' . $where . ';' . $context['session_var'] . '=' . $context['session_id']);
-		}
 		// add a category
 		elseif ($from == 'addcategory') {
 			checkSession('post');
@@ -2084,13 +2242,22 @@ function do_postchecks()
 			checkSession('post');
 			isAllowedTo('tp_articles');
 
-			$options = [];
+			// Add boolean options from the category edit form here.
+			$options = ['showchild=' . (TPUtil::checkboxChecked('tp_category_showchild') ? 1 : 0)];
 			$groups = [];
 			$where = $_POST['tpadmin_form_id'];
+			$canManageTemplate = allowedTo('admin_forum');
+			$layoutSubmitted = false;
 			foreach ($_POST as $what => $value) {
-				if (substr($what, 0, 3) == 'tp_') {
-					$clean = $value;
+				if (strpos($what, 'tp_category_') === 0 && $what !== 'tp_category_showchild' && is_string($value)) {
 					$param = substr($what, 12);
+					if ($param === 'catlayout') {
+						if ($canManageTemplate || in_array($value, ['1', '2', '3', '4', '5', '6', '8', '9'], true)) {
+							$options[] = 'catlayout=' . $value;
+							$layoutSubmitted = true;
+						}
+						continue;
+					}
 					if (in_array($param, ['value5', 'value6', 'value8'])) {
 						$smcFunc['db_query'](
 							'',
@@ -2153,7 +2320,7 @@ function do_postchecks()
 							['val4' => $value, 'varid' => $where]
 						);
 					}
-					elseif ($param == 'value9') {
+					elseif ($param === 'value9' && $canManageTemplate) {
 						$smcFunc['db_query'](
 							'',
 							'
@@ -2166,11 +2333,21 @@ function do_postchecks()
 					elseif (substr($param, 0, 6) == 'group_') {
 						$groups[] = substr($param, 6);
 					}
-					else {
+					elseif (in_array($param, ['sort', 'sortorder', 'articlecount', 'layout', 'leftpanel', 'rightpanel', 'toppanel', 'bottompanel', 'centerpanel', 'lowerpanel'], true)
+						&& strpos($value, '|') === false) {
 						$options[] = $param . '=' . $value;
 					}
 				}
 			}
+			if (!$canManageTemplate && !$layoutSubmitted) {
+				$request = $smcFunc['db_query']('', 'SELECT value7 FROM {db_prefix}tp_variables WHERE id = {int:varid}', ['varid' => $where]);
+				$current = $smcFunc['db_fetch_assoc']($request);
+				$smcFunc['db_free_result']($request);
+				if (preg_match('~(?:^|\|)catlayout=([1-9])(?:\||$)~', $current['value7'] ?? '', $layout)) {
+					$options[] = 'catlayout=' . $layout[1];
+				}
+			}
+
 			$smcFunc['db_query'](
 				'',
 				'
@@ -2229,31 +2406,13 @@ function do_postchecks()
 			}
 			return $from;
 		}
-		// from articons...
-		elseif ($from == 'articons') {
-			checkSession('post');
-			isAllowedTo('tp_articles');
-
-			if (file_exists($_FILES['tp_article_newillustration']['tmp_name'])) {
-				$name = TPuploadpicture('tp_article_newillustration', $context['TPortal']['icon_max_size'], 'tp-files/tp-articles/illustrations', false, false);
-				tp_createthumb('tp-files/tp-articles/illustrations/' . $name, $context['TPortal']['icon_width'], $context['TPortal']['icon_height'], 'tp-files/tp-articles/illustrations/s_' . $name);
-				unlink('tp-files/tp-articles/illustrations/' . $name);
-			}
-			// how about deleted?
-			foreach ($_POST as $what => $value) {
-				if (substr($what, 0, 15) == 'artillustration') {
-					unlink($boarddir . '/tp-files/tp-articles/illustrations/' . $value);
-				}
-			}
-			return $from;
-		}
 		// adding a full menu.
 		elseif ($from == 'menuadd') {
 			checkSession('post');
 			isAllowedTo('tp_blocks');
 
-			if (!empty($_POST['tp_menu_title'])) {
-				$mtitle = strip_tags($_POST['tp_menu_title']);
+			$mtitle = is_string($_POST['tp_menu_title'] ?? null) ? trim(strip_tags($_POST['tp_menu_title'])) : '';
+			if ($mtitle !== '') {
 				$smcFunc['db_insert'](
 					'INSERT',
 					'{db_prefix}tp_variables',
@@ -2261,49 +2420,209 @@ function do_postchecks()
 					[$mtitle, 'menus'],
 					['id']
 				);
-				redirectexit('action=tpadmin;sa=menubox');
 			}
+			redirectexit('action=tpadmin;sa=menubox');
 		}
-		// adding a menu item.
-		elseif ($from == 'menuaddsingle') {
+		// Adding or editing a menu item.
+		elseif ($from === 'menuaddsingle' || $from === 'singlemenuedit') {
 			checkSession('post');
 			isAllowedTo('tp_blocks');
 
-			$mid = $_POST['tp_menu_menuid'];
-			$mtitle = strip_tags($_POST['tp_menu_name']);
+			$mid = (int) ($_POST['tp_menu_menuid'] ?? 0);
+			$mtitle = strip_tags($_POST['tp_menu_name'] ?? '');
 			if ($mtitle == '') {
 				$mtitle = $txt['tp-no_title'];
 			}
 
-			$mtype = $_POST['tp_menu_type'];
+			$mtype = $_POST['tp_menu_type'] ?? '';
+			$isFreeUrl = in_array($mtype, ['link', 'menu'], true);
+			$menuActions = tp_menu_actions();
 			$mcat = isset($_POST['tp_menu_category']) ? $_POST['tp_menu_category'] : '';
 			$mart = isset($_POST['tp_menu_article']) ? $_POST['tp_menu_article'] : '';
 			$mlink = isset($_POST['tp_menu_link']) ? $_POST['tp_menu_link'] : '';
 			$mhead = isset($_POST['tp_menu_head']) ? $_POST['tp_menu_head'] : '';
 			$mnewlink = isset($_POST['tp_menu_newlink']) ? $_POST['tp_menu_newlink'] : '0';
-			$menuicon = isset($_POST['tp_menu_icon']) ? $_POST['tp_menu_icon'] : '0';
+			$parent = $mid === 0 ? ($_POST['tp_menu_parent'] ?? '') : '';
+			$editingId = $from === 'singlemenuedit' ? (int) ($_POST['tpadmin_form_id'] ?? 0) : 0;
+			$isProtected = $editingId > 0 && tp_is_protected_menu_item_by_id($editingId);
+			if ($isProtected && ($mid !== 0 || $parent !== '')) {
+				fatal_lang_error('tp-menu-protected-parent', false);
+			}
+			if (!is_string($parent) || ($parent !== '' && !preg_match('/^(?:item:[1-9][0-9]*|[a-zA-Z0-9_-]+)$/D', $parent))) {
+				fatal_lang_error('tp-menu-invalid-parent', false);
+			}
+			if ($parent !== '' && strpos($parent, 'item:') === 0) {
+				$parentId = (int) substr($parent, 5);
+				$request = $smcFunc['db_query']('', '
+					SELECT id FROM {db_prefix}tp_variables
+					WHERE id = {int:id} AND type = {string:type} AND subtype2 = 0
+						AND value3 LIKE {string:menu} AND value7 NOT LIKE {string:child}',
+					['id' => $parentId, 'type' => 'menubox', 'menu' => 'menu%', 'child' => 'child:%']
+				);
+				$validParent = $parentId !== $editingId && $smcFunc['db_fetch_assoc']($request);
+				$smcFunc['db_free_result']($request);
+				if (!$validParent) {
+					fatal_lang_error('tp-menu-invalid-parent', false);
+				}
+			}
+			elseif ($parent !== '' && preg_match('/^tpbutton[0-9]+$/D', $parent)) {
+				fatal_lang_error('tp-menu-invalid-parent', false);
+			}
 
-			if ($mtype == 'cats') {
-				$mtype = 'cats' . $mcat;
+			if ($editingId > 0 && ($parent !== '' || $mid !== 0)) {
+				$request = $smcFunc['db_query']('', '
+					SELECT id FROM {db_prefix}tp_variables
+					WHERE type = {string:type} AND subtype2 = 0 AND value7 = {string:parent}
+					LIMIT 1',
+					['type' => 'menubox', 'parent' => 'child:item:' . $editingId]
+				);
+				$hasChildren = $smcFunc['db_fetch_assoc']($request);
+				$smcFunc['db_free_result']($request);
+				if ($hasChildren) {
+					fatal_lang_error('tp-menu-parent-has-children', false);
+				}
 			}
-			elseif ($mtype == 'arti') {
-				$mtype = 'arti' . $mart;
+
+			$menuicon = $mid === 0 && $parent === '' ? TPUtil::menuIconFilename($_POST['tp_menu_icon'] ?? null) : '';
+
+			$isSeparator = $mtype === 'separator';
+			if ($isSeparator) {
+				if ($mid !== 0 || $parent === '') {
+					fatal_lang_error('tp-menu-invalid-destination', false);
+				}
+				$mtype = 'menu:separator';
+				$mtitle = $txt['tp-menu-separator'];
+				$mnewlink = '0';
 			}
-			elseif ($mtype == 'head') {
+			elseif (is_string($mtype) && isset($menuActions[$mtype])) {
+				$mtype = ($mid === 0 ? 'menu' : '') . $menuActions[$mtype][0];
+			}
+			elseif ($mtype === 'cats' || $mtype === 'arti') {
+				$id = filter_var($mtype === 'cats' ? $mcat : $mart, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+				if ($id === false) {
+					fatal_lang_error('tp-menu-invalid-destination', false);
+				}
+
+				$route = $mtype === 'cats' ? 'cat' : 'page';
+				$mtype = $mid === 0 ? 'menu?' . $route . '=' . $id : $mtype . $id;
+			}
+			elseif ($mtype === 'dlitem' || $mtype === 'dlcat') {
+				$id = filter_var($_POST['tp_menu_' . $mtype] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+				if ($id === false) {
+					fatal_lang_error('tp-menu-invalid-destination', false);
+				}
+
+				$url = '?action=tportal;sa=download;dl=' . substr($mtype, 2) . $id;
+				$mtype = $mid === 0 ? 'menu' . $url : $url;
+			}
+			elseif ($mtype === 'link' || $mtype === 'menu') {
+				$mlink = is_string($mlink) ? trim($mlink) : '';
+				if ($mlink === '' || preg_match('~[\x00-\x1f\x7f"<>]|^(?!https?://)[a-z][a-z0-9+.-]*:~i', html_entity_decode($mlink, ENT_QUOTES, 'UTF-8'))) {
+					fatal_lang_error('tp-menu-invalid-destination', false);
+				}
+
+				$mtype = $mid === 0 || $mtype === 'menu' ? 'menu' . $mlink : $mlink;
+			}
+			elseif ($mid !== 0 && $mtype == 'head') {
 				$mtype = 'head' . $mhead;
 			}
-			elseif ($mtype == 'spac') {
+			elseif ($mid !== 0 && $mtype == 'spac') {
 				$mtype = 'spac';
 			}
-			elseif ($mtype == 'menu') {
-				$mtype = 'menu' . $mlink;
-			}
 			else {
-				$mtype = $mlink;
+				fatal_lang_error('tp-menu-invalid-destination', false);
 			}
 
-			$msub = $_POST['tp_menu_sub'];
-			$mpos = $_POST['tp_menu_position'];
+			$msub = $mid === 0 ? ($isFreeUrl ? 'url' : '0') : max(0, min(3, (int) ($_POST['tp_menu_sub'] ?? 0)));
+			$mpos = $mid === 0 ? ($parent !== '' ? 'child:' . $parent : ($_POST['tp_menu_position'] ?? 'home')) : '';
+			if (!is_string($mpos) || ($parent === '' && strpos($mpos, 'child:') === 0)) {
+				fatal_lang_error('tp-menu-invalid-parent', false);
+			}
+
+			$visibilityGroups = '';
+			if ($mid === 0 && !$isSeparator) {
+				$selectedGroups = $_POST['tp_menu_groups'] ?? [];
+				$selectedGroups = is_array($selectedGroups) ? array_filter($selectedGroups, 'is_string') : [];
+				$groups = tp_menu_membergroups();
+				$availableGroups = array_column($groups, 'id');
+				$actionType = $isFreeUrl ? null : TPUtil::menuActionType(substr($mtype, 4));
+				if ($actionType !== null) {
+					$availableGroups = tp_menu_action_groups($groups)[$actionType];
+				}
+				$visibilityGroups = implode(',', array_intersect($availableGroups, $selectedGroups));
+				if ($selectedGroups && $visibilityGroups === '') {
+					fatal_lang_error('tp-menu-no-allowed-groups', false);
+				}
+			}
+
+			$languageTitles = [];
+			if (!$isSeparator && $mtype !== 'spac') {
+				if ($editingId > 0) {
+					$request = $smcFunc['db_query']('', '
+						SELECT value9 FROM {db_prefix}tp_variables
+						WHERE id = {int:id} AND type = {string:type} LIMIT 1',
+						['id' => $editingId, 'type' => 'menubox']
+					);
+					$stored = $smcFunc['db_fetch_assoc']($request);
+					$smcFunc['db_free_result']($request);
+					$languageTitles = TPUtil::menuItemSettings($stored['value9'] ?? null)['titles'];
+				}
+
+				$submittedTitles = $_POST['tp_menu_titles'] ?? [];
+				if (is_array($submittedTitles) && $submittedTitles) {
+					get_langfiles();
+					foreach ($context['TPortal']['langfiles'] as $languageId => $languageName) {
+						if (!isset($submittedTitles[$languageId]) || !is_string($submittedTitles[$languageId])) {
+							continue;
+						}
+						$title = trim(strip_tags($submittedTitles[$languageId]));
+						if ($title === '') {
+							unset($languageTitles[$languageId]);
+						}
+						else {
+							$languageTitles[$languageId] = $title;
+						}
+					}
+				}
+			}
+			$menuSettings = $languageTitles ? json_encode(['groups' => $visibilityGroups, 'titles' => $languageTitles], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : $visibilityGroups;
+
+			if ($from === 'singlemenuedit') {
+				$id = filter_var($_POST['tpadmin_form_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+				if ($id === false) {
+					redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
+				}
+
+				$smcFunc['db_query'](
+					'',
+					'
+					UPDATE {db_prefix}tp_variables
+					SET value1 = {string:name}, value2 = {string:newlink}, value3 = {string:destination},
+						value4 = {string:indent}, subtype2 = {int:menu}, value7 = {string:position}, value8 = {string:icon},
+						value9 = {string:menu_settings},
+						subtype = CASE WHEN {int:protected} = 1 THEN {string:protected_marker} ELSE subtype END
+					WHERE id = {int:id} AND type = {string:type}',
+					[
+						'name' => $mtitle,
+						'newlink' => $mnewlink,
+						'destination' => $mtype,
+						'indent' => $msub,
+						'menu' => $mid,
+						'position' => $mpos,
+						'icon' => $menuicon,
+						'menu_settings' => $menuSettings,
+						'protected' => (int) $isProtected,
+						'protected_marker' => TP_PROTECTED_MENU_SUBTYPE,
+						'id' => $id,
+						'type' => 'menubox',
+					]
+				);
+
+				updateSettings(['settings_updated' => time()]);
+				redirectexit('action=tpadmin;linkedit=' . $id . ';' . $context['session_var'] . '=' . $context['session_id']);
+			}
+
+
 			$smcFunc['db_insert'](
 				'INSERT',
 				'{db_prefix}tp_variables',
@@ -2316,9 +2635,10 @@ function do_postchecks()
 					'value5' => 'int',
 					'subtype2' => 'int',
 					'value7' => 'string',
-					'value8' => 'string'
+					'value8' => 'string',
+					'value9' => 'string',
 				],
-				[$mtitle, $mnewlink, $mtype, 'menubox', $msub, -1, $mid, $mpos, $menuicon],
+				[$mtitle, $mnewlink, $mtype, 'menubox', $msub, -1, $mid, $mpos, $menuicon, $menuSettings],
 				['id']
 			);
 
@@ -2398,17 +2718,14 @@ function do_postchecks()
 			}
 
 			if (($blockTab === null || $blockTab === 'settings') && allowedTo('tp_settings')) {
-				foreach (['admin_showblocks', 'blocks_edithide', 'uselangoption'] as $v) {
-					if (TPUtil::checkboxChecked('tp_' . $v)) {
-						$updateArray[$v] = 1;
-					}
-					else {
-						$updateArray[$v] = 0;
-					}
-					// remove the variable so we don't process it twice before the old logic is removed
-					unset($_POST['tp_' . $v]);
+				// Add boolean fields from the block settings form here.
+				foreach (['admin_showblocks', 'blocks_edithide', 'uselangoption', 'use_block_scheduling'] as $setting) {
+					$field = 'tp_' . $setting;
+					$updateArray[$setting] = TPUtil::checkboxChecked($field) ? 1 : 0;
+					// Skip these fields in the generic POST loop.
+					unset($_POST[$field]);
 				}
-				updateTPSettings($updateArray);
+				updateTPSettings($updateArray, !isset($context['TPortal']['use_block_scheduling']));
 			}
 
 			if ($blockTab !== 'settings' && allowedTo('tp_blocks')) {
@@ -2668,25 +2985,40 @@ function do_postchecks()
 			$canManageCodeBlocks = allowedTo('admin_forum');
 			$codeReadOnly = !$canManageCodeBlocks && TPBlock::isExecutableBlockType($blockType);
 			$requestedType = (int) ($_POST['tp_block_type'] ?? $blockType);
+			if (!is_string($tpBlock->getBlockType($requestedType))) {
+				$requestedType = $blockType;
+			}
 			if (!$canManageCodeBlocks && !$codeReadOnly && TPBlock::isExecutableBlockType($requestedType)) {
 				isAllowedTo('admin_forum');
 			}
 			$typeCondition = $canManageCodeBlocks ? '' : ' AND type = ' . $blockType;
-			$blockSettings = json_decode($block['settings'], true) ?? [];
-			try {
-				$publication = TPUtil::parsePublicationPeriod($_POST, [
-					'pub_start' => 'tp_block_pub_start',
-					'pub_end' => 'tp_block_pub_end',
-				], $blockSettings ?? []);
+			$blockSettings = (array) json_decode($block['settings'], true);
+			if (!empty($context['TPortal']['use_block_scheduling'])) {
+				try {
+					$publication = TPPublication::parsePublicationSchedule($_POST, $blockSettings, 'tp_block_');
+				}
+				catch (InvalidArgumentException $e) {
+					fatal_lang_error($e->getMessage(), false);
+				}
 			}
-			catch (InvalidArgumentException $e) {
-				fatal_lang_error($e->getMessage(), false);
+			else {
+				$publication = array_fill_keys(['pub_start', 'pub_end', 'pub_yearly_start', 'pub_yearly_end', 'pub_recurrence'], null);
+				$publication = array_intersect_key($blockSettings, $publication) + $publication;
 			}
 
 			$tpgroups = [];
 			$access = [];
-			$lang = [];
-			$typechange = false;
+			$titleLanguages = getBlockTitleLanguages();
+			$translatedTitles = [];
+			foreach (array_chunk(explode('|', $block['lang']), 2) as $translation) {
+				if (isset($translation[1]) && $translation[0] !== '') {
+					$translatedTitles[$translation[0]] = $translation[1];
+				}
+			}
+			$typechange = !$codeReadOnly && $blockType !== $requestedType;
+			if ($typechange) {
+				$blockSettings = $tpBlock->getBlockDefault()[$requestedType] ?? [];
+			}
 
 			foreach ($_POST as $what => $value) {
 				// We have a empty post value just skip it
@@ -2708,7 +3040,7 @@ function do_postchecks()
 						}
 
 						if ($requestedType == 5) {
-							$value = $smcFunc['htmlspecialchars']($value, ENT_QUOTES);
+							$value = TPUtil::prepareBBCForStorage($value);
 						}
 
 						// PHP block?
@@ -2724,7 +3056,7 @@ function do_postchecks()
 										$value = $code['code'];
 									}
 									else {
-										$separator = $value === '' || str_ends_with($value, "\n") ? '' : "\n";
+										$separator = $value === '' || substr($value, -1) === "\n" ? '' : "\n";
 										$value .= $separator . $code['code'];
 									}
 								}
@@ -2766,25 +3098,9 @@ function do_postchecks()
 					}
 					elseif (substr($setting, 0, 4) == 'set_') {
 						$name = substr($setting, 4);
-						if (!$codeReadOnly) {
-							$blockSettings[$name] = $value;
+						if (!$codeReadOnly || in_array($name, ['panelstyle', 'showwidth', 'custblockstyle'], true)) {
+							$blockSettings = $tpBlock->filterDisplaySettings($codeReadOnly ? $blockType : $requestedType, [$name => $value]) + $blockSettings;
 						}
-						elseif (is_string($value)) {
-							if ($name === 'panelstyle' && ctype_digit($value)) {
-								$blockSettings[$name] = $value;
-							}
-							elseif ($name === 'showwidth' && in_array($value, ['', 'hideunder600', 'hideunder900', 'hideover600', 'hideover900'], true)) {
-								$blockSettings[$name] = $value;
-							}
-							elseif ($name === 'custblockstyle') {
-								$blockSettings[$name] = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-							}
-						}
-					}
-					elseif ($setting == 'type' && !$codeReadOnly && $blockType !== $requestedType) {
-						$typechange = true;
-						$blockType = $requestedType;
-						$blockSettings = $tpBlock->getBlockDefault()[$blockType] ?? [];
 					}
 					elseif (in_array($setting, ['off', 'visible'], true) && in_array($value, ['0', '1'], true)) {
 						$smcFunc['db_query'](
@@ -2828,8 +3144,9 @@ function do_postchecks()
 					}
 				}
 				elseif (substr($what, 0, 8) == 'tp_lang_') {
-					if (substr($what, 8) != '') {
-						$lang[] = substr($what, 8) . '|' . ($canManageCodeBlocks ? $value : htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false));
+					$titleLanguage = substr($what, 8);
+					if (isset($titleLanguages[$titleLanguage]) && is_string($value)) {
+						$translatedTitles[$titleLanguage] = $canManageCodeBlocks ? $value : htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 					}
 				}
 				elseif (substr($what, 0, 18) == 'tp_userbox_options') {
@@ -2854,6 +3171,11 @@ function do_postchecks()
 					$themebox[] = $theme . '|' . $value . '|' . $tpath;
 				}
 			}
+			$lang = [];
+			foreach ($translatedTitles as $titleLanguage => $translatedTitle) {
+				$lang[] = $titleLanguage . '|' . $translatedTitle;
+			}
+
 			// construct the access++
 			$smcFunc['db_query'](
 				'',
@@ -2869,8 +3191,8 @@ function do_postchecks()
 					'acc2' => implode(',', $access),
 					'acc' => implode(',', $tpgroups),
 					'lang' => implode('|', $lang),
-					'blocktype' => $blockType,
-					'settings' => json_encode($publication + $blockSettings),
+					'blocktype' => $codeReadOnly ? $blockType : $requestedType,
+					'settings' => json_encode($publication + $tpBlock->filterDisplaySettings($codeReadOnly ? $blockType : $requestedType, $blockSettings)),
 					'blockid' => $where,
 				] + ($typechange ? ['defaultbody' => ''] : [])
 			);
@@ -2896,7 +3218,21 @@ function do_postchecks()
 				tp_createthumb($context['TPortal']['image_upload_path'] . $name, 50, 50, $context['TPortal']['image_upload_path'] . 'thumbs/thumb_' . $name);
 			}
 
+			$panel = $_POST['tp_block_panel'] ?? null;
+			$panelId = is_string($panel) ? $tpBlock->getBlockBarId($panel) : false;
+			if ($panelId !== false && $panelId !== (int) $block['bar']) {
+				$tpBlock->updateBlock($where, ['bar' => $panelId]);
+			}
+
 			updateTPSettings($updateArray);
+
+			$openSections = $_POST['tp_block_open_sections'] ?? null;
+			if (is_string($openSections)) {
+				$_SESSION['tp_block_open_sections'][$where] = array_intersect(
+					['management', 'publication', 'visibility', 'appearance', 'placement'],
+					explode(',', $openSections)
+				);
+			}
 
 			redirectexit('action=tpadmin&amp;sa=editblock&amp;id=' . $where . ';' . $context['session_var'] . '=' . $context['session_id']);
 		}
@@ -2915,7 +3251,7 @@ function get_langfiles()
 {
 	global $context;
 
-	// get all languages for blocktitles
+	// Get all installed languages for language-specific titles.
 	$context['TPortal']['langfiles'] = [];
 	$languages = getLanguages();
 
@@ -2924,6 +3260,16 @@ function get_langfiles()
 			$context['TPortal']['langfiles'][$l] = $ln['name'];
 		}
 	}
+}
+
+function getBlockTitleLanguages(): array
+{
+	global $context;
+
+	get_langfiles();
+	$languages = $context['TPortal']['langfiles'];
+
+	return count($languages) > 1 ? $languages : [];
 }
 
 function get_catlayouts()
@@ -2940,8 +3286,10 @@ function get_catlayouts()
 		['value' => '5', 'label' => $txt['tp-catlayout5']],
 		['value' => '3', 'label' => $txt['tp-catlayout3']],
 		['value' => '9', 'label' => $txt['tp-catlayout9']],
-		['value' => '7', 'label' => $txt['tp-catlayout7']],
 	];
+	if (allowedTo('admin_forum')) {
+		$context['TPortal']['admin_layoutboxes'][] = ['value' => '7', 'label' => $txt['tp-catlayout7']];
+	}
 }
 
 function get_boards()
@@ -3007,52 +3355,4 @@ function get_catnames()
 
 		$smcFunc['db_free_result']($request);
 	}
-}
-
-function tp_create_dir($path)
-{
-	global $sourcedir;
-
-	require_once $sourcedir . '/Subs-Package.php';
-
-	// Load up the package FTP information?
-	create_chmod_control();
-
-	if (!mktree($path, 0755)) {
-		deltree($path, true);
-		fatal_error($txt['tp-failedcreatedir'], false);
-	}
-
-	return true;
-}
-
-function tp_delete_dir($path)
-{
-	global $sourcedir;
-
-	require_once $sourcedir . '/Subs-Package.php';
-
-	// Load up the package FTP information?
-	create_chmod_control();
-
-	deltree($path, true);
-
-	return true;
-}
-
-function tp_recursive_copy($src, $dst)
-{
-	$dir = opendir($src);
-	tp_create_dir($dst);
-	while (false !== ($file = readdir($dir))) {
-		if (($file != '.') && ($file != '..')) {
-			if (is_dir($src . '/' . $file)) {
-				tp_recursive_copy($src . '/' . $file, $dst . '/' . $file);
-			}
-			else {
-				copy($src . '/' . $file, $dst . '/' . $file);
-			}
-		}
-	}
-	closedir($dir);
 }

@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 2.0.0
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -14,8 +14,6 @@
  * Copyright (C) - The TinyPortal Team
  *
  */
-use TinyPortal\Util as TPUtil;
-
 if (!defined('SMF')) {
 	die('Hacking attempt...');
 }
@@ -23,12 +21,21 @@ if (!defined('SMF')) {
 // TinyPortal module entrance
 function TPCredits()
 {
+	global $context;
+
 	tp_hidebars();
 	$context['TPortal']['not_forum'] = false;
+	tp_load_credits_template();
+}
+
+function tp_load_credits_template()
+{
+	global $context;
 
 	if (loadLanguage('TPhelp') == false) {
 		loadLanguage('TPhelp', 'english');
 	}
 
-	loadtemplate('TPhelp');
+	loadTemplate('TPhelp');
+	$context['sub_template'] = 'tpcredits';
 }

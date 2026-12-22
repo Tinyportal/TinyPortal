@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author tinoest - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -28,8 +28,8 @@ function TPSearch($results = false)
 
 	isAllowedTo('tp_can_search');
 
-	if (loadLanguage('TPmodules') == false) {
-		loadLanguage('TPmodules', 'english');
+	if (loadLanguage('TPortal') == false) {
+		loadLanguage('TPortal', 'english');
 	}
 
 	loadLanguage('Search');
@@ -188,7 +188,7 @@ function TPSearchArticle()
 	$context['TPortal']['searchpage'] = $start;
 	require_once SOURCEDIR . '/TPSubs.php';
 	$allowedCategories = tp_searchable_article_categories();
-	$now = forum_time();
+	$now = time();
 	$request = TPDatabase::getInstance()->db_query(
 		'',
 		'
@@ -200,8 +200,7 @@ function TPSearchArticle()
         AND a.category IN ({array_int:categories})
         AND a.approved = 1
         AND a.off = 0
-        AND (a.pub_start = 0 OR a.pub_start < {int:now})
-        AND (a.pub_end = 0 OR a.pub_end > {int:now})
+        ' . TPArticle::publicationFilter('a', $now) . '
         ORDER BY {raw:order_by} a.date DESC LIMIT {int:limit} OFFSET {int:start}',
 		[
 			'select' => $select,
@@ -209,7 +208,6 @@ function TPSearchArticle()
 			'categories' => $allowedCategories,
 			'limit' => $max_results,
 			'start' => $start,
-			'now' => $now,
 			'order_by' => $order_by,
 		]
 	);
@@ -249,13 +247,10 @@ function TPSearchArticle()
         AND a.category > 0
         AND a.category IN ({array_int:categories})
         AND a.approved = 1
-        AND a.off = 0
-        AND (a.pub_start = 0 OR a.pub_start < {int:now})
-        AND (a.pub_end = 0 OR a.pub_end > {int:now})',
+        AND a.off = 0' . TPArticle::publicationFilter('a', $now),
 		[
 			'query' => $query,
 			'categories' => $allowedCategories,
-			'now' => $now,
 		]
 	);
 

@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author tinoest - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -141,8 +141,9 @@ class Block extends Base
 
 	public static function isPublished(array $settings, int $now): bool
 	{
-		return (!isset($settings['pub_start']) || $settings['pub_start'] < $now)
-			&& (!isset($settings['pub_end']) || $now < $settings['pub_end']);
+		global $context;
+
+		return empty($context['TPortal']['use_block_scheduling']) || Publication::isPublished($settings, $now);
 	}
 
 	public static function isExecutableBlockType(int $type): bool
@@ -219,11 +220,6 @@ class Block extends Base
 			if (in_array($context['TPortal']['action'], $cactions)) {
 				return false;
 			}
-		}
-
-		// finally..wap modes should not display the bars
-		if (isset($_GET['wap']) || isset($_GET['wap2']) || isset($_GET['imode'])) {
-			return false;
 		}
 
 		// maybe we are at the password pages?
@@ -426,6 +422,24 @@ class Block extends Base
 		}
 
 		return $bars;
+	}
+
+	public function filterDisplaySettings(int $type, array $settings): array
+	{
+		$keys = ($this->blockDefault[$type] ?? []) + ['panelstyle' => 99, 'showwidth' => '', 'custblockstyle' => ''];
+		$settings = array_intersect_key($settings, $keys);
+		foreach ($settings as $key => $value) {
+			if ((!is_string($value) && !is_int($value))
+				|| ($key === 'showwidth' && !in_array($value, ['', 'hideunder600', 'hideunder900', 'hideover600', 'hideover900'], true))
+				|| ($key === 'boards' && !preg_match('/^[0-9,]*$/D', (string) $value))
+				|| ($key === 'maxwidth' && $value !== 'auto' && !preg_match('/^\\d*(?:\\.\\d+)?(?:%|px|em|rem|vw)?$/D', (string) $value))
+				|| (!in_array($key, ['showwidth', 'custblockstyle', 'boards', 'maxwidth'], true)
+					&& !preg_match('/^-?[0-9]+$/D', (string) $value))) {
+				unset($settings[$key]);
+			}
+		}
+
+		return $settings;
 	}
 
 	public function getBlockDefault($default_id = null)

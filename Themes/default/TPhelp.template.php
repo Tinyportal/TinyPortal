@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.0
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -14,15 +14,6 @@
  * Copyright (C) - The TinyPortal Team
  *
  */
-
-function template_main()
-{
-	global $context;
-
-	if ($context['TPortal']['subaction'] == 'credits') {
-		template_tpcredits();
-	}
-}
 
 // Credits Page
 function template_tpcredits()
@@ -38,6 +29,8 @@ function template_tpcredits()
 		<div class="windowbg">
 			<div class="content">
 				' . $txt['tp-credit1'] . '
+				<br><br>
+				' . $txt['tp-credit-image-link'] . '
 			</div>
 		</div>
 	</div>';

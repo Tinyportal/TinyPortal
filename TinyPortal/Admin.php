@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 2.2.0
- * @author tinoest - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -25,6 +25,99 @@ class Admin extends Base
 {
 	private $dBStructure = [];
 	private $tpSettings = [];
+
+	public static function copyImageDirectory(string $boardDir, string $source, string $destination): string
+	{
+		if (preg_match('/[\x00-\x1f\x7f]/', $source . $destination)) {
+			throw new \RuntimeException('Invalid image directory');
+		}
+		$source = realpath($source);
+		$board = realpath($boardDir);
+		$destination = rtrim(str_replace('\\', '/', $destination), '/');
+		if ($source === false || $board === false || !is_dir($source)
+			|| !preg_match('~^(?:[A-Za-z]:)?/[^:]+$~D', $destination)
+			|| preg_match('~(?:^|/)(?:\.{1,2}|[^/]*[. ])(?:/|$)~', $destination)) {
+			throw new \RuntimeException('Invalid image directory');
+		}
+
+		$parent = realpath(dirname($destination));
+		if ($parent === false || !is_dir($parent)) {
+			throw new \RuntimeException('Image directory parent is unavailable');
+		}
+
+		$target = $parent . DIRECTORY_SEPARATOR . basename($destination);
+		$normalize = static function (string $path): string {
+			$path = str_replace('\\', '/', $path);
+			return DIRECTORY_SEPARATOR === '\\' ? strtolower($path) : $path;
+		};
+		$boardPath = rtrim($normalize($board), '/') . '/';
+		$sourcePath = $normalize($source) . '/';
+		$targetPath = $normalize($target) . '/';
+		if (strpos($sourcePath, $boardPath) !== 0 || $sourcePath === $boardPath
+			|| strpos($targetPath, $boardPath) !== 0 || $targetPath === $boardPath
+			|| is_link($target)) {
+			throw new \RuntimeException('Image directory must be inside the forum directory');
+		}
+		if ($sourcePath === $targetPath) {
+			return str_replace('\\', '/', $source) . '/';
+		}
+
+		if (file_exists($target) || strpos($targetPath, $sourcePath) === 0 || strpos($sourcePath, $targetPath) === 0) {
+			throw new \RuntimeException('Image directory already exists or overlaps the source');
+		}
+
+		$stage = $parent . DIRECTORY_SEPARATOR . '.tp-images-' . bin2hex(random_bytes(12));
+		if (!@mkdir($stage, 0755)) {
+			throw new \RuntimeException('Could not create image directory');
+		}
+		$copied = [$stage => true];
+		try {
+			$items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($source, \FilesystemIterator::SKIP_DOTS),
+				\RecursiveIteratorIterator::SELF_FIRST);
+			foreach ($items as $item) {
+				$relative = $items->getSubIterator()->getSubPathname();
+				$from = $item->getPathname();
+				$resolved = $item->getRealPath();
+				$to = $stage . DIRECTORY_SEPARATOR . $relative;
+				if ($item->isLink() || $resolved === false || $normalize($resolved) !== $normalize($from)) {
+					throw new \RuntimeException('Image directory contains a symbolic link');
+				}
+				if ($item->isDir()) {
+					if (!@mkdir($to, 0755)) {
+						throw new \RuntimeException('Could not create image subdirectory');
+					}
+					$copied[$to] = true;
+				}
+				else {
+					if (!$item->isFile()) {
+						throw new \RuntimeException('Image directory contains a special file');
+					}
+					$copied[$to] = false;
+					$hash = @hash_file('sha256', $from);
+					if ($hash === false || !@copy($from, $to) || $hash !== @hash_file('sha256', $to)) {
+						throw new \RuntimeException('Could not verify image copy');
+					}
+				}
+			}
+
+			if (file_exists($target) || is_link($target) || !@rename($stage, $target)) {
+				throw new \RuntimeException('Could not publish the copied image directory');
+			}
+		}
+		catch (\RuntimeException $e) {
+			foreach (array_reverse($copied, true) as $path => $directory) {
+				if ($directory) {
+					@rmdir($path);
+				}
+				else {
+					@unlink($path);
+				}
+			}
+			throw $e;
+		}
+
+		return str_replace('\\', '/', $target) . '/';
+	}
 
 	public function __construct()
 	{

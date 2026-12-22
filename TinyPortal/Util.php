@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
+ * @version 3.1.0
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -54,7 +54,60 @@ class Util
 		throw new \InvalidArgumentException('tp-publication-invalid');
 	}
 
-	public static function parsePublicationPeriod(array $input, array $fields, array $stored, ?int $unsetValue = null): array
+	private static function parseLocalPublicationDate($value, ?int $stored, \DateTimeZone $timezone, $occurrence): ?int
+	{
+		if ($value === '') {
+			return null;
+		}
+
+		$format = self::PUBLICATION_DATE_FORMAT;
+		$local = is_string($value) && preg_match('/\A(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}\z/', $value)
+			? \DateTimeImmutable::createFromFormat('!' . $format, $value, new \DateTimeZone('UTC'))
+			: false;
+		if ($local === false || $local->format($format) !== $value) {
+			throw new \InvalidArgumentException('tp-publication-invalid');
+		}
+
+		// Treat the local fields as UTC temporarily to find all matching offsets.
+		$wallTime = $local->getTimestamp();
+		$transitions = $timezone->getTransitions($wallTime - 172800, $wallTime + 172800);
+		$offsets = $transitions === false ? [$timezone->getOffset($local)] : array_unique(array_column($transitions, 'offset'));
+		$matches = [];
+		foreach ($offsets as $offset) {
+			$candidate = $wallTime - $offset;
+			if ((new \DateTimeImmutable('@' . $candidate))->setTimezone($timezone)->format($format) === $value) {
+				$matches[] = $candidate;
+			}
+		}
+		if ($matches === []) {
+			throw new \InvalidArgumentException('tp-publication-time-gap');
+		}
+
+		sort($matches, SORT_NUMERIC);
+		$storedOffset = null;
+		if ($stored !== null) {
+			$storedDate = (new \DateTimeImmutable('@' . $stored))->setTimezone($timezone);
+			if ($storedDate->format($format) === $value) {
+				$storedOffset = $storedDate->getOffset();
+			}
+		}
+		if (count($matches) === 1 || $occurrence === 'first') {
+			$timestamp = $matches[0];
+		}
+		elseif ($occurrence === 'last') {
+			$timestamp = end($matches);
+		}
+		elseif ($storedOffset !== null) {
+			return $stored;
+		}
+		else {
+			throw new \InvalidArgumentException('tp-publication-time-overlap');
+		}
+
+		return $storedOffset === $wallTime - $timestamp ? $stored : $timestamp;
+	}
+
+	public static function parsePublicationPeriod(array $input, array $fields, array $stored, ?int $unsetValue = null, ?\DateTimeZone $timezone = null): array
 	{
 		$period = [];
 		foreach ($fields as $setting => $field) {
@@ -63,9 +116,12 @@ class Util
 				$timestamp = null;
 			}
 
-			$period[$setting] = array_key_exists($field, $input)
-				? self::parsePublicationDate($input[$field], $timestamp)
-				: $timestamp;
+			$period[$setting] = $timestamp;
+			if (array_key_exists($field, $input)) {
+				$period[$setting] = $timezone === null
+					? self::parsePublicationDate($input[$field], $timestamp)
+					: self::parseLocalPublicationDate($input[$field], $timestamp, $timezone, $input[$field . '_occurrence'] ?? '');
+			}
 		}
 
 		if (isset($period['pub_start'], $period['pub_end']) && $period['pub_start'] >= $period['pub_end']) {
@@ -74,6 +130,112 @@ class Util
 
 		return $period;
 	}
+
+	public static function orderMenuChildren(array $items)
+	{
+		ksort($items, SORT_NUMERIC);
+		$last = 0;
+		foreach ($items as $item) {
+			$last = max($last, min(2147483647, (int) $item['subtype']));
+		}
+
+		foreach ($items as &$item) {
+			$position = min(2147483647, (int) $item['subtype']);
+			if ($position <= 0) {
+				$position = $last = $last < 2147483647 ? $last + 1 : $last;
+			}
+			$item['submenu_pos'] = $position;
+		}
+		unset($item);
+
+		uasort($items, static function ($a, $b) {
+			return ($a['submenu_pos'] <=> $b['submenu_pos']) ?: ((int) $a['id'] <=> (int) $b['id']);
+		});
+		return $items;
+	}
+
+	public static function menuActions(): array
+	{
+		return [
+			'searcharticle' => ['?action=tportal;sa=searcharticle', 'tp-menu-article-search', ['tp_can_search']],
+			'searchdownload' => ['?action=tportal;sa=download;dl=search', 'tp-menu-download-search', ['tp_can_search'], 'downloads'],
+			'downloads' => ['?action=tportal;sa=download;dl=0', 'tp-downloads', [], 'downloads'],
+			'downloadstats' => ['?action=tportal;sa=download;dl=stats', 'tp-dl-section-stats', [], 'downloads'],
+			'uploadfile' => ['?action=tportal;sa=download;dl=upload', 'tp-menu-upload-file', ['tp_dlmanager', 'tp_dlupload'], 'downloads'],
+			'myarticles' => ['?action=tportal;sa=myarticles', 'tp-myarticles', [], 'member'],
+			'writehtml' => ['?action=tportal;sa=addarticle_html', 'tp-submitarticle', ['tp_submithtml']],
+			'writebbc' => ['?action=tportal;sa=addarticle_bbc', 'tp-submitarticlebbc', ['tp_submitbbc']],
+			'tpadmin' => ['?action=tpadmin', 'tp-adminmenu', ['tp_settings', 'tp_articles', 'tp_blocks', 'tp_dlmanager', 'tp_can_admin_shout', 'tp_can_list_images']],
+			'adminarticles' => ['?action=tpadmin;sa=articles', 'tp-articles', ['tp_articles']],
+			'adminblocks' => ['?action=tpadmin;sa=blocks', 'tp-blocks', ['tp_blocks']],
+			'adminmenu' => ['?action=tpadmin;sa=menubox', 'tp-menumanager', ['tp_blocks']],
+		];
+	}
+
+	public static function menuActionType($url): ?string
+	{
+		global $scripturl;
+
+		$route = strpos($url, $scripturl . '?') === 0 ? substr($url, strlen($scripturl)) : $url;
+		foreach (self::menuActions() as $type => [$destination]) {
+			if ($route === $destination) {
+				return $type;
+			}
+		}
+
+		return null;
+	}
+
+	public static function menuItemSettings(?string $value): array
+	{
+		// Existing menu items store only a comma-separated membergroup list.
+		$settings = json_decode((string) $value, true);
+		if (is_array($settings) && isset($settings['groups']) && is_string($settings['groups'])) {
+			return [
+				'groups' => $settings['groups'],
+				'titles' => isset($settings['titles']) && is_array($settings['titles']) ? array_filter($settings['titles'], 'is_string') : [],
+			];
+		}
+		return ['groups' => (string) $value, 'titles' => []];
+	}
+
+	public static function menuItemTitle(string $default, ?string $value): string
+	{
+		global $user_info, $context;
+
+		$language = $user_info['language'] ?? $context['user']['language'] ?? '';
+		$settings = self::menuItemSettings($value);
+		$title = $settings['titles'][$language] ?? '';
+		return $title !== '' ? htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) : $default;
+	}
+
+	public static function canSeeMenuItem(?string $value): bool
+	{
+		global $user_info;
+
+		$groups = self::menuItemSettings($value)['groups'];
+		return $groups === '' || array_intersect(explode(',', $groups), $user_info['groups'] ?? []) !== [];
+	}
+
+	public static function menuIconFilename($icon)
+	{
+		$path = is_string($icon) ? str_replace('\\', '/', trim($icon)) : '';
+		if (preg_match('~^(?:https?:)?//~i', $path)) {
+			$path = rawurldecode(parse_url($path, PHP_URL_PATH) ?? '');
+		}
+
+		$filename = basename($path);
+		return preg_match('~^[^"<>?#%\x00-\x1f]+\.(?:png|gif|jpe?g|webp|svg|ico|avif|bmp)$~iD', $filename) ? $filename : '';
+	}
+
+	public static function menuIconUrl($icon)
+	{
+		global $boardurl;
+
+		$filename = self::menuIconFilename($icon);
+		return $filename === '' ? '' : rtrim($boardurl, '/') . '/tp-images/menuicons/' . rawurlencode($filename);
+	}
+
 
 	public static function downloadIconUrl($path)
 	{
@@ -400,6 +562,40 @@ class Util
 		return;
 	}
 
+	public static function prepareBBCForStorage(string $body): string
+	{
+		global $smcFunc, $modSettings;
+
+		$body = $smcFunc['htmlspecialchars']($body, ENT_QUOTES);
+		if (stripos($body, '[html]') === false || !allowedTo('bbc_html')
+			|| empty($modSettings['enableBBC'])
+			|| in_array('html', array_map('trim', explode(',', strtolower($modSettings['disabledBBC'] ?? ''))), true)) {
+			return $body;
+		}
+
+		// Follow SMF's HTML storage convention without modifying other BBC or normal line breaks.
+		return preg_replace_callback(
+			'~\[(code|nobbc|php)(?:=[^\]]*)?\].*?\[/\1\](*SKIP)(*F)|\[html\](.*?)\[/html\]~is',
+			static function ($match) {
+				return '[html]' . strtr(un_htmlspecialchars($match[2]), [
+					"\n" => '&#13;',
+					'  ' => ' &#32;',
+					'[' => '&#91;',
+					']' => '&#93;',
+				]) . '[/html]';
+			},
+			$body
+		);
+	}
+
+	public static function prepareBBCForEditor(string $body): string
+	{
+		// Older SMF-preparsed content can contain HTML breaks outside actual HTML blocks.
+		$body = preg_replace('~\[html\].*?\[/html\](*SKIP)(*F)|<br\s*/?>~is', "\n", $body);
+
+		return htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+	}
+
 	public static function parseBBC($string)
 	{
 		if (preg_match_all('/\[([a-zA-Z=0-9_\-]+?)\](.+?)\[\/\1\]/', $string, $matches) > 0) {
@@ -412,7 +608,7 @@ class Util
 	public static function isHTML($string)
 	{
 		// Remove any HTML which might be in bbc html tags for this check, this means bbc with html will break the shortenString function
-		$string = preg_replace('/\[([html]+?)\](.+?)\[\/\1\]/', '', $string);
+		$string = preg_replace('~\[html\].*?\[/html\]~is', '', $string);
 
 		return preg_match("~\/[a-z]*>~i", $string) != 0;
 	}
@@ -492,6 +688,15 @@ class Util
 		}
 
 		return filter_var($data[$key], self::filterType($filterType), $options);
+	}
+
+	public static function listSortAscending(bool $default, $requested): bool
+	{
+		if ($requested === 'asc' || $requested === 'desc') {
+			return $requested === 'asc';
+		}
+
+		return $default;
 	}
 
 	private static function filterType($type)

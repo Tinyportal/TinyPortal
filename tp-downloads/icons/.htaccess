@@ -1,6 +1,17 @@
 # TinyPortal upload directory protection
 
-Options -ExecCGI
+Options -ExecCGI -Indexes
+
+# Only the image assets in this dedicated directory are public.
+<FilesMatch "(?i)^[a-z0-9_-]+\.(?:gif|jpe?g|png)$">
+    <IfModule mod_authz_core.c>
+        Require all granted
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order deny,allow
+        Allow from all
+    </IfModule>
+</FilesMatch>
 
 <FilesMatch "(?i)\.(php[0-9]*|phtml|phar|pht|phps|cgi|fcgi|pl|py|sh|shtml)$">
     <IfModule mod_authz_core.c>

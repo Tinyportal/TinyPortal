@@ -34,7 +34,7 @@ function TPupdateShouts(action, blockId, shoutId)
 	if (action === "save") {
 		name    = $("#tp-shout-name_" + blockId).val();
 		shout   = $("#tp_shout_" + blockId).val();
-		params  = "&tp-shout-name=" + name + "&tp_shout=" + shout;		
+		params  = "&tp-shout-name=" + encodeURIComponent(name) + "&tp_shout=" + encodeURIComponent(shout);
 	}
 
 	if (blockId || !(0 === blockId.length)) {
@@ -91,7 +91,7 @@ function replaceShoutText(shout_text, shout_handle) {
 	var cursorPosition = $("#" + shout_handle).prop("selectionStart");
 	var shoutTextArea = document.getElementById(shout_handle).value;
 	var whiteSpace = cursorPosition != 0 && shoutTextArea.charAt(cursorPosition-1) == " " ? " " : "";
-	var newShoutTextArea = shoutTextArea.substr(0,cursorPosition) + shout_text + whiteSpace + shoutTextArea.substr(cursorPosition, (shoutTextArea.length-1));
+	var newShoutTextArea = shoutTextArea.substr(0,cursorPosition) + shout_text + whiteSpace + shoutTextArea.slice(cursorPosition);
 	document.getElementById(shout_handle).style.outline = "0.2em";
 	setTimeout(function(){
 		document.getElementById(shout_handle).style.outline = "0.2em";
@@ -106,7 +106,7 @@ function surroundShoutText(bbcBefore, bbcAfter, shout_handle) {
 	var cursorPosition = $("#" + shout_handle).prop("selectionStart");
 	var shoutTextArea = document.getElementById(shout_handle).value;
 	var whiteSpace = cursorPosition != 0 && shoutTextArea.charAt(cursorPosition-1) == " " ? " " : "";
-	var newShoutTextArea = shoutTextArea.substr(0,cursorPosition) + bbcBefore + bbcAfter + whiteSpace + shoutTextArea.substr(cursorPosition, (shoutTextArea.length-1));
+	var newShoutTextArea = shoutTextArea.substr(0,cursorPosition) + bbcBefore + bbcAfter + whiteSpace + shoutTextArea.slice(cursorPosition);
 	document.getElementById(shout_handle).style.outline = "0.2em";
 	setTimeout(function(){
 		document.getElementById(shout_handle).style.outline = "0.2em";

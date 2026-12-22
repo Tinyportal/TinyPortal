@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -91,9 +91,18 @@ function tp_createthumb($picture, $width, $height, $thumb)
 	return $thumb;
 }
 
-function TPuploadpicture($widthhat, $maxsize = '1800', $destdir = 'tp-images', bool $useHashedFilename = true, bool $useUserPrefix = true)
+function TPuploadpicture($widthhat, $maxsize = '1800', $destdir = 'tp-images', bool $useHashedFilename = true, bool $useUserPrefix = true, ?callable $onError = null, int $pngSize = 0)
 {
 	global $context, $boarddir, $txt;
+	$fail = static function ($message) use ($onError) {
+		if ($onError !== null) {
+			$onError($message);
+		}
+		else {
+			fatal_error($message, false);
+		}
+		return false;
+	};
 
 	loadLanguage('TPdlmanager');
 
@@ -108,16 +117,14 @@ function TPuploadpicture($widthhat, $maxsize = '1800', $destdir = 'tp-images', b
 		$_FILES[$widthhat]['error'] !== UPLOAD_ERR_OK ||
 		!is_uploaded_file($_FILES[$widthhat]['tmp_name'])
 	) {
-		fatal_error(sprintf($txt['tp-dlnotuploaded'], 101), false);
-		return false;
+		return $fail(sprintf($txt['tp-dlnotuploaded'], 101));
 	}
 
 	// Image uploads require an authenticated SMF account. The caller's
 	// $prefix argument is retained for API compatibility, but is not
 	// trusted for the stored filename.
 	if (empty($context['user']['id']) || (int) $context['user']['id'] < 1) {
-		fatal_error(sprintf($txt['tp-dlnotuploaded'], 101), false);
-		return false;
+		return $fail(sprintf($txt['tp-dlnotuploaded'], 101));
 	}
 
 	if (!is_null($maxsize)) {
@@ -133,8 +140,7 @@ function TPuploadpicture($widthhat, $maxsize = '1800', $destdir = 'tp-images', b
 	}
 
 	if (!is_dir($directory) || !is_writable($directory)) {
-		fatal_error(sprintf($txt['tp-dlnotuploaded'], 201), false);
-		return false;
+		return $fail(sprintf($txt['tp-dlnotuploaded'], 201));
 	}
 
 	// Keep the existing TinyPortal convention: user ID followed by uid.
@@ -145,14 +151,14 @@ function TPuploadpicture($widthhat, $maxsize = '1800', $destdir = 'tp-images', b
 		$_FILES[$widthhat]['tmp_name'],
 		$directory,
 		$user_prefix,
-		$useHashedFilename ? null : ($_FILES[$widthhat]['name'] ?? '')
+		$useHashedFilename ? null : ($_FILES[$widthhat]['name'] ?? ''),
+		$pngSize
 	);
 
 	if ($name === false) {
 		@unlink($_FILES[$widthhat]['tmp_name']);
 		$error_string = sprintf($txt['tp-dlnotuploaded'], $upload->get_error(true));
-		fatal_error($error_string, false);
-		return false;
+		return $fail($error_string);
 	}
 
 	return $name;

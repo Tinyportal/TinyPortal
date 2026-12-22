@@ -4,7 +4,7 @@
 	<name>TinyPortal</name>
 	<id>bloc:tinyportal</id>
 	<type>modification</type>
-	<version>3.0.5</version>
+	<version>3.1.0</version>
 
 	<install for="2.1.* - 2.1.99">
 		<redirect url="">Installed!</redirect>
@@ -46,6 +46,7 @@
 		<remove-file name="$sourcedir/TPListImages.php" />
 		<remove-file name="$sourcedir/TPortal.php" />
 		<remove-file name="$sourcedir/TPortalAdmin.php" />
+		<remove-file name="$sourcedir/TPPublication.php" />
 		<remove-file name="$sourcedir/TPSearch.php" />
 		<remove-file name="$sourcedir/TPShout.php" />
 		<remove-file name="$sourcedir/TPSSI.php" />
@@ -63,7 +64,7 @@
 		<remove-file name="$themedir/TPSearch.template.php" />
 		<remove-file name="$themedir/TPShout.template.php" />
 		<remove-file name="$themedir/TPsubs.template.php" />
-		<remove-file name="$themedir/TPwireless.template.php" />
+		<remove-file name="$themedir/TPPublication.template.php" />
 		<remove-file name="$themedir/css/tp-colors.css" />
 		<remove-file name="$themedir/css/tp-shout.css" />
 		<remove-file name="$themedir/css/tp-style.css" />
@@ -71,7 +72,6 @@
 		<remove-file name="$languagedir/TPdlmanager.english.php" />
 		<remove-file name="$languagedir/TPhelp.english.php" />
 		<remove-file name="$languagedir/TPListImages.english.php" />
-		<remove-file name="$languagedir/TPmodules.english.php" />
 		<remove-file name="$languagedir/TPortal.english.php" />
 		<remove-file name="$languagedir/TPortalAdmin.english.php" />
 		<code>do_hooks.php</code>
@@ -116,6 +116,7 @@
 		<remove-file name="$sourcedir/TPListImages.php" />
 		<remove-file name="$sourcedir/TPortal.php" />
 		<remove-file name="$sourcedir/TPortalAdmin.php" />
+		<remove-file name="$sourcedir/TPPublication.php" />
 		<remove-file name="$sourcedir/TPSearch.php" />
 		<remove-file name="$sourcedir/TPShout.php" />
 		<remove-file name="$sourcedir/TPSSI.php" />
@@ -133,7 +134,7 @@
 		<remove-file name="$themedir/TPSearch.template.php" />
 		<remove-file name="$themedir/TPShout.template.php" />
 		<remove-file name="$themedir/TPsubs.template.php" />
-		<remove-file name="$themedir/TPwireless.template.php" />
+		<remove-file name="$themedir/TPPublication.template.php" />
 		<remove-file name="$themedir/css/tp-shout.css" />
 		<remove-file name="$themedir/css/tp-style.css" />
 		<remove-file name="$themedir/css/tp-colors.css" />
@@ -141,7 +142,6 @@
 		<remove-file name="$themedir/languages/TPdlmanager.english.php" />
 		<remove-file name="$themedir/languages/TPhelp.english.php" />
 		<remove-file name="$themedir/languages/TPListImages.english.php" />
-		<remove-file name="$themedir/languages/TPmodules.english.php" />
 		<remove-file name="$themedir/languages/TPortal.english.php" />
 		<remove-file name="$themedir/languages/TPortalAdmin.english.php" />
 		<code>do_hooks.php</code>

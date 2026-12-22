@@ -37,7 +37,7 @@ foreach($what as $w)
 {
 	echo '
 	<div class="smalltext"><a href="'.$w['href'].'">' . $w['short_subject'] . '</a></div>
-	<div class="smalltext">', $txt['by'], ' <b>', $w['poster']['link'], '</b></div>
+	<div class="smalltext">', $txt['by'], ' <span class="tp-strong">', $w['poster']['link'], '</span></div>
 	<div class="smalltext">';
 	if(!$w['new'])
 	{

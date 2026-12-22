@@ -1,7 +1,7 @@
 /**
  * @package TinyPortal
- * @version 3.0.1
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -18,17 +18,7 @@
 	margin: 0 5px 0 0;
 	overflow: hidden;
 }
-.tp_shoutbody {
-	background: var(--tp_shoutbody-background);
-	border: solid 1px var(--tp_shoutbody-border);
-	border-top: none;
-	font-size: 0.9em;
-	line-height: 1.3em;
-	margin: 0 5px 0 0;
-	overflow: auto;
-	padding: 8px;
-}
-.tp_shoutmember, .tp_shoutavatar img {
+.tp_shoutavatar img {
 	float: left;
 	font-weight: bold;
 }
@@ -57,8 +47,69 @@
 .tp_bigshout {
 	height: 100%;
 }
-textarea.tp_shoutbox_item {
+#tpshout_admin .tp-shout-admin-list {
+	table-layout: fixed;
+	width: 100%;
+}
+#tpshout_admin .tp-shout-admin-list th:first-child {
+	width: 30%;
+}
+#tpshout_admin .tp-shout-admin-list th:last-child {
+	width: 7em;
+}
+#tpshout_admin .tp-shout-admin-list td {
+	vertical-align: top;
+}
+#tpshout_admin .tp-shout-admin-list .tp_shoutbox_item {
+	box-sizing: border-box;
+	display: block;
+	width: 100%;
 	height: auto;
+}
+#tpshout_admin .tp-shout-admin-remove {
+	text-align: center;
+}
+#tpshout_admin .tp-shout-admin-time {
+	display: inline-block;
+	white-space: nowrap;
+}
+#tpshout_admin .tp-shout-admin-pagination {
+	margin-left: auto;
+}
+#tpshout_admin .tp-shout-admin-filter,
+#tpshout_admin .tp-shout-admin-filter-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5em;
+}
+#tpshout_admin .tp-shout-admin-filter-status {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+	#tpshout_admin .tp-shout-admin-filter-status {
+		flex-basis: 100%;
+	}
+	#tpshout_admin .tp-shout-admin-list,
+	#tpshout_admin .tp-shout-admin-list tbody {
+		display: block;
+	}
+	#tpshout_admin .tp-shout-admin-list thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	#tpshout_admin .tp-shout-admin-list tbody tr {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	#tpshout_admin .tp-shout-admin-list .tp-shout-admin-message {
+		grid-column: 1 / -1;
+		grid-row: 2;
+	}
 }
 /*.tp_shout_errors {
 	display: none;
@@ -138,9 +189,6 @@ span.tp_shoutbox_time {
 	padding: 5px 5px 5px 0;
 }
 /* Layout option 3 and 4 */
-.tp_shout_date {
-	clear: both;
-}
 div.tp_shoutbox_time {
 	display: block;
 	float: right;

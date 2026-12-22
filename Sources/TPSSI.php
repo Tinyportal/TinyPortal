@@ -2,7 +2,7 @@
 /**
  * @package TinyPortal
  * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *

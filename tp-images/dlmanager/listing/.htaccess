@@ -1,9 +1,7 @@
-
 # TinyPortal upload directory protection
 
-Options -ExecCGI
-
-<FilesMatch "(?i)\.(php[0-9]*|phtml|phar|pht|phps|cgi|fcgi|pl|py|sh|shtml)$">
+# Deny script extensions anywhere in a filename, including double extensions.
+<FilesMatch "(?i)\.(php[0-9]*|phtml|phar|pht|phps|cgi|fcgi|pl|py|sh|shtml)(\.|$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -13,4 +11,3 @@ Options -ExecCGI
     </IfModule>
 </FilesMatch>
 
-RemoveHandler .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .cgi .fcgi .pl .py .sh .shtml

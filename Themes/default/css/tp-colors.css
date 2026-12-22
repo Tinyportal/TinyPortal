@@ -1,6 +1,6 @@
 /**
  * @package TinyPortal
- * @version 3.0.1
+ * @version 3.1.0
  * @author @rjen - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -38,8 +38,6 @@
 	--tp_rssbody-background: var(--tp_background);
 	--tp_rssbody-border: var(--tp_border);
 /* Shoutbox */
-	--tp_shoutbody-background: var(--tp_background);
-	--tp_shoutbody-border: rgba(136, 136, 136, 1);
 	--tp_bubble-background: var(--tp_shout-bgeven);
 	--tp_bubble-border: rgba(153, 153, 153, 1);
 	--tp_bubble-boxshadow: var(--tp_boxshadow);

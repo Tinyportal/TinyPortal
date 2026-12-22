@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -34,7 +34,7 @@ function template_article_search_form()
 			</div>
 			<div id="advanced_search" class="roundframe">
 				<dl class="settings" id="search_options">
-					<dt><b>' . $txt['tp-search'] . ':</b></dt>
+					<dt><label class="tp-strong" for="searchbox">' . $txt['tp-search'] . ':</label></dt>
 					<dd>
 						<input type="text" id="searchbox" name="tpsearch_what" value="', htmlspecialchars($params['search'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '" required/><br>
 						<em class="smalltext"><em>' . $txt['tp-searcharticleshelp'] . '</em></em>
@@ -70,7 +70,7 @@ function template_article_search_results()
 		</div>
 		<div class="roundframe">
 			<form action="', $scripturl, '?action=tportal;sa=searcharticle2" method="post" accept-charset="', $context['character_set'], '">
-				<label for="tp_search_again"><strong>', $txt['search_for'], ':</strong></label>
+				<label for="tp_search_again"><span class="tp-strong">', $txt['search_for'], ':</span></label>
 				<input type="text" size="40" id="tp_search_again" name="tpsearch_what" value="', htmlspecialchars($context['TPortal']['searchterm'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '" required>
 				<input type="hidden" name="tpsearch_title" value="', (int) $context['TPortal']['article_search_params']['title'], '">
 				<input type="hidden" name="tpsearch_body" value="', (int) $context['TPortal']['article_search_params']['body'], '">

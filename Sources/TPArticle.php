@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author tinoest - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -17,6 +17,7 @@
 use TinyPortal\Article as TPArticle;
 use TinyPortal\Block as TPBlock;
 use TinyPortal\Mentions as TPMentions;
+use TinyPortal\Publication as TPPublication;
 use TinyPortal\Util as TPUtil;
 
 if (!defined('SMF')) {
@@ -64,6 +65,7 @@ function TPArticleActions(&$subActions)
 			'publish' => ['TPArticle.php', 'articlePublish', []],
 			'savearticle' => ['TPArticle.php', 'articleEdit', []],
 			'uploadimage' => ['TPArticle.php', 'articleUploadImage', []],
+			'uploadarticleicon' => ['TPArticle.php', 'articleUploadIcon', []],
 			'submitsuccess' => ['TPArticle.php', 'articleSubmitSuccess', []],
 		],
 		$subActions
@@ -77,12 +79,19 @@ function articleInsertComment()
 	// check the session
 	checkSession('post');
 
-	if (!allowedTo('tp_artcomment')) {
+	if (empty($context['user']['id']) || !allowedTo('tp_artcomment')) {
 		fatal_error($txt['tp-nocomments'], false);
 	}
 
 	$commenter = $context['user']['id'];
 	$article = TPUtil::filter('tp_article_id', 'post', 'int');
+	$tpArticle = TPArticle::getInstance();
+	$target = $article > 0 ? ($tpArticle->getArticle([$article])[0] ?? null) : null;
+	if ($target === null || !TPArticle::canViewListedArticle($target)
+		|| !in_array('commentallow', explode(',', (string) $target['options']), true)) {
+		fatal_error($txt['tp-nocomments'], false);
+	}
+
 	$title = TPUtil::filter('tp_article_comment_title', 'post', 'string');
 	$comment = substr(TPUtil::htmlspecialchars($_POST['tp_article_bodytext']), 0, 65536);
 	if (!empty($context['TPortal']['allow_links_article_comments']) == 0 && TPUtil::hasLinks($comment)) {
@@ -92,7 +101,6 @@ function articleInsertComment()
 	require_once SOURCEDIR . '/Subs-Post.php';
 	preparsecode($comment);
 
-	$tpArticle = TPArticle::getInstance();
 	$comment_id = $tpArticle->insertArticleComment($commenter, $article, $comment, $title);
 	if ($comment_id > 0) {
 		$mention_data['id'] = $article;
@@ -116,6 +124,10 @@ function articleShowComments()
 {
 	global $smcFunc, $scripturl, $user_info, $txt, $context;
 
+	if (loadLanguage('TParticle') == false) {
+		loadLanguage('TParticle', 'english');
+	}
+
 	require_once SOURCEDIR . '/TPSubs.php';
 
 	$tpstart = max(0, (int) ($context['TPortal']['mystart'] ?? 0));
@@ -127,13 +139,10 @@ function articleShowComments()
         AND art.category > 0
         AND art.category IN ({array_int:categories})
         AND art.approved = 1
-        AND art.off = 0
-        AND (art.pub_start = 0 OR art.pub_start < {int:now})
-        AND (art.pub_end = 0 OR art.pub_end > {int:now})';
+        AND art.off = 0' . TPArticle::publicationFilter('art', time());
 	$params = [
 		'type' => 'article_comment',
 		'categories' => tp_searchable_article_categories(),
-		'now' => forum_time(),
 	];
 	if (!$showall || $mylast === 0) {
 		$filter .= ' AND var.datetime > {int:last}';
@@ -200,9 +209,6 @@ function articleShowComments()
 	($showall ? ($context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=showcomments;showall', $tpstart, $check[0], $comments_per_page)) : '');
 	loadTemplate('TParticle');
 	$context['sub_template'] = 'showcomments';
-	if (loadLanguage('TParticle') == false) {
-		loadLanguage('TParticle', 'english');
-	};
 }
 
 function articleDeleteComment()
@@ -211,30 +217,30 @@ function articleDeleteComment()
 
 	checkSession('get');
 
-	if (!allowedTo('tp_artcomment')) {
-		fatal_error($txt['tp-nocomments'], false);
+	$member = (int) $context['user']['id'];
+	$moderator = allowedTo('tp_articles');
+	$id = TPUtil::filter('comment', 'get', 'int');
+	if ($member < 1 || $id < 1 || (!$moderator && !allowedTo('tp_artcomment'))) {
+		fatal_error($txt['tp-noadmincomments'], false);
 	}
 
-	// edit or deleting a comment?
-	if ($context['user']['is_logged']) {
-		// check that you indeed can edit or delete
-		$comment = TPUtil::filter('comment', 'get', 'int');
-		if (!is_numeric($comment)) {
-			fatal_error($txt['tp-noadmincomments'], false);
-		}
-
-		$tpArticle = TPArticle::getInstance();
-		$comment = $tpArticle->getArticleComment($comment);
-		if (is_array($comment)) {
-			$tpArticle->deleteArticleComment($comment['id']);
-			redirectexit('page=' . $comment['item_id']);
-		}
+	$tpArticle = TPArticle::getInstance();
+	$comment = $tpArticle->getArticleComment($id);
+	if (!$comment || (!$moderator && (int) $comment['member_id'] !== $member)) {
+		fatal_error($txt['tp-noadmincomments'], false);
 	}
+
+	$tpArticle->deleteArticleComment($comment['id']);
+	redirectexit('page=' . $comment['item_id']);
 }
 
 function articleEditComment()
 {
 	global $context, $txt;
+
+	if (loadLanguage('TParticle') == false) {
+		loadLanguage('TParticle', 'english');
+	}
 
 	if (!allowedTo('tp_artcomment')) {
 		fatal_error($txt['tp-nocomments'], false);
@@ -258,11 +264,8 @@ function articleEditComment()
 				];
 				$context['sub_template'] = 'editcomment';
 				loadTemplate('TParticle');
-				if (loadLanguage('TParticle') == false) {
-					loadLanguage('TParticle', 'english');
-				};
 			}
-			fatal_error($txt['tp-notallowed'], false);
+			fatal_error($txt['tp-article-comment-edit-not-allowed'], false);
 		}
 	}
 }
@@ -341,6 +344,8 @@ function articleEdit()
 
 	$canManagePhp = allowedTo('admin_forum');
 	$canManageArticles = $canManagePhp || allowedTo('tp_articles');
+	$yearlySchedulingAvailable = TPArticle::yearlySchedulingAvailable();
+	$recurringSchedulingAvailable = TPArticle::recurringSchedulingAvailable();
 	$articleId = $_POST['article'] ?? $_GET['article'] ?? '';
 	$where = 0;
 	$storedType = null;
@@ -354,7 +359,10 @@ function articleEdit()
 		$where = (int) $articleId;
 		$request = $smcFunc['db_query'](
 			'',
-			'SELECT author_id, type, locked, date, pub_start, pub_end FROM {db_prefix}tp_articles WHERE id = {int:article_id} LIMIT 1',
+			'SELECT author_id, type, locked, date, pub_start, pub_end'
+			. ($yearlySchedulingAvailable ? ', pub_yearly_start, pub_yearly_end' : '')
+			. ($recurringSchedulingAvailable ? ', pub_recurrence' : '') . '
+			FROM {db_prefix}tp_articles WHERE id = {int:article_id} LIMIT 1',
 			['article_id' => $where]
 		);
 		$existing = $smcFunc['db_fetch_assoc']($request);
@@ -404,14 +412,23 @@ function articleEdit()
 			}
 		}
 
-		$fields = [
-			'pub_start' => 'tp_article_publish_from',
-			'pub_end' => 'tp_article_publish_until',
-		];
-		$submitted = array_intersect_key($_POST, array_flip($fields));
-		if ($submitted !== []) {
+		$scheduleInput = $_POST;
+		if (!array_key_exists('tp_article_pub_mode', $scheduleInput)
+			&& empty($existing['pub_yearly_start']) && empty($existing['pub_yearly_end']) && empty($existing['pub_recurrence'])) {
+			foreach (['pub_start' => 'publish_from', 'pub_end' => 'publish_until'] as $field => $legacyField) {
+				if (array_key_exists('tp_article_' . $legacyField, $_POST)) {
+					$scheduleInput['tp_article_pub_mode'] = 'once';
+					$scheduleInput['tp_article_' . $field] = $_POST['tp_article_' . $legacyField];
+				}
+			}
+		}
+
+		if (TPArticle::schedulingEnabled() && array_key_exists('tp_article_pub_mode', $scheduleInput)) {
 			try {
-				$publication = TPUtil::parsePublicationPeriod($submitted, $fields, $existing ?? [], 0);
+				if (!$recurringSchedulingAvailable && $scheduleInput['tp_article_pub_mode'] === 'recurring') {
+					throw new InvalidArgumentException('tp-publication-repeat-upgrade');
+				}
+				$publication = TPPublication::parsePublicationSchedule($scheduleInput, TPArticle::publicationSchedule($existing), 'tp_article_');
 			}
 			catch (InvalidArgumentException $e) {
 				if (loadLanguage('TPortalAdmin') == false) {
@@ -420,10 +437,16 @@ function articleEdit()
 				fatal_lang_error($e->getMessage(), false);
 			}
 
-			foreach ($fields as $column => $field) {
-				if (array_key_exists($field, $submitted)) {
-					$article_data[$column] = $publication[$column] ?? 0;
-				}
+			$article_data += [
+				'pub_start' => $publication['pub_start'] ?? 0,
+				'pub_end' => $publication['pub_end'] ?? 0,
+			];
+			if ($yearlySchedulingAvailable) {
+				$article_data['pub_yearly_start'] = TPPublication::annualDateKey($publication['pub_yearly_start']);
+				$article_data['pub_yearly_end'] = TPPublication::annualDateKey($publication['pub_yearly_end']);
+			}
+			if ($recurringSchedulingAvailable) {
+				$article_data['pub_recurrence'] = $publication['pub_recurrence'] ? json_encode($publication['pub_recurrence'], JSON_THROW_ON_ERROR) : '';
 			}
 		}
 	}
@@ -448,7 +471,7 @@ function articleEdit()
 	foreach ($_POST as $what => $value) {
 		if (substr($what, 0, 11) == 'tp_article_') {
 			$setting = substr($what, 11);
-			if ($codeReadOnly && !$canManageArticles && !in_array($setting, ['title', 'subject', 'shortname', 'useintro'], true)) {
+			if ($codeReadOnly && !$canManageArticles && !in_array($setting, ['title', 'subject', 'shortname'], true)) {
 				continue;
 			}
 			if (substr($setting, 0, 8) == 'options_') {
@@ -471,7 +494,13 @@ function articleEdit()
 						break;
 					case 'authorid':
 						if ($canManageArticles) {
-							$article_data['author_id'] = (int) $value;
+							$authorId = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+							$currentAuthorId = (int) ($existing['author_id'] ?? $context['user']['id']);
+							if ($authorId === false || ($authorId !== $currentAuthorId && !tp_article_author_exists($authorId))) {
+								loadLanguage('TPortalAdmin');
+								fatal_lang_error('tp-article-author-invalid', false);
+							}
+							$article_data['author_id'] = $authorId;
 						}
 						break;
 					case 'idtheme':
@@ -557,9 +586,8 @@ function articleEdit()
 								);
 							}
 						}
-						// BBC we need to encode quotes
 						if ($articleType === 'bbc' && $setting === 'body') {
-							$value = $smcFunc['htmlspecialchars']($value, ENT_QUOTES);
+							$value = TPUtil::prepareBBCForStorage($value);
 						}
 						$article_data[$setting] = $value;
 						break;
@@ -578,7 +606,6 @@ function articleEdit()
 							$article_data[$setting] = $value;
 						}
 						break;
-					case 'useintro':
 					case 'subject':
 					case 'frame':
 					case 'parse':
@@ -591,6 +618,17 @@ function articleEdit()
 			}
 		}
 	}
+	// Save boolean content fields only when the article content form is available.
+	if ($articleType !== 'import' && isset($_POST['tp_article_type'])) {
+		$article_data['useintro'] = TPUtil::checkboxChecked('tp_article_useintro') ? 1 : 0;
+	}
+
+	if ($where === 0 && $canManageArticles) {
+		// Add boolean fields from the new article form here.
+		foreach (['frontpage', 'sticky', 'locked'] as $setting) {
+			$article_data[$setting] = TPUtil::checkboxChecked('tp_article_' . $setting) ? 1 : 0;
+		}
+	}
 	if ($where === 0 && !isset($article_data['author_id'])) {
 		$article_data['author_id'] = (int) $context['user']['id'];
 	}
@@ -598,10 +636,11 @@ function articleEdit()
 		$article_data['options'] = implode(',', $options);
 	}
 	// check if uploads are there
-	if (array_key_exists('tp_article_illupload', $_FILES) && file_exists($_FILES['tp_article_illupload']['tmp_name'])) {
-		$name = TPuploadpicture('tp_article_illupload', $context['TPortal']['icon_max_size'], 'tp-files/tp-articles/illustrations', false, false);
-		tp_createthumb('tp-files/tp-articles/illustrations/' . $name, $context['TPortal']['icon_width'], $context['TPortal']['icon_height'], 'tp-files/tp-articles/illustrations/s_' . $name);
-		$article_data['illustration'] = $name;
+	if (isset($_FILES['tp_article_illupload']['error']) && $_FILES['tp_article_illupload']['error'] !== UPLOAD_ERR_NO_FILE) {
+		$name = tp_upload_article_illustration('tp_article_illupload');
+		if ($name !== false) {
+			$article_data['illustration'] = $name;
+		}
 	}
 
 	$tpArticle = TPArticle::getInstance();
@@ -660,11 +699,97 @@ function articleEdit()
 	}
 
 	if (array_key_exists('tpadmin_form', $_POST)) {
+		$openSections = $_POST['tp_article_open_sections'] ?? null;
+		if ($where > 0 && is_string($openSections)) {
+			$_SESSION['tp_article_open_sections'][(int) $where] = array_intersect(
+				['management', 'publication', 'appearance', 'viewing'],
+				explode(',', $openSections)
+			);
+		}
 		return $_POST['tpadmin_form'] . ';article=' . $where;
 	}
 	else {
 		redirectexit('action=tportal;sa=submitsuccess');
 	}
+}
+
+function tp_prepare_article_publications()
+{
+	global $context, $scripturl, $smcFunc, $txt;
+
+	TPadd_linktree($scripturl . '?action=tpadmin;sa=articles', $txt['tp-articles']);
+	TPadd_linktree($scripturl . '?action=tpadmin;sa=articlepublications', $txt['tp-block-publications']);
+	loadTemplate('TPPublication');
+
+	$categories = $context['TPortal']['catnames'];
+	asort($categories, SORT_NATURAL | SORT_FLAG_CASE);
+	$categories[0] = $txt['tp-uncategorised'];
+
+	$requested = $_GET['category'] ?? '';
+	$selected = is_string($requested) && ctype_digit($requested) && isset($categories[(int) $requested])
+		? (int) $requested : null;
+
+	$groups = [];
+	$enabled = TPArticle::schedulingEnabled();
+	$canEditImports = allowedTo('admin_forum');
+	$now = time();
+	$request = $smcFunc['db_query']('', '
+		SELECT art.id, art.subject, art.category, art.type, art.locked, art.off, art.approved, art.pub_start, art.pub_end'
+		. (TPArticle::yearlySchedulingAvailable() ? ', art.pub_yearly_start, art.pub_yearly_end' : '')
+		. (TPArticle::recurringSchedulingAvailable() ? ', art.pub_recurrence' : '') . '
+		FROM {db_prefix}tp_articles AS art
+		LEFT JOIN {db_prefix}tp_variables AS cat ON (cat.id = art.category AND cat.type = {string:type})'
+		. ($selected === null ? '' : ($selected === 0 ? ' WHERE cat.id IS NULL' : ' WHERE art.category = {int:category}')) . '
+		ORDER BY art.subject, art.id',
+		['type' => 'category', 'category' => $selected ?? 0]
+	);
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$category = isset($categories[(int) $row['category']]) ? (int) $row['category'] : 0;
+		$schedule = TPArticle::publicationSchedule($row);
+		$mode = 'always';
+		if (!empty($schedule['pub_recurrence'])) {
+			$mode = 'recurring';
+		}
+		elseif (!empty($schedule['pub_yearly_start']) || !empty($schedule['pub_yearly_end'])) {
+			$mode = 'yearly';
+		}
+		elseif (!empty($schedule['pub_start']) || !empty($schedule['pub_end'])) {
+			$mode = 'once';
+		}
+
+		$status = 'tp-on';
+		if (empty($row['approved'])) {
+			$status = 'tp-article-publications-unapproved';
+		}
+		elseif (!empty($row['off'])) {
+			$status = 'tp-off';
+		}
+		elseif ($mode !== 'always') {
+			if (!$enabled) {
+				$status = 'tp-block-publications-ignored';
+			}
+			else {
+				$status = TPPublication::isPublished($schedule, $now)
+					? 'tp-block-publications-within' : 'tp-block-publications-outside';
+			}
+		}
+		$groups[$category][] = [
+			'id' => (int) $row['id'],
+			'title' => $row['subject'],
+			'schedule' => $schedule,
+			'mode' => $mode,
+			'status' => $status,
+			'editable' => empty($row['locked']) && ($canEditImports || strtolower(trim((string) $row['type'])) !== 'import'),
+		];
+	}
+	$smcFunc['db_free_result']($request);
+
+	$context['TPortal']['article_publications'] = [
+		'categories' => $categories,
+		'selected' => $selected,
+		'groups' => array_replace(array_intersect_key($categories, $groups), $groups),
+		'enabled' => $enabled,
+	];
 }
 
 function articleShow()
@@ -693,7 +818,8 @@ function articleShow()
 	$mystart = (!empty($_GET['p']) && is_numeric($_GET['p'])) ? $_GET['p'] : 0;
 	// sorting?
 	$sort = $context['TPortal']['tpsort'] = (!empty($_GET['tpsort']) && in_array($_GET['tpsort'], ['date', 'id', 'subject'])) ? $_GET['tpsort'] : 'date';
-	$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=myarticles;tpsort=' . $sort, $mystart, $allmy, $articles_per_page);
+	$sortAscending = $context['TPortal']['sort_ascending'] = TPUtil::listSortAscending($sort === 'subject', $_GET['sort_dir'] ?? null);
+	$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=myarticles;tpsort=' . $sort . ';sort_dir=' . ($sortAscending ? 'asc' : 'desc'), $mystart, $allmy, $articles_per_page);
 
 	$context['TPortal']['subaction'] = 'myarticles';
 	$context['TPortal']['myarticles'] = [];
@@ -705,7 +831,7 @@ function articleShow()
         ORDER BY {raw:sort} {raw:sorter} LIMIT {int:start}, {int:limit}',
 		['author' => $context['user']['id'],
 			'sort' => $sort,
-			'sorter' => in_array($sort, ['subject']) ? ' ASC ' : ' DESC ',
+			'sorter' => $sortAscending ? 'ASC' : 'DESC',
 			'start' => $mystart,
 			'limit' => $articles_per_page
 		]
@@ -727,11 +853,152 @@ function articleShow()
 	$context['sub_template'] = 'showarticle';
 }
 
+function tp_upload_article_illustration(string $field)
+{
+	global $boarddir, $context;
+
+	$directory = $boarddir . '/tp-files/tp-articles/illustrations';
+	// Unique names avoid reusing the original name of a legacy thumbnail-only upload.
+	$name = TPuploadpicture($field, $context['TPortal']['icon_max_size'], $directory, true, false);
+	if ($name === false) {
+		return false;
+	}
+
+	$original = $directory . '/' . $name;
+	$thumbnail = $directory . '/s_' . $name;
+	$reservation = @fopen($thumbnail, 'xb');
+	if ($reservation !== false) {
+		fclose($reservation);
+		tp_createthumb($original, $context['TPortal']['icon_width'], $context['TPortal']['icon_height'], $thumbnail);
+		if (@getimagesize($thumbnail) !== false) {
+			return $name;
+		}
+		@unlink($thumbnail);
+	}
+
+	@unlink($original);
+	if (loadLanguage('TPortalAdmin') == false) {
+		loadLanguage('TPortalAdmin', 'english');
+	}
+	fatal_lang_error('tp-article-icon-upload-failed', false);
+	return false;
+}
+
+function tp_article_author_exists($authorId)
+{
+	global $smcFunc;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id_member
+		FROM {db_prefix}members
+		WHERE id_member = {int:author_id}',
+		['author_id' => $authorId]
+	);
+	$exists = $smcFunc['db_num_rows']($request) > 0;
+	$smcFunc['db_free_result']($request);
+
+	return $exists;
+}
+
+function tp_prepare_switchable_article_editors($bbcBody = '')
+{
+	global $context;
+
+	$context['TPortal']['switchable_article_editors'] = true;
+	$context['TPortal']['editor_id'] = 'tp_article_body';
+	TP_prebbcbox($context['TPortal']['editor_id'], $bbcBody);
+	if (!empty($context['TPortal']['show_wysiwyg'])) {
+		TPwysiwyg_setup(true);
+	}
+}
+
+function tp_prepare_new_article(string $articleType, int $categoryId = 0): void
+{
+	global $context, $boardurl;
+
+	$context['TPortal']['editarticle'] = [
+		'id' => '',
+		'date' => time(),
+		'body' => '',
+		'intro' => '',
+		'useintro' => 0,
+		'category' => $categoryId,
+		'frontpage' => 1,
+		'author_id' => $context['user']['id'],
+		'subject' => '',
+		'author' => $context['user']['name'],
+		'frame' => 'theme',
+		'approved' => 0,
+		'off' => 1,
+		'options' => 'date,title,author,linktree,top,cblock,rblock,lblock,bblock,tblock,lbblock,category,catlist,comments,commentallow,commentupshrink,views,rating,ratingallow,avatar,inherit,social,nofrontsetting',
+		'parse' => 0,
+		'comments' => 0,
+		'comments_var' => '',
+		'views' => 0,
+		'rating' => 0,
+		'voters' => '',
+		'id_theme' => 0,
+		'shortname' => '',
+		'sticky' => 0,
+		'fileimport' => '',
+		'topic' => 0,
+		'locked' => 0,
+		'illustration' => '',
+		'headers' => '',
+		'type' => $articleType,
+		'featured' => 0,
+		'real_name' => $context['user']['name'],
+		'articletype' => $articleType,
+		'pub_start' => 0,
+		'pub_end' => 0,
+	];
+	$context['html_headers'] .= '
+		<script type="text/javascript"><!-- // --><![CDATA[
+			function changeIllu(node,name)
+			{
+				node.src = \'' . $boardurl . '/tp-files/tp-articles/illustrations/\' + name;
+			}
+		// ]]></script>';
+}
+
+function tp_collect_article_categories(): void
+{
+	global $context, $smcFunc;
+
+	// fetch all categories and subcategories
+	$request = $smcFunc['db_query'](
+		'',
+		'
+		SELECT	id, value1 as name, value2 as parent
+		FROM {db_prefix}tp_variables
+		WHERE type = {string:type}',
+		['type' => 'category']
+	);
+
+	$context['TPortal']['allcats'] = [];
+	$allsorted = [];
+
+	if ($smcFunc['db_num_rows']($request) > 0) {
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$allsorted[$row['id']] = $row;
+		}
+
+		$smcFunc['db_free_result']($request);
+		if (count($allsorted) > 1) {
+			$context['TPortal']['allcats'] = chain('id', 'parent', 'name', $allsorted);
+		}
+		else {
+			$context['TPortal']['allcats'] = $allsorted;
+		}
+	}
+}
+
 function articleNew()
 {
-	global $context, $smcFunc, $settings;
+	global $context, $settings;
 
 	require_once SOURCEDIR . '/TPcommon.php';
+	$canSwitchType = allowedTo('admin_forum') || allowedTo('tp_articles');
 
 	// a BBC article?
 	if (isset($_GET['bbc']) || $_GET['sa'] == 'addarticle_bbc') {
@@ -742,18 +1009,34 @@ function articleNew()
 
 		// Add in BBC editor before we call in template so the headers are there
 		$context['TPortal']['editor_id'] = 'tp_article_body';
-		TP_prebbcbox($context['TPortal']['editor_id']);
+		if (!$canSwitchType) {
+			TP_prebbcbox($context['TPortal']['editor_id']);
+		}
 	}
 	elseif ($_GET['sa'] == 'addarticle_html') {
 		$context['TPortal']['articletype'] = 'html';
 		isAllowedTo('tp_submithtml');
-		TPwysiwyg_setup();
+		if (!$canSwitchType) {
+			TPwysiwyg_setup();
+		}
 	}
 	else {
 		redirectexit('action=forum');
 	}
 
-	$context['TPortal']['subaction'] = 'submitarticle';
+	if ($canSwitchType) {
+		tp_prepare_new_article($context['TPortal']['articletype'], (int) TPUtil::filter('cu', 'get', 'int'));
+		tp_collectArticleIcons();
+		tp_collect_article_categories();
+		tp_prepare_switchable_article_editors();
+		loadJavaScriptFile('suggest.js', ['minimize' => true], 'smf_suggest');
+	}
+
+	$context['TPortal']['subaction'] = $canSwitchType ? 'addarticle_' . $context['TPortal']['articletype'] : 'submitarticle';
+	if (TPArticle::schedulingEnabled() && $canSwitchType) {
+		require_once SOURCEDIR . '/TPPublication.php';
+		tp_load_publication_editor();
+	}
 	if (loadLanguage('TParticle') == false) {
 		loadLanguage('TParticle', 'english');
 	}
@@ -805,6 +1088,33 @@ function articlePublish()
 	updateTPSettings(['frontpage_topics' => implode(',', $existing)]);
 
 	redirectexit('topic=' . $t . '.0');
+}
+
+function articleUploadIcon()
+{
+	global $boardurl;
+
+	if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+		http_response_code(405);
+		exit;
+	}
+	checkSession('post');
+	isAllowedTo(['admin_forum', 'tp_articles']);
+	require_once SOURCEDIR . '/TPcommon.php';
+
+	$original = tp_upload_article_illustration('image');
+	if ($original === false) {
+		http_response_code(400);
+		exit;
+	}
+
+	$thumbnail = 's_' . $original;
+	header('Content-Type: application/json; charset=UTF-8');
+	echo json_encode([
+		'filename' => $thumbnail,
+		'url' => $boardurl . '/tp-files/tp-articles/illustrations/' . rawurlencode($thumbnail),
+	]);
+	exit;
 }
 
 function articleUploadImage()

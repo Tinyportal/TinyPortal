@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -264,39 +264,32 @@ function template_tp_below()
 // Edit Block Page (including settings per block type)
 function template_editblock()
 {
-	global $context, $settings, $txt, $scripturl, $boardurl, $modSettings, $language;
+	global $context, $settings, $txt, $scripturl, $boardurl, $modSettings;
 
 	$block = $context['TPortal']['blockedit'];
+	$openSections = $context['TPortal']['block_open_sections'] ?? [];
 	$codeReadOnly = !empty($context['TPortal']['block_code_read_only']);
 	$newtitle = htmlspecialchars($block['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-	$publicationFormat = \TinyPortal\Util::PUBLICATION_DATE_FORMAT;
-
 	echo '
 	<div id="tpadmin">
 	<form accept-charset="', $context['character_set'], '" name="tpadmin_news" enctype="multipart/form-data" action="' . $scripturl . '?action=tpadmin" method="post" onsubmit="submitonce(this);">
 		<input type="hidden" name="sc" value="', $context['session_id'], '" />
 		<input type="hidden" name="tpadmin_form" value="blockedit">
+		<input type="hidden" name="tp_block_open_sections" value="">
 		<input type="hidden" name="tpadmin_form_id" value="' . $context['TPortal']['blockedit']['id'] . '">
 		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-editblock'] . '</h3></div>
 		<div id="editblock">
 			<div class="windowbg noup">
 				<div>
 					<dl class="tp_title settings">
-						<dt><b>', $txt['tp-status'], '</b></dt>
-						<dd>
-							<div class="switch-field">
-								<input type="radio" value="0" class="switch-on" name="tp_block_off" id="tp_block_on"',$context['TPortal']['blockedit']['off'] == 0 ? ' checked="checked"' : '' ,' /><label for="tp_block_on">' . $txt['tp-on'] . '</label>
-								<input type="radio" value="1" class="switch-off" name="tp_block_off" id="tp_block_off"',$context['TPortal']['blockedit']['off'] == 1 ? ' checked="checked"' : '' ,' /><label for="tp_block_off">' . $txt['tp-off'] . '</label>
-							</div>
-						</dd>
 						<dt>
 							<a href="', $scripturl, '?action=helpadmin;help=tp-blocktitledesc" onclick="return reqOverlayDiv(this.href);">
-							<span class="tptooltip" title="', $txt['help'], '"></span></a><label for="tp_block_title"><b>' . $txt['tp-title'] . '</b></label>
+							<span class="tptooltip" title="', $txt['help'], '"></span></a><label class="tp-strong" for="tp_block_title">' . $txt['tp-title'] . '</label>
 						</dt>
 						<dd>
 							<input type="text" id="tp_block_title" name="tp_block_title" value="' . $newtitle . '" size="50" required>
 						</dd>
-						<dt><label for="tp_block_type"><b>',$txt['tp-type'] . '</b></label></dt>
+						<dt><label class="tp-strong" for="tp_block_type">',$txt['tp-type'] . '</label></dt>
 						<dd>
 							<select size="1" onchange="document.getElementById(\'blocknotice\').style.display=\'\';" name="tp_block_type" id="tp_block_type"', $codeReadOnly ? ' disabled' : '', '>
 								<option value="0"' ,$context['TPortal']['blockedit']['type'] == '0' ? ' selected' : '' , '>', $txt['tp-blocktype0'] , '</option>
@@ -335,12 +328,14 @@ function template_editblock()
 	if ($codeReadOnly) {
 		echo '
 			<p class="noticebox">', $txt['tp-blockbody-readonly'], '</p>
-			<label for="tp_block_code"><b>', $txt['tp-body'], '</b></label>
+			<div><label class="tp-strong" for="tp_block_code">', $txt['tp-body'], '</label></div>
 			<textarea id="tp_block_code" style="width: 94%;" rows="15" cols="40" readonly>', htmlspecialchars($block['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '</textarea>';
 	}
 	elseif ($context['TPortal']['blockedit']['type'] == '5' || $context['TPortal']['blockedit']['type'] == '10' || $context['TPortal']['blockedit']['type'] == '11') {
 		if ($context['TPortal']['blockedit']['type'] == '11') {
-			echo '<b>',$txt['tp-body'],'</b><br><textarea style="width: 94%;" name="tp_block_body" id="tp_block_body" rows="15" cols="40" wrap="auto">' , $context['TPortal']['blockedit']['body'], '</textarea>';
+			echo '
+			<span class="tp-strong">',$txt['tp-body'],'</span><br>
+			<textarea style="width: 94%;" name="tp_block_body" id="tp_block_body" rows="15" cols="40" wrap="auto">' , $context['TPortal']['blockedit']['body'], '</textarea>';
 		}
 		elseif ($context['TPortal']['blockedit']['type'] == '5') {
 			echo '
@@ -348,7 +343,7 @@ function template_editblock()
 			TP_bbcbox($context['TPortal']['editor_id']);
 		}
 		else {
-			echo '<b>' . $txt['tp-body'] . '</b><br>';
+			echo '<span class="tp-strong">' . $txt['tp-body'] . '</span><br>';
 		}
 		if ($context['TPortal']['blockedit']['type'] == '10') {
 			echo '
@@ -409,11 +404,11 @@ function template_editblock()
 							<label for="tp-recentlength">' . $txt['tp-lengthofrecenttopics'] . '</label>
 						</dt>
 						<dd>
-							<input type="number" id="tp-recentlength" name="tp_block_set_length" value="' ,(empty($context['TPortal']['blockedit']['length']) ? '25' : $context['TPortal']['blockedit']['length']), '" style="width: 6em" min="1" max="255" required><br>
+							<input type="number" id="tp-recentlength" name="tp_block_set_length" value="' ,(empty($context['TPortal']['blockedit']['length']) ? '25' : $context['TPortal']['blockedit']['length']), '" class="tp_compact_input" min="1" max="255" required><br>
 						</dd>
 						<dt><label for="tp_block_body">' . $txt['tp-numberofrecenttopics'] . '</label></dt>
 						<dd>
-							<input type="number" id="tp_block_body" name="tp_block_body" value="' . $context['TPortal']['blockedit']['body'] . '" style="width: 6em" min="1" required>
+							<input type="number" id="tp_block_body" name="tp_block_body" value="' . $context['TPortal']['blockedit']['body'] . '" class="tp_compact_input" min="1" required>
 						</dd>
 						<dt>' . $txt['tp-recentincexc'] . '</dt>
 						<dd>
@@ -428,7 +423,7 @@ function template_editblock()
 							<label for="tp-minmessagetopics">' . $txt['tp-minmessagetopics'] . '</label>
 						</dt>
 						<dd>
-							<input type="number" id="tp-minmessagetopics" name="tp_block_set_minmessagetopics" value="' ,(empty($context['TPortal']['blockedit']['minmessagetopics']) ? '350' : $context['TPortal']['blockedit']['minmessagetopics']), '" style="width: 6em" min="1" max="1000000" required><br>
+							<input type="number" id="tp-minmessagetopics" name="tp_block_set_minmessagetopics" value="' ,(empty($context['TPortal']['blockedit']['minmessagetopics']) ? '350' : $context['TPortal']['blockedit']['minmessagetopics']), '" class="tp_compact_input" min="1" max="1000000" required><br>
 						</dd>
 					</dl>';
 		if ($modSettings['allow_guestAccess'] == '0') {
@@ -454,11 +449,11 @@ function template_editblock()
 							<label for="tp-length">' . $txt['tp-lengthofrecenttopics'] . '</label>
 						</dt>
 						<dd>
-							<input type="number" id="tp-length" name="tp_block_set_length" value="' ,(empty($context['TPortal']['blockedit']['length']) ? '25' : $context['TPortal']['blockedit']['length']), '" style="width: 6em" min="1" max="255" required><br>
+							<input type="number" id="tp-length" name="tp_block_set_length" value="' ,(empty($context['TPortal']['blockedit']['length']) ? '25' : $context['TPortal']['blockedit']['length']), '" class="tp_compact_input" min="1" max="255" required><br>
 						</dd>
 						<dt><label for="tp_block_body">' . $txt['tp-numberofrecenttopics'] . '</label></dt>
 						<dd>
-							<input type="number" id="tp_block_body" name="tp_block_body" value="' . $context['TPortal']['blockedit']['body'] . '" style="width: 6em" min="1" required>
+							<input type="number" id="tp_block_body" name="tp_block_body" value="' . $context['TPortal']['blockedit']['body'] . '" class="tp_compact_input" min="1" required>
 						</dd>';
 /*						<dt>' . $txt['tp-recentincexc'] . '</dt>
 						<dd>
@@ -534,13 +529,13 @@ echo '
 							<span class="tptooltip" title="', $txt['help'], '"></span></a><label for="tp-shoutbox_id">' . $txt['tp-shoutbox_id'] . '</label>
 						</dt>
 						<dd>
-							<input type="number" id="tp-shoutbox_id" name="tp_block_set_shoutbox_id" value="' , (empty($context['TPortal']['blockedit']['shoutbox_id']) ? '1' : $context['TPortal']['blockedit']['shoutbox_id']) ,'" style="width: 6em" min="1" max="9" step="1" required>
+							<input type="number" id="tp-shoutbox_id" name="tp_block_set_shoutbox_id" value="' , (empty($context['TPortal']['blockedit']['shoutbox_id']) ? '1' : $context['TPortal']['blockedit']['shoutbox_id']) ,'" class="tp_compact_input" min="1" max="9" step="1" required>
 						</dd>
 						<dt>
 							<label for="tp-shoutboxheight">' . $txt['tp-shoutboxheight'] . '</label>
 						</dt>
 						<dd>
-							<input type="number" id="tp-shoutboxheight" name="tp_block_set_shoutbox_height" value="' ,(empty($context['TPortal']['blockedit']['shoutbox_height']) ? '250' : $context['TPortal']['blockedit']['shoutbox_height']), '" style="width: 6em" required><br>
+							<input type="number" id="tp-shoutboxheight" name="tp_block_set_shoutbox_height" value="' ,(empty($context['TPortal']['blockedit']['shoutbox_height']) ? '250' : $context['TPortal']['blockedit']['shoutbox_height']), '" class="tp_compact_input" required><br>
 						</dd>
 						<dt>
 							' . $txt['shoutbox_layout'] . '
@@ -571,8 +566,8 @@ echo '
 							' . $txt['tp-shoutbox_barposition'] . '
 						</dt>
 						<dd>
-							<input type="radio" id="tp_shoutbox_barpositiontop" name="tp_block_set_shoutbox_barposition" value="0" ' , $context['TPortal']['blockedit']['shoutbox_barposition'] == '0' ? ' checked="checked"' : '' ,'><label for="tp_shoutbox_barpositiontop">' . $txt['tp-shoutbox_barpositiontop'] . '</label>
-							<input type="radio" id="tp_shoutbox_barpositionbottom" name="tp_block_set_shoutbox_barposition" value="1" ' , $context['TPortal']['blockedit']['shoutbox_barposition'] == '1' ? ' checked="checked"' : '' ,' required><label for="tp_shoutbox_barpositionbottom">' . $txt['tp-shoutbox_barpositionbottom'] . '</label>
+							<input type="radio" id="tp_shoutbox_barpositiontop" name="tp_block_set_shoutbox_barposition" value="0" ' , $context['TPortal']['blockedit']['shoutbox_barposition'] == '0' ? ' checked="checked"' : '' ,'><label for="tp_shoutbox_barpositiontop">' . $txt['tp-shoutbox_directiontop'] . '</label>
+							<input type="radio" id="tp_shoutbox_barpositionbottom" name="tp_block_set_shoutbox_barposition" value="1" ' , $context['TPortal']['blockedit']['shoutbox_barposition'] == '1' ? ' checked="checked"' : '' ,' required><label for="tp_shoutbox_barpositionbottom">' . $txt['tp-shoutbox_directionbottom'] . '</label>
 						</dd>
 					</dl>';
 		}
@@ -617,7 +612,7 @@ echo '
 		echo '	<dd>
 							<input type="checkbox" id="tp_userbox_options4" name="tp_userbox_options4" value="stats" ', (isset($context['TPortal']['userbox']['stats']) && $context['TPortal']['userbox']['stats']) ? 'checked' : '' , '><label for="tp_userbox_options4"> ' . $txt['tp-userbox5'] . '</label><br>
 							<input type="checkbox" id="tp_userbox_options5" name="tp_userbox_options5" value="online" ', (isset($context['TPortal']['userbox']['online']) && $context['TPortal']['userbox']['online']) ? 'checked' : '' , '><label for="tp_userbox_options5"> ' . $txt['tp-userbox6'] . '</label><br>
-							<input type="checkbox" id="tp_userbox_options6" name="tp_userbox_options6" value="stats_all" ', (isset($context['TPortal']['userbox']['stats_all']) && $context['TPortal']['userbox']['stats_all']) ? 'checked' : '' , '><label for="tp_userbox_options6"> ' . $txt['tp-userbox7'] . '</label>
+							<input type="checkbox" id="tp_userbox_options6" name="tp_userbox_options6" value="stats_all" ', (isset($context['TPortal']['userbox']['stats_all']) && $context['TPortal']['userbox']['stats_all']) ? 'checked' : '' , '><label for="tp_userbox_options6"> ' . $txt['tp-ssi-boardstats'] . '</label>
 						</dd>
 					</dl>';
 	}
@@ -666,11 +661,11 @@ echo '
 						</dd>
 						<dt><label for="tp_block_maxwidth">' . $txt['tp-rssblock-maxwidth'] . '</label></dt>
 						<dd>
-							<input id="tp_block_maxwidth" name="tp_block_set_maxwidth" value="' , $context['TPortal']['blockedit']['maxwidth'],'" style="width: 6em">
+							<input id="tp_block_maxwidth" name="tp_block_set_maxwidth" value="' , $context['TPortal']['blockedit']['maxwidth'],'" class="tp_compact_input">
 						</dd>
 						<dt><label for="tp_block_maxshown">' . $txt['tp-rssblock-maxshown'] . '</label></dt>
 						<dd>
-							<input type="number" id="tp_block_maxshown" name="tp_block_set_maxshown" value="' , $context['TPortal']['blockedit']['maxshown'],'" style="width: 6em">
+							<input type="number" id="tp_block_maxshown" name="tp_block_set_maxshown" value="' , $context['TPortal']['blockedit']['maxshown'],'" class="tp_compact_input">
 						</dd>
 					</dl>';
 	}
@@ -683,7 +678,7 @@ echo '
 		if ($context['TPortal']['show_download'] == '1') {
 			echo '
 						<dt>' . $txt['tp-sitemapmodules'] . '<ul class="disc"></dt>
-						<dd><li>' . $txt['tp-dldownloads'] . '</li></ul></dd>';
+						<dd><li>' . $txt['tp-downloads'] . '</li></ul></dd>';
 		}
 		echo '
 					</dl>';
@@ -762,7 +757,7 @@ echo '
 						</dd>
 						<dt><label for="tp_block_block_height">' . $txt['tp-catboxheight'] . '</label></dt>
 						<dd>
-							<input type="number" id="tp_block_block_height" name="tp_block_set_block_height" value="' , ((!is_numeric($context['TPortal']['blockedit']['block_height'])) || (($context['TPortal']['blockedit']['block_height']) == 0) ? '15' : $context['TPortal']['blockedit']['block_height']) ,'" style="width: 6em" min="1" required> em
+							<input type="number" id="tp_block_block_height" name="tp_block_set_block_height" value="' , ((!is_numeric($context['TPortal']['blockedit']['block_height'])) || (($context['TPortal']['blockedit']['block_height']) == 0) ? '15' : $context['TPortal']['blockedit']['block_height']) ,'" class="tp_compact_input" min="1" required> em
 						</dd>
 						<dt>' . $txt['tp-catboxauthor'] . '</dt>
 						<dd>
@@ -823,17 +818,56 @@ echo '
 
 	echo '
 				<hr>
-				<dl class="tp_title settings">
-					<dt><label for="tp_block_pub_start">', $txt['tp-publication-start'], '</label></dt>
+				<details class="tp_form_section" data-tp-section="block-edit:management" data-tp-block-section="management"', in_array('management', $openSections, true) ? ' open' : '', '>
+					<summary>', $txt['tp-block-management'], '</summary>
+					<dl class="tp_title settings">
+					<dt>', $txt['tp-status'], '</dt>
 					<dd>
-						<input type="datetime-local" id="tp_block_pub_start" name="tp_block_pub_start" value="', isset($block['pub_start']) ? date($publicationFormat, $block['pub_start']) : '', '">
-					</dd>
-					<dt><label for="tp_block_pub_end">', $txt['tp-publication-end'], '</label></dt>
-					<dd>
-						<input type="datetime-local" id="tp_block_pub_end" name="tp_block_pub_end" value="', isset($block['pub_end']) ? date($publicationFormat, $block['pub_end']) : '', '">
-						<div class="smalltext">', $txt['tp-publication-help'], '</div>
+						<div class="switch-field">
+						<input type="radio" value="0" class="switch-on" name="tp_block_off" id="tp_block_on"',$context['TPortal']['blockedit']['off'] == 0 ? ' checked="checked"' : '' ,' /><label for="tp_block_on">' . $txt['tp-on'] . '</label>
+						<input type="radio" value="1" class="switch-off" name="tp_block_off" id="tp_block_off"',$context['TPortal']['blockedit']['off'] == 1 ? ' checked="checked"' : '' ,' /><label for="tp_block_off">' . $txt['tp-off'] . '</label>
+						</div>
 					</dd>';
+	if (!empty($block['id'])) {
+		echo '
+					<dt>', $txt['tp-blockdelete'], '</dt>
+					<dd>
+						<a class="button floatnone" href="', htmlspecialchars($context['TPortal']['block_delete_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+						'" data-confirm="', htmlspecialchars($txt['tp-blockconfirmdelete'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false),
+						'" onclick="return confirm(this.dataset.confirm);">', $txt['tp-delete'], '</a>
+					</dd>';
+	}
 	echo '
+					</dl>';
+	if (!empty($context['TPortal']['block_title_languages'])) {
+		echo '
+					<h4>', $txt['tp-langhelp'], '</h4>
+					<dl class="tp_title settings">';
+		foreach ($context['TPortal']['block_title_languages'] as $languageId => $languageName) {
+			$field = 'tp_lang_' . htmlspecialchars($languageId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+			echo '
+					<dt><label for="', $field, '">', htmlspecialchars($languageName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '</label></dt>
+					<dd>
+						<input type="text" id="', $field, '" name="', $field, '" value="', htmlspecialchars($block['langfiles'][$languageId] ?? $block['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), '" size="50">
+					</dd>';
+		}
+		echo '
+					</dl>';
+	}
+	echo '
+				</details>';
+	if (!empty($context['TPortal']['use_block_scheduling'])) {
+		echo '
+				<details id="tp-block-publication" class="tp_form_section" data-tp-section="block-edit:publication" data-tp-block-section="publication"', isset($_GET['open_publication']) ? ' data-tp-section-force-open' : '', in_array('publication', $openSections, true) ? ' open' : '', '>
+					<summary>', $txt['tp-publication-mode'], '</summary>';
+		template_tp_publication_schedule($block, 'tp_block_');
+		echo '
+				</details>';
+	}
+	echo '
+				<details class="tp_form_section" data-tp-section="block-edit:visibility" data-tp-block-section="visibility"', in_array('visibility', $openSections, true) ? ' open' : '', '>
+					<summary>', $txt['tp-block-section-visibility'], '</summary>
+				<dl class="tp_title settings">
 					<dt>
 						<a href="', $scripturl, '?action=helpadmin;help=tp-membergrouphelpdesc" onclick="return reqOverlayDiv(this.href);">
 						<span class="tptooltip" title="', $txt['help'], '"></span></a>' . $txt['tp-membergrouphelp'] . '</dt>
@@ -859,8 +893,32 @@ echo '
 						</div>
 					</dd>
 					<dt>
-						<label for="tp-showwidth">' . $txt['tp-showwidth'] . '</label>
+						<a href="', $scripturl, '?action=helpadmin;help=tp-langdesc" onclick="return reqOverlayDiv(this.href);">
+						<span class="tptooltip" title="', $txt['help'], '"></span></a>' . $txt['tp-lang'] . '
 					</dt>
+					<dd>';
+	// alert if the settings is off, supply link if allowed
+	if (empty($context['TPortal']['uselangoption'])) {
+		echo '
+					<div class="noticebox">', $txt['tp-uselangoption2'] , ' ' , allowedTo('tp_settings') ? '<a href="' . $scripturl . '?action=tpadmin;sa=blocks#uselangoption">&nbsp;[' . $txt['tp-settings'] . ']&nbsp;</a>' : '' , '</div>';
+	}
+	else {
+		$a = 1;
+		foreach ($context['TPortal']['langfiles'] as $bb => $lang) {
+			echo '
+					<input type="checkbox" id="langtype' . $a . '" name="langtype' . $a . '" value="' . $bb . '" ' , in_array($bb, $context['TPortal']['blockedit']['display']['lang']) ? 'checked="checked"' : '' , '><label for="langtype' . $a . '"> ' . $lang . '</label><br>';
+			$a++;
+		}
+	}
+	echo '
+					</dd>
+				</dl>
+				</details>';
+	echo '
+				<details class="tp_form_section" data-tp-section="block-edit:appearance" data-tp-block-section="appearance"', in_array('appearance', $openSections, true) ? ' open' : '', '>
+					<summary>', $txt['tp-appearance'], '</summary>
+				<dl class="tp_title settings">
+					<dt><label for="tp-showwidth">' . $txt['tp-showwidth'] . '</label></dt>
 					<dd>
 						<select id="tp-showwidth" name="tp_block_set_showwidth">
 							<option value=""' , (empty($context['TPortal']['blockedit']['showwidth'])) ? ' selected="selected"' : '' , '>' . $txt['tp-always'] . '</option>
@@ -875,9 +933,6 @@ echo '
 						<input type="radio" id="allowupshrink" name="tp_block_visible" value="1" ' , ($context['TPortal']['blockedit']['visible'] == '' || $context['TPortal']['blockedit']['visible'] == '1') ? 'checked' : '' , '><label for="allowupshrink"> ' . $txt['tp-allowupshrink'] . '</label><br>
 						<input type="radio" id="notallowupshrink" name="tp_block_visible" value="0" ' , ($context['TPortal']['blockedit']['visible'] == '0') ? 'checked' : '' , '><label for="notallowupshrink"> ' . $txt['tp-notallowupshrink'] . '</label>
 					</dd>
-				</dl>
-				<hr>
-				<dl class="tp_title settings">
 					<dt>
 						<a href="', $scripturl, '?action=helpadmin;help=tp-blockstylehelpdesc" onclick="return reqOverlayDiv(this.href);">
 						<span class="tptooltip" title="', $txt['help'], '"></span></a>' . $txt['tp-blockstylehelp'] . '
@@ -922,61 +977,39 @@ echo '
 						<input type="text" id="tp_custblockstyle" name="tp_block_set_custblockstyle" value="' ,htmlspecialchars($block['custblockstyle'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), '" size="50" maxlength="150">
 					</dd>
 				</dl>
-				<hr>
-				<dl class="tp_title settings">
-					<dt>
-						<a href="', $scripturl, '?action=helpadmin;help=tp-langhelpdesc" onclick="return reqOverlayDiv(this.href);">
-						<span class="tptooltip" title="', $txt['help'], '"></span></a>' . $txt['tp-langhelp'] . '</dt>
-					<dd>';
-	foreach ($context['TPortal']['langfiles'] as $langlist => $lang) {
-		if (strtolower($langlist) != $language) {
-			echo '
-						<dt>' . $lang . '</dt>
+				</details>';
+	echo '
+				</div>
+				<details class="tp_form_section" data-tp-section="block-edit:placement" data-tp-block-section="placement"', in_array('placement', $openSections, true) ? ' open' : '', '>
+					<summary>', $txt['tp-block-section-placement'], '</summary>
+					<dl class="tp_title settings">
+						<dt><label for="tp_block_panel">', $txt['tp-panel'], '</label></dt>
 						<dd>
-							<input type="text" name="tp_lang_' . $langlist . '" value="' , htmlspecialchars($context['TPortal']['blockedit']['langfiles'][$langlist] ?? $block['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '" size="50">
-						</dd>';
-		}
-	}
-	echo '
-						<dt>
-							<a href="', $scripturl, '?action=helpadmin;help=tp-langdesc" onclick="return reqOverlayDiv(this.href);">
-							<span class="tptooltip" title="', $txt['help'], '"></span></a>' . $txt['tp-lang'] . '
-						</dt>
-						<dd>';
-	// alert if the settings is off, supply link if allowed
-	if (empty($context['TPortal']['uselangoption'])) {
+							<select name="tp_block_panel" id="tp_block_panel">';
+	if (!isset($context['TPortal']['block_edit_panels'][$block['bar']])) {
 		echo '
-						<div class="noticebox">', $txt['tp-uselangoption2'] , ' ' , allowedTo('tp_settings') ? '<a href="' . $scripturl . '?action=tpadmin;sa=blocks#uselangoption">&nbsp;[' . $txt['tp-settings'] . ']&nbsp;</a>' : '' , '</div>';
+							<option value="" selected disabled>', $txt['tp-choosepanel'], '</option>';
 	}
-	else {
-		$a = 1;
-		foreach ($context['TPortal']['langfiles'] as $bb => $lang) {
-			echo '
-						<input type="checkbox" id="langtype' . $a . '" name="langtype' . $a . '" value="' . $bb . '" ' , in_array($bb, $context['TPortal']['blockedit']['display']['lang']) ? 'checked="checked"' : '' , '><label for="langtype' . $a . '"> ' . $lang . '</label><br>';
-			$a++;
-		}
+	foreach ($context['TPortal']['block_edit_panels'] as $panelId => $panel) {
+		echo '
+							<option value="', $panel, '"', $panelId === (int) $block['bar'] ? ' selected' : '', '>', $txt['tp-' . $panel . 'panel'], '</option>';
 	}
 	echo '
+							</select>
 						</dd>
-						</dl>
-				</div>';
+					</dl>';
 	if ($context['TPortal']['blockedit']['bar'] != 4) {
 		// extended visible options
 		echo '
-					<div>
-						<div>' . $txt['tp-displayhelp'] . '</div>
-						<div id="collapse-options">
-						', tp_hidepanel('blockopts', true) , '
-				' , empty($context['TPortal']['blockedit']['display2']) ? '<div class="errorbox">' . $txt['tp-noaccess'] . '</div>' : '' , '
-						<fieldset class="tborder" id="blockopts" ' , in_array('blockopts', $context['tp_panels']) ? ' style="display: none;"' : '' , '>
-						<input type="hidden" name="TPadmin_blocks_vo" value="' . $mg['id'] . '" />';
+					<div>' . $txt['tp-displayhelp'] . '</div>
+					', empty($context['TPortal']['blockedit']['display2']) ? '<div class="errorbox">' . $txt['tp-noaccess'] . '</div>' : '';
 		if (!empty($context['TPortal']['return_url'])) {
 			echo '
 							<input type="hidden" name="fromblockpost" value="' . $context['TPortal']['return_url'] . '" />';
 		}
 		echo '
 					<dl class="tp_title settings">
-						<dt><b>' . $txt['tp-actions'] . '</b></dt>
+						<dt>' . $txt['tp-actions'] . '</dt>
 						<dd>
 							<div>
 								<input name="actiontype1" id="actiontype1" type="checkbox" value="allpages" ' ,in_array('allpages', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype1"> ' . $txt['tp-allpages'] . '</label><br><br>
@@ -984,7 +1017,7 @@ echo '
 								<input name="actiontype3" id="actiontype3" type="checkbox" value="forumall" ' ,in_array('forumall', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype3"> ' . $txt['tp-forumall'] . '</label><br>
 								<input name="actiontype4" id="actiontype4" type="checkbox" value="forum" ' ,in_array('forum', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype4"> ' . $txt['tp-forumfront'] . '</label><br>
 								<input name="actiontype5" id="actiontype5" type="checkbox" value="recent" ' ,in_array('recent', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype5"> ' . $txt['tp-recent'] . '</label><br>
-								<input name="actiontype6" id="actiontype6" type="checkbox" value="unread" ' ,in_array('unread', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype6"> ' . $txt['tp-unread'] . '</label><br>
+								<input name="actiontype6" id="actiontype6" type="checkbox" value="unread" ' ,in_array('unread', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype6"> ' . $txt['tp-block-unread-page'] . '</label><br>
 								<input name="actiontype7" id="actiontype7" type="checkbox" value="unreadreplies" ' ,in_array('unreadreplies', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype7"> ' . $txt['tp-unreadreplies'] . '</label><br>
 								<input name="actiontype8" id="actiontype8" type="checkbox" value="profile" ' ,in_array('profile', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype8"> ' . $txt['profile'] . '</label><br>
 								<input name="actiontype9" id="actiontype9" type="checkbox" value="pm" ' ,in_array('pm', $context['TPortal']['blockedit']['display']['action']) ? 'checked="checked"' : '' , '><label for="actiontype9"> ' . $txt['pm_short'] . '</label><br>
@@ -1014,7 +1047,7 @@ echo '
 							</dd>
 					</dl>
 					<dl class="tp_title settings">
-						<dt><b>' . $txt['tp-boards'] . '</b></dt>
+						<dt>' . $txt['tp-boards'] . '</dt>
 						<dd>
 							<div class="tp_largelist">';
 		$a = 1;
@@ -1032,7 +1065,7 @@ echo '
 						</dd>
 					</dl>
 					<dl class="tp_title settings">
-						<dt><b>' . $txt['tp-articles'] . '</b></dt>
+						<dt>' . $txt['tp-articles'] . '</dt>
 						<dd>
 							 <div class="tp_largelist">';
 		$a = 1;
@@ -1047,7 +1080,7 @@ echo '
 						</dd>
 					</dl>
 					<dl class="tp_title settings">
-						<dt><b>' . $txt['tp-artcat'] . '</b></dt>
+						<dt> ' . $txt['tp-artcat'] . '</dt>
 						<dd>
 						    <div class="tp_largelist">';
 		$a = 1;
@@ -1064,7 +1097,7 @@ echo '
 						</dd>
 					</dl>
 					<dl class="tp_title settings">
-						<dt><b>' . $txt['tp-dlmanager'] . '</b></dt>
+						<dt>' . $txt['tp-dlmanager'] . '</dt>
 						<dd>
 							<div class="tp_largelist">';
 		$a = 1;
@@ -1080,15 +1113,18 @@ echo '
 		echo '		</div><input type="checkbox" id="toggledlcat" onclick="invertAll(this, this.form, \'dlcattype\');" /><label for="toggledlcat">' . $txt['tp-checkall'];
 		echo '</label<br>
 						</dd>
-					</dl>
-				</fieldset>
-				</div>
-			</div>';
+					</dl>';
 	}
 	echo '
+				</details>
 				<input type="submit" class="button" value="' . $txt['tp-send'] . '" name="' . $txt['tp-send'] . '">
 			</div>
 		</div>
 	</form>
 	</div>';
+
+	$editorScript = '/scripts/tinyportal/TPBlockEditor.js';
+	$editorScriptPath = $settings['default_theme_dir'] . $editorScript;
+	$editorScriptVersion = is_file($editorScriptPath) ? (hash_file('sha256', $editorScriptPath) ?: TPVERSION) : TPVERSION;
+	echo '<script defer src="', $settings['default_theme_url'], $editorScript, '?v=', $editorScriptVersion, '"></script>';
 }

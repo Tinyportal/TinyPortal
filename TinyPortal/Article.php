@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author tinoest - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -77,7 +77,120 @@ class Article extends Base
 			'featured' => 'int',
 			'pub_start' => 'int',
 			'pub_end' => 'int',
+			'pub_yearly_start' => 'int',
+			'pub_yearly_end' => 'int',
+			'pub_recurrence' => 'string',
 		];
+	}
+
+	public static function schedulingEnabled(): bool
+	{
+		global $context;
+
+		return !empty($context['TPortal']['use_article_scheduling'] ?? '1');
+	}
+
+	public static function yearlySchedulingAvailable(): bool
+	{
+		$columns = self::publicationColumns();
+		return in_array('pub_yearly_start', $columns, true) && in_array('pub_yearly_end', $columns, true);
+	}
+
+	public static function recurringSchedulingAvailable(): bool
+	{
+		return in_array('pub_recurrence', self::publicationColumns(), true);
+	}
+
+	private static function publicationColumns(): array
+	{
+		global $smcFunc;
+		static $columns;
+
+		if ($columns === null) {
+			if (!isset($smcFunc['db_list_columns']) && function_exists('db_extend')) {
+				db_extend('packages');
+			}
+			$result = isset($smcFunc['db_list_columns']) ? $smcFunc['db_list_columns']('{db_prefix}tp_articles') : [];
+			$columns = is_array($result) ? $result : [];
+		}
+		return $columns;
+	}
+
+	public static function publicationFilter(string $alias, int $now): string
+	{
+		if (!self::schedulingEnabled()) {
+			return '';
+		}
+
+		$schedule = "($alias.pub_start = 0 OR $alias.pub_start < $now)
+			AND ($alias.pub_end = 0 OR $alias.pub_end > $now)";
+		if (self::yearlySchedulingAvailable()) {
+			$clock = Publication::annualDateKey(Publication::annualClock($now));
+			$start = $alias . '.pub_yearly_start';
+			$end = $alias . '.pub_yearly_end';
+			$schedule = "(($start = 0 AND $end = 0 AND $schedule)
+				OR ($start <> 0 AND $end <> 0 AND (
+					($start < $end AND $clock >= $start AND $clock < $end)
+					OR ($start > $end AND ($clock >= $start OR $clock < $end))
+				)))";
+		}
+		if (self::recurringSchedulingAvailable()) {
+			$active = self::publishedRecurringIds($now);
+			$schedule = "(($alias.pub_recurrence IS NULL OR $alias.pub_recurrence = '') AND $schedule)";
+			if ($active) {
+				$schedule .= " OR $alias.id IN (" . implode(',', $active) . ')';
+			}
+		}
+
+		return " AND ($schedule) ";
+	}
+
+	private static function publishedRecurringIds(int $now): array
+	{
+		global $smcFunc;
+		static $rows;
+		static $checkedAt;
+		static $active;
+
+		if ($rows === null) {
+			$request = $smcFunc['db_query']('', '
+				SELECT id, pub_recurrence FROM {db_prefix}tp_articles
+				WHERE pub_recurrence <> {string:empty}', ['empty' => '']);
+			$rows = [];
+			if ($request) {
+				while ($row = $smcFunc['db_fetch_assoc']($request)) {
+					$rows[] = $row;
+				}
+				$smcFunc['db_free_result']($request);
+			}
+		}
+		if ($checkedAt !== $now) {
+			$active = [];
+			foreach ($rows as $row) {
+				if (Publication::isPublished($row, $now)) {
+					$active[] = (int) $row['id'];
+				}
+			}
+			$checkedAt = $now;
+		}
+		return $active;
+	}
+
+	public static function publicationSchedule(array $article): array
+	{
+		if (!isset($article['pub_yearly_start'], $article['pub_yearly_end'])) {
+			unset($article['pub_yearly_start'], $article['pub_yearly_end']);
+			return $article;
+		}
+
+		foreach (['pub_yearly_start', 'pub_yearly_end'] as $field) {
+			if (!empty($article[$field])) {
+				$key = sprintf('%08d', $article[$field]);
+				$article[$field] = substr($key, 0, 2) . '-' . substr($key, 2, 2) . ' ' . substr($key, 4, 2) . ':' . substr($key, 6, 2);
+			}
+		}
+
+		return $article;
 	}
 
 	public static function escapeDisplayTitle(string $title): string
@@ -92,6 +205,15 @@ class Article extends Base
 		$article['subject_url'] = rawurlencode(html_entity_decode($title, ENT_QUOTES, 'UTF-8'));
 
 		return $article;
+	}
+
+	public static function canViewListedArticle(array $article): bool
+	{
+		$category = (int) $article['category'];
+
+		return $category > 0 && $category <= 9999
+			&& (int) $article['off'] === 0 && (int) $article['approved'] === 1
+			&& isset($article['value3']) && get_perm((string) $article['value3']);
 	}
 
 	public function getArticle($article)
@@ -120,18 +242,11 @@ class Article extends Base
             FROM {db_prefix}tp_articles AS art
             LEFT JOIN {db_prefix}members AS mem ON (mem.id_member = art.author_id)
             LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = art.author_id AND a.attachment_type != 3)
-            LEFT JOIN {db_prefix}tp_variables AS var ON (var.id= art.category)
-            WHERE ' . $where .
-			(
-				!allowedTo('tp_articles') ? '
-                    AND ((art.pub_start = 0 AND art.pub_end = 0)
-                    OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-                    OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-                    OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . ')) '
-				: ' '
-			),
+            LEFT JOIN {db_prefix}tp_variables AS var ON (var.id = art.category AND var.type = {string:category_type})
+            WHERE ' . $where . (is_array($article) || !allowedTo('tp_articles') ? self::publicationFilter('art', $now) : ''),
 			[
-				'page' => $article
+				'page' => $article,
+				'category_type' => 'category',
 			]
 		);
 
@@ -362,7 +477,7 @@ class Article extends Base
 		}
 	}
 
-	public function getTotalAuthorArticles($author_id, $off = false, $approved = true)
+	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null)
 	{
 		$where = '';
 		$num_articles = 0;
@@ -374,11 +489,14 @@ class Article extends Base
 		if ($approved == false) {
 			$where .= ' AND approved = 0 ';
 		}
+		if ($publicationTime !== null) {
+			$where .= self::publicationFilter('art', $publicationTime);
+		}
 
 		$request = $this->dB->db_query(
 			'',
 			'
-            SELECT COUNT(id) AS articles FROM {db_prefix}tp_articles
+            SELECT COUNT(id) AS articles FROM {db_prefix}tp_articles AS art
             WHERE author_id = {int:author}
             ' . $where,
 			[
@@ -408,10 +526,7 @@ class Article extends Base
             WHERE art.off = 0
             ' . $group . '
             AND art.category > 0
-            AND ((art.pub_start = 0 AND art.pub_end = 0)
-            OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-            OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-            OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+            ' . self::publicationFilter('art', $now) . '
             AND art. approved = 1
             AND art.frontpage = 1'
 		);
@@ -452,8 +567,8 @@ class Article extends Base
 			'',
 			'
             SELECT id, subject, date, category, author_id, shortname, author
-            FROM {db_prefix}tp_articles
-            WHERE 1=1 AND ' . $where . '
+            FROM {db_prefix}tp_articles AS art
+            WHERE ' . $where . self::publicationFilter('art', time()) . '
             ORDER BY date DESC',
 			[
 				'cat' => $category,
@@ -535,7 +650,7 @@ class Article extends Base
 				}
 
 				if (Util::shortenString($row['body'], $length, true)) {
-					$row['readmore'] = '... <p class="tp_readmore"><strong><a href="' . $scripturl . '?topic=' . $row['id'] . '">' . $txt['tp-readmore'] . '</a></strong></p>';
+					$row['readmore'] = '... <p class="tp_readmore"><a href="' . $scripturl . '?topic=' . $row['id'] . '">' . $txt['tp-readmore'] . '</a></p>';
 				}
 
 				// some needed addons

@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -20,28 +20,6 @@ use TinyPortal\Util as TPUtil;
 
 if (!defined('SMF')) {
 	die('Hacking attempt...');
-}
-
-function TPBlockInit()
-{
-	global $context, $txt;
-
-	if (loadLanguage('TPmodules') == false) {
-		loadLanguage('TPmodules', 'english');
-	}
-
-	if (loadLanguage('TPortalAdmin') == false) {
-		loadLanguage('TPortalAdmin', 'english');
-	}
-
-	// a switch to make it clear what is "forum" and not
-	$context['TPortal']['not_forum'] = true;
-
-	// call the editor setup
-	require_once SOURCEDIR . '/TPcommon.php';
-
-	// clear the linktree first
-	TPstrip_linktree();
 }
 
 function TPBlockActions(&$subActions)
@@ -105,7 +83,7 @@ function getBlocks()
 			$set = json_decode($row['settings'], true) ?? [];
 			$can_manage = allowedTo('tp_blocks');
 
-			$blocks[$panels[$row['bar']]][$count[$panels[$row['bar']]]] = $set + [
+			$blocks[$panels[$row['bar']]][$count[$panels[$row['bar']]]] = [
 				'frame' => $row['frame'],
 				'title' => strip_tags($row['title'], '<center>'),
 				'type' => $tpBlock->getBlockType($row['type']),
@@ -116,7 +94,7 @@ function getBlocks()
 				'lang' => $row['lang'],
 				'display' => $row['display'],
 				'can_manage' => $can_manage,
-			];
+			] + $tpBlock->filterDisplaySettings((int) $row['type'], (array) $set);
 
 			$count[$panels[$row['bar']]]++;
 		}
@@ -129,7 +107,9 @@ function getBlocks()
 		$articles = $tpArticle->getArticle($fetch_articles);
 		if (is_array($articles)) {
 			foreach ($articles as $article) {
-				// allowed and all is well, go on with it.
+				if (!TPArticle::canViewListedArticle($article)) {
+					continue;
+				}
 				$context['TPortal']['blockarticles'][$article['id']] = $article;
 				// setup the avatar code
 				if ($modSettings['avatar_action_too_large'] == 'option_html_resize' || $modSettings['avatar_action_too_large'] == 'option_js_resize') {
@@ -160,7 +140,8 @@ function getBlocks()
 	// any cat listings from blocks?
 	if (isset($test_catbox) && !empty($fetch_article_titles)) {
 		$tpArticle = new TPArticle();
-		$categories = $tpArticle->getArticlesInCategory($fetch_article_titles, false, true);
+		$categoryIds = array_intersect(array_map('intval', $fetch_article_titles), tp_searchable_article_categories());
+		$categories = $categoryIds ? $tpArticle->getArticlesInCategory(array_values($categoryIds), false, true) : [];
 		if (!isset($context['TPortal']['blockarticle_titles'])) {
 			$context['TPortal']['blockarticle_titles'] = [];
 		}
@@ -246,11 +227,82 @@ function blockAdminTabs(): array
 	return ['settings', 'left', 'right', 'top', 'center', 'front', 'lower', 'bottom'];
 }
 
+function tp_block_publication_tab(): string
+{
+	$requested = $_GET['block_tab'] ?? 'all';
+	return in_array($requested, array_slice(blockAdminTabs(), 1), true) ? $requested : 'all';
+}
+
+function tp_prepare_block_publications()
+{
+	global $context, $scripturl, $txt;
+
+	TPadd_linktree($scripturl . '?action=tpadmin;sa=blocks', $txt['tp-blocks']);
+	TPadd_linktree($scripturl . '?action=tpadmin;sa=blocks;publication', $txt['tp-block-publications']);
+	loadTemplate('TPPublication');
+
+	$tpBlock = TPBlock::getInstance();
+	$panelTabs = array_slice(blockAdminTabs(), 1);
+	$selected = tp_block_publication_tab();
+	$panels = array_fill_keys($selected === 'all' ? $panelTabs : [$selected], []);
+	$bars = $tpBlock->getBlockBar();
+	$blocks = $tpBlock->getBlockData(['id', 'title', 'bar', 'pos', 'off', 'settings'], []) ?? [];
+	usort($blocks, static function (array $a, array $b): int {
+		return ((int) $a['pos'] <=> (int) $b['pos']) ?: ((int) $a['id'] <=> (int) $b['id']);
+	});
+
+	$enabled = !empty($context['TPortal']['use_block_scheduling']);
+	$now = time();
+	foreach ($blocks as $block) {
+		$panel = $bars[$block['bar']] ?? 'unknown';
+		if ($selected !== 'all' && $panel !== $selected) {
+			continue;
+		}
+		$saved = json_decode((string) $block['settings'], true);
+		$schedule = is_array($saved) ? $saved : [];
+		$mode = 'always';
+		if (!empty($schedule['pub_recurrence'])) {
+			$mode = 'recurring';
+		}
+		elseif (!empty($schedule['pub_yearly_start']) || !empty($schedule['pub_yearly_end'])) {
+			$mode = 'yearly';
+		}
+		elseif (!empty($schedule['pub_start']) || !empty($schedule['pub_end'])) {
+			$mode = 'once';
+		}
+
+		$status = 'tp-on';
+		if (!empty($block['off'])) {
+			$status = 'tp-off';
+		}
+		elseif ($mode !== 'always') {
+			if (!$enabled) {
+				$status = 'tp-block-publications-ignored';
+			}
+			else {
+				$status = TPBlock::isPublished($schedule, $now)
+					? 'tp-block-publications-within'
+					: 'tp-block-publications-outside';
+			}
+		}
+
+		$panels[$panel][] = ['id' => (int) $block['id'], 'title' => $block['title'], 'schedule' => $schedule, 'mode' => $mode, 'status' => $status];
+	}
+	$context['TPortal']['block_publication_tabs'] = array_merge(['all'], $panelTabs);
+	$context['TPortal']['block_publication_tab'] = $selected;
+	$context['TPortal']['block_publications'] = $panels;
+}
+
 function adminBlocks()
 {
 	global $context, $smcFunc, $txt, $settings, $scripturl;
 
 	isAllowedTo('tp_blocks');
+	if (isset($_GET['publication'])) {
+		tp_prepare_block_publications();
+		return;
+	}
+
 
 	$tpBlock = TPBlock::getInstance();
 	$tabs = blockAdminTabs();
@@ -272,7 +324,9 @@ function adminBlocks()
 		$blocks = $tpBlock->getBlocks();
 		$context['TPortal']['copyblocks'] = $canManageCodeBlocks ? $blocks : array_filter(
 			$blocks,
-			static fn (array $block): bool => !TPBlock::isExecutableBlockType((int) $block['type'])
+			static function (array $block): bool {
+				return !TPBlock::isExecutableBlockType((int) $block['type']);
+			}
 		);
 	}
 
@@ -315,9 +369,8 @@ function adminBlocks()
 	// remove it?
 	if (isset($_GET['blockdelete'])) {
 		checksession('get');
-		$id = is_numeric($_GET['blockdelete']) ? $_GET['blockdelete'] : 0;
-		$block = $tpBlock->getBlock($id);
-		if ($block && ($canManageCodeBlocks || !TPBlock::isExecutableBlockType((int) $block['type']))) {
+		$id = TPUtil::filter('blockdelete', 'get', 'int');
+		if ($id > 0) {
 			$tpBlock->deleteBlock($id);
 		}
 		redirectexit($blocksUrl);
@@ -337,21 +390,29 @@ function adminBlocks()
 	if (isset($_GET['overview'])) {
 		TPadd_linktree($scripturl . '?action=tpadmin;sa=blocks;overview', $txt['tp-blockoverview']);
 
-		// fetch all blocks member group permissions
-		$data = $tpBlock->getActiveBlocks();
-		if (is_array($data)) {
-			$context['TPortal']['blockoverview'] = [];
-			foreach ($data as $row) {
-				$context['TPortal']['blockoverview'][] = [
-					'id' => $row['id'],
-					'title' => $row['title'],
-					'bar' => $row['bar'],
-					'type' => $row['type'],
-					'access' => explode(',', $row['access']),
-				];
-			}
+		// Group active blocks by panel for the membergroup access overview.
+		$blocksByPanel = [];
+		$bars = $tpBlock->getBlockBar();
+		foreach ($tpBlock->getActiveBlocks() as $row) {
+			$panel = $bars[$row['bar']] ?? '';
+			$blocksByPanel[$panel][] = [
+				'id' => $row['id'],
+				'title' => $row['title'],
+				'type' => $row['type'],
+				'access' => explode(',', $row['access']),
+			];
 		}
+		$overviewTabs = array_slice($tabs, 1);
+		$populatedTabs = array_intersect($overviewTabs, array_keys($blocksByPanel));
+		$overviewTab = in_array($requestedTab, $overviewTabs, true)
+			? $requestedTab
+			: (reset($populatedTabs) ?: $overviewTabs[0]);
+		$context['TPortal']['block_overview_tabs'] = $overviewTabs;
+		$context['TPortal']['block_overview_tab'] = $overviewTab;
+		$context['TPortal']['block_overview_open'] = TPUtil::positiveIds($_GET['open_blocks'] ?? []);
+		$context['TPortal']['blockoverview'] = $blocksByPanel[$overviewTab] ?? [];
 		get_grps(true, true);
+		$context['html_headers'] .= '<script defer src="' . $settings['default_theme_url'] . '/scripts/tinyportal/TPBlockAccess.js?' . TPVERSION . '"></script>';
 	}
 
 	// or maybe adding it?
@@ -381,7 +442,6 @@ function adminBlocks()
 					$set = json_decode($row['settings'], true) ?? [];
 					$context['TPortal']['admin_' . $bars[$row['bar']] . 'block']['blocks'][] = [
 						'code_read_only' => !$canManageCodeBlocks && TPBlock::isExecutableBlockType((int) $row['type']),
-					] + $set + [
 						'frame' => $row['frame'],
 						'title' => $row['title'],
 						'type' => $tpBlock->getBlockType($row['type']),
@@ -394,7 +454,7 @@ function adminBlocks()
 						'lang' => $row['lang'],
 						'display' => $row['display'],
 						'loose' => $row['display'] != '' ? true : false
-					];
+					] + $tpBlock->filterDisplaySettings((int) $row['type'], (array) $set);
 				}
 			}
 		}
@@ -421,16 +481,15 @@ function adminBlocks()
 			var img = document.getElementsByTagName("img");
 			for(var i = 0; i < img.length; i++)
 			{
-				if (img[i].className == "toggleButton")
-					img[i].onclick = toggleBlock;
+				if (img[i].classList.contains("toggleButton")) {
+					var control = img[i].parentNode.tagName === "BUTTON" ? img[i].parentNode : img[i];
+					control.onclick = toggleBlock.bind(img[i]);
+				}
 			}
 		}
-		function toggleBlock(e)
+		function toggleBlock()
 		{
-			var e = e ? e : window.event;
-			var target = e.target ? e.target : e.srcElement;
-			while(target.className != "toggleButton")
-				  target = target.parentNode;
+			var target = this;
 			var id = target.id.replace("blockonbutton", "");
 			var Ajax = getXMLHttpRequest();
 			Ajax.open("POST", "?action=tpadmin;blockon=" + id + ";' . $context['session_var'] . '=' . $context['session_id'] . '");
@@ -455,6 +514,10 @@ function editBlock($block_id = 0)
 	global $settings, $context, $scripturl, $txt, $boarddir, $smcFunc;
 
 	isAllowedTo('tp_blocks');
+	if (loadLanguage('TPortalAdmin') == false) {
+		loadLanguage('TPortalAdmin', 'english');
+	}
+
 	$tpBlock = TPBlock::getInstance();
 
 	if (empty($block_id)) {
@@ -463,10 +526,6 @@ function editBlock($block_id = 0)
 
 	if (!is_numeric($block_id)) {
 		fatal_error($txt['tp-notablock'], false);
-	}
-
-	if (loadLanguage('TPortalAdmin') == false) {
-		loadLanguage('TPortalAdmin', 'english');
 	}
 
 	checksession('get');
@@ -486,7 +545,15 @@ function editBlock($block_id = 0)
 		$context['TPortal']['block_code_read_only'] = !allowedTo('admin_forum') && TPBlock::isExecutableBlockType((int) $row['type']);
 		$acc2 = explode(',', $row['display']);
 		$set = json_decode($row['settings'], true) ?? [];
-		$context['TPortal']['blockedit'] = $row + $set;
+		$context['TPortal']['blockedit'] = $row + $tpBlock->filterDisplaySettings((int) $row['type'], (array) $set);
+		$blockId = (int) $row['id'];
+		$context['TPortal']['block_delete_url'] = $blocksUrl . ';' . $context['session_var'] . '=' . $context['session_id'] . ';blockdelete=' . $blockId;
+		$context['TPortal']['block_open_sections'] = $_SESSION['tp_block_open_sections'][$blockId] ?? [];
+		unset($_SESSION['tp_block_open_sections'][$blockId]);
+		if (isset($_GET['open_publication'])) {
+			$context['TPortal']['block_open_sections'][] = 'publication';
+		}
+		$context['TPortal']['block_edit_panels'] = $tpBlock->getBlockBar();
 		$context['TPortal']['blockedit']['display2'] = $context['TPortal']['blockedit']['display'];
 		$context['TPortal']['blockedit']['body'] = $row['body'];
 		unset($context['TPortal']['blockedit']['display']);
@@ -531,7 +598,7 @@ function editBlock($block_id = 0)
 		// Add in BBC editor before we call in template so the headers are there
 		if ($context['TPortal']['blockedit']['type'] == '5') {
 			$context['TPortal']['editor_id'] = 'tp_block_body';
-			TP_prebbcbox($context['TPortal']['editor_id'], strip_tags($context['TPortal']['blockedit']['body']));
+			TP_prebbcbox($context['TPortal']['editor_id'], TPUtil::prepareBBCForEditor((string) $context['TPortal']['blockedit']['body']));
 		}
 		elseif ($row['type'] == 8) {
 			call_integration_hook('integrate_tp_shoutbox', [&$row]);
@@ -544,7 +611,7 @@ function editBlock($block_id = 0)
 			$context['TPortal']['blockedit']['langfiles'] = [];
 			$lang = explode('|', $context['TPortal']['blockedit']['lang']);
 			$num = count($lang);
-			for ($i = 0; $i < $num; $i = $i + 2) {
+			for ($i = 0; $i + 1 < $num; $i = $i + 2) {
 				$context['TPortal']['blockedit']['langfiles'][$lang[$i]] = $lang[$i + 1];
 			}
 		}
@@ -552,7 +619,7 @@ function editBlock($block_id = 0)
 		$context['TPortal']['blockcodes'] = TPcollectSnippets();
 		get_catnames();
 		get_grps();
-		get_langfiles();
+		$context['TPortal']['block_title_languages'] = getBlockTitleLanguages();
 		get_boards();
 		get_articles();
 		tp_getDLcats();
@@ -615,7 +682,7 @@ function editBlock($block_id = 0)
 		$context['TPortal']['menus'] = [];
 		$context['TPortal']['menus'][0] = [
 			'id' => 0,
-			'name' => 'Internal',
+			'name' => $txt['tp-internalmenu'],
 		];
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
@@ -633,6 +700,10 @@ function editBlock($block_id = 0)
 
 	$context['sub_template'] = 'editblock';
 
+	if (!empty($context['TPortal']['use_block_scheduling'])) {
+		require_once SOURCEDIR . '/TPPublication.php';
+		tp_load_publication_editor();
+	}
 	loadtemplate('TPBlockLayout');
 }
 
@@ -642,6 +713,9 @@ function saveBlock($block_id = 0)
 
 	checkSession('post');
 	isAllowedTo('admin_forum');
+	if (loadLanguage('TPortalAdmin') == false) {
+		loadLanguage('TPortalAdmin', 'english');
+	}
 
 	if (empty($block_id)) {
 		$block_id = TPUtil::filter('id', 'get', 'int');

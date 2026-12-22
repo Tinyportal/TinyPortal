@@ -20,7 +20,7 @@ Bloc
 </date>
 
 <code>
-echo 'This snippet only outputs the date...quite simple. :) <b>' , timeformat(time()) , '</b>';
+echo 'This snippet only outputs the date...quite simple. :) <span class="tp-strong">' , timeformat(time()) , '</span>';
 </code>
 
 <description>

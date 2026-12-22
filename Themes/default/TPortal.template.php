@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -31,9 +31,8 @@ function template_main()
 		// switch to indicate single article
 		$context['TPortal']['single_article'] = true;
 
-		// if nolayer, swith to that subtemplat
-		if (!empty($context['TPortal']['article']['visual_options']['nolayer'])) {
-			template_nolayer();
+		if (in_array('nolayer', $context['TPortal']['article']['visual_options'] ?? [], true)) {
+			echo tp_renderarticle();
 		}
 		else {
 			template_article($context['TPortal']['article']);
@@ -47,13 +46,6 @@ function template_main()
 	else {
 		template_frontpage();
 	}
-}
-
-function template_main_nolayer()
-{
-	global $context;
-
-	echo tp_renderarticle($context['TPortal']['article']);
 }
 
 // Frontpage template

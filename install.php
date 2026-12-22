@@ -3,8 +3,8 @@
  * install.php
  *
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -17,7 +17,7 @@
  *
  */
 
-define('TP_MINIMUM_PHP_VERSION', '6.9.9');
+define('TP_MINIMUM_PHP_VERSION', '7.3.0');
 
 global $smcFunc, $db_prefix, $modSettings, $existing_tables, $boardurl, $db_type, $boarddir, $render, $context;
 $manual = false;
@@ -41,7 +41,7 @@ elseif (!defined('SMF')) {
 }
 
 if ((!function_exists('version_compare') || version_compare(TP_MINIMUM_PHP_VERSION, PHP_VERSION, '>'))) {
-	die('<strong>Install Error:</strong> - please install a version of php greater than ' . TP_MINIMUM_PHP_VERSION);
+	die('<strong>Install Error:</strong> - please install PHP version ' . TP_MINIMUM_PHP_VERSION . ' or later.');
 }
 
 // make sure we avoid timeouts
@@ -64,7 +64,7 @@ if ($manual) {
 	$render .= '
 	<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 	<html xmlns="http://www.w3.org/1999/xhtml"><head>
-		<title>TinyPortal - v3.0.5 for SMF2.1 and SMF3.</title>
+		<title>TinyPortal - v3.1.0 for SMF2.1 and SMF3.</title>
 		 <link rel="stylesheet" type="text/css" href="' . $boardurl . '/Themes/default/css/index.css" />
 	</head><body>';
 }
@@ -78,7 +78,7 @@ $render .= '<div id="hidemenow" style="z-index: 200; margin-bottom: 1em; positio
     document.getElementById("hidemenow").style.overflow = "hidden";
     }
 </script>
-<div class="cat_bar" style="position:relative;"><a href="javascript:void(0)" style="position:absolute;top:5px;right:5px;font-weight:bold;color:red;" onclick="closeNav()"><img src="' . $boardurl . '/Themes/default/images/tinyportal/TPdelete2.png" alt="*" /></a><h3 class="catbg">Install/Upgrade TinyPortal v3.0.4 for SMF 2.1.x</h3></div>
+<div class="cat_bar" style="position:relative;"><a href="javascript:void(0)" style="position:absolute;top:5px;right:5px;font-weight:bold;color:red;" onclick="closeNav()"><img src="' . $boardurl . '/Themes/default/images/tinyportal/TPdelete2.png" alt="*" /></a><h3 class="catbg">Install/Upgrade TinyPortal v3.1.0 for SMF 2.1.x</h3></div>
 	<div class="windowbg" style="overflow: auto;">
 		<ul class="normallist" style="line-height: 1.7em;">';
 
@@ -117,6 +117,9 @@ $tables = [
 			['name' => 'featured', 'type' => 'smallint', 'size' => 6, 'default' => 0, ],
 			['name' => 'pub_start', 'type' => 'int', 'size' => 11, 'default' => 0, ],
 			['name' => 'pub_end', 'type' => 'int', 'size' => 11, 'default' => 0, ],
+			['name' => 'pub_yearly_start', 'type' => 'int', 'size' => 11, 'default' => 0, ],
+			['name' => 'pub_yearly_end', 'type' => 'int', 'size' => 11, 'default' => 0, ],
+			['name' => 'pub_recurrence', 'type' => 'text', 'default' => ($db_type == 'mysql' ? null : '')],
 		],
 		'indexes' => [
 			['type' => 'primary', 'columns' => ['id']],
@@ -295,6 +298,13 @@ foreach ($tables as $table => $col) {
 		// change old column names to newer names
 		if ($table == 'tp_articles') {
 			articleChanges();
+			if ($db_type != 'mysql') {
+				foreach ($col['columns'] as $column) {
+					if (in_array($column['name'], ['pub_yearly_start', 'pub_yearly_end', 'pub_recurrence'], true)) {
+						$smcFunc['db_add_column']('{db_prefix}tp_articles', $column);
+					}
+				}
+			}
 			db_extend('extra');
 			if ($db_type == 'mysql' && version_compare($smcFunc['db_get_version'](), '5.6', '>=')) {
 				$request = $smcFunc['db_query'](
@@ -429,7 +439,7 @@ $smcFunc['db_drop_table']('{db_prefix}tp_modules');
 $smcFunc['db_drop_table']('{db_prefix}tp_rates');
 $smcFunc['db_drop_table']('{db_prefix}tp_ratestats');
 
-// check if we need to convert blocks and access
+// Read the installed version before updating settings.
 $request = $smcFunc['db_query'](
 	'',
 	'
@@ -440,9 +450,16 @@ $request = $smcFunc['db_query'](
 
 $convertblocks = false;
 $convertaccess = false;
+$convertmenus = false;
 
 $row = $smcFunc['db_fetch_assoc']($request);
 if (isset($row['value'])) {
+	$installedVersion = ltrim(trim($row['value']), 'vV');
+	if (preg_match('/^[0-9]{3}$/D', $installedVersion)) {
+		$installedVersion = implode('.', str_split($installedVersion));
+	}
+	$convertmenus = $installedVersion !== '' && version_compare($installedVersion, '3.1.0', '<');
+
 	$version = preg_replace('/[^0-9]/', '', $row['value']);
 	if (substr($version, 0, 3) < 104) {
 		$convertblocks = true;
@@ -519,17 +536,30 @@ if ($convertaccess) {
 	}
 }
 
+if ($convertmenus) {
+	renameInternalMenu();
+	migrateInternalMenuItems();
+	migrateMenuIcons();
+	updateMenuIconNames();
+}
+elseif (!$row) {
+	installDefaultArticleCategory();
+}
+
+// Create the default SMF menu if the TinyPortal button is missing.
+installDefaultSmfMenu();
+
 // now we process all settings
 $settings_array = [
 	// KEEP TRACK OF INTERNAL VERSION HERE
-	'version' => '3.0.5',
+	'version' => '3.1.0',
 	'frontpage_title' => '',
 	'showforumfirst' => '0',
-	'hideadminmenu' => '0',
 	'hideprofileoption' => '0',
 	'useroundframepanels' => '0',
 	'showcollapse' => '1',
 	'blocks_edithide' => '0',
+	'use_article_scheduling' => '1',
 	'uselangoption' => '0',
 	'use_promote' => '0',
 	'use_groupcolor' => '0',
@@ -701,7 +731,7 @@ $updates = 0;
 $bars = ['leftpanel' => 'leftbar', 'rightpanel' => 'rightbar', 'toppanel' => 'topbar', 'centerpanel' => 'centerbar', 'bottompanel' => 'bottombar', 'lowerpanel' => 'lowerbar'];
 $barskey = array_keys($bars);
 
-$updateSettings = ['userbox_options', 'download_upload_path', 'blockcode_upload_path'];
+$updateSettings = ['userbox_options', 'blockcode_upload_path'];
 $updateBlockgrid = ['blockgrid_left', 'blockgrid_right', 'blockgrid_top', 'blockgrid_center', 'blockgrid_front', 'blockgrid_lower', 'blockgrid_bottom'];
 
 // check each setting if it exists, and if not add it
@@ -789,7 +819,7 @@ if ($updates > 0) {
 
 // convert settings from "" to 0 for PHP8
 $checkboxes = [];
-$checkboxes = array_merge($checkboxes, ['imageproxycheck', 'admin_showblocks', 'oldsidebar', 'disable_template_eval', 'fulltextsearch', 'hideadminmenu', 'hideprofileoption', 'useroundframepanels', 'showcollapse', 'blocks_edithide', 'uselangoption', 'use_promote', 'use_groupcolor', 'showstars']);
+$checkboxes = array_merge($checkboxes, ['imageproxycheck', 'admin_showblocks', 'oldsidebar', 'disable_template_eval', 'fulltextsearch', 'hideprofileoption', 'useroundframepanels', 'showcollapse', 'blocks_edithide', 'uselangoption', 'use_promote', 'use_groupcolor', 'showstars']);
 $checkboxes = array_merge($checkboxes, ['allow_guestnews', 'forumposts_author', 'forumposts_date', 'forumposts_views', 'forumposts_replies', 'forumposts_avatar', 'use_attachment']);
 $checkboxes = array_merge($checkboxes, ['use_wysiwyg', 'use_dragdrop', 'hide_editarticle_link', 'print_articles', 'allow_links_article_comments', 'hide_article_facebook', 'hide_article_twitter', 'hide_article_reddit', 'hide_article_digg', 'hide_article_delicious', 'hide_article_stumbleupon']);
 $checkboxes = array_merge($checkboxes, ['hidebars_admin_only', 'hidebars_profile', 'hidebars_pm', 'hidebars_memberlist', 'hidebars_search', 'hidebars_calendar']);
@@ -942,7 +972,7 @@ if ($db_type == 'mysql') {
 
 $render .= '</ul>
 		<hr><p>TinyPortal\'s table structure is now installed/updated. </p>
-		<b>Thank you for trying out TinyPortal!</b>';
+		<b class="tp-strong">Thank you for trying out TinyPortal!</b>';
 
 if (!$manual) {
 	$render .= '
@@ -1223,7 +1253,7 @@ function updateBlocks()
 		'',
 		'
 		SELECT id, type, settings FROM {db_prefix}tp_blocks
-		WHERE 1=1',
+		WHERE 1=1'
 	);
 
 	if ($smcFunc['db_num_rows']($request) > 0) {
@@ -1385,6 +1415,387 @@ function updateDownloadIcons()
 			: 'Corrected ' . $updated . ' download icon URLs.<br>';
 	}
 }
+
+function installDefaultArticleCategory()
+{
+	global $smcFunc, $render;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_variables
+		WHERE type = {string:type}
+		LIMIT 1',
+		['type' => 'category']
+	);
+	if ($request === false) {
+		$render .= '<li>Could not check the existing article categories.</li>';
+		return;
+	}
+	$hasCategory = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+	if ($hasCategory) {
+		return;
+	}
+
+	$smcFunc['db_insert'](
+		'INSERT',
+		'{db_prefix}tp_variables',
+		[
+			'value1' => 'string',
+			'value2' => 'string',
+			'value3' => 'string',
+			'type' => 'string',
+			'value4' => 'string',
+			'value5' => 'int',
+			'subtype' => 'string',
+			'value7' => 'string',
+			'value8' => 'string',
+			'subtype2' => 'int',
+			'value9' => 'string',
+		],
+		['General Articles', '0', '-1,0,2,3', 'category', '', -2, '',
+			'sort=date|sortorder=desc|articlecount=5|layout=1|catlayout=1|showchild=0|leftpanel=1|rightpanel=1|toppanel=1|centerpanel=1|lowerpanel=1|bottompanel=1',
+			'General', 0, ''],
+		['id']
+	);
+	if ($smcFunc['db_affected_rows']() === 1) {
+		$render .= '<li>Added the default General Articles category.</li>';
+	}
+	else {
+		$render .= '<li>Could not create the default article category.</li>';
+	}
+}
+
+function installDefaultSmfMenu()
+{
+	global $smcFunc, $render;
+
+	// If the TinyPortal top-level button exists, preserve its custom configuration.
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_variables
+		WHERE type = {string:type} AND subtype2 = 0
+			AND (LOWER(value1) = {string:name} OR subtype = {string:protected_marker})
+			AND value3 LIKE {string:menu}
+			AND (value7 IS NULL OR value7 NOT LIKE {string:child})
+		LIMIT 1',
+		['type' => 'menubox', 'name' => 'tinyportal', 'protected_marker' => '-2147483648', 'menu' => 'menu%', 'child' => 'child:%']
+	);
+	if ($request === false) {
+		$render .= '<li>Could not check the existing SMF menu items.</li>';
+		return;
+	}
+	$hasTinyPortalButton = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+	if ($hasTinyPortalButton) {
+		return;
+	}
+
+	if (!$smcFunc['db_transaction']('begin')) {
+		$render .= '<li>Could not create the default TinyPortal menu.</li>';
+		return;
+	}
+
+	$columns = [
+		'value1' => 'string',
+		'value2' => 'string',
+		'value3' => 'string',
+		'type' => 'string',
+		'value4' => 'string',
+		'value5' => 'int',
+		'subtype' => 'string',
+		'value7' => 'string',
+		'value8' => 'string',
+		'subtype2' => 'int',
+		'value9' => 'string',
+	];
+
+	try {
+		$parentId = (int) $smcFunc['db_insert'](
+			'INSERT', '{db_prefix}tp_variables', $columns,
+			['TinyPortal', '0', 'menu#', 'menubox', '0', 0, '-2147483648', 'calendar', 'menu_tp.png', 0, ''],
+			['id'], 1
+		);
+		if ($parentId <= 0) {
+			throw new RuntimeException();
+		}
+
+		$destinations = [
+			['Downloads', 'menu?action=tportal;sa=download;dl=0', ''],
+			['Write HTML Article', 'menu?action=tportal;sa=addarticle_html', ''],
+			['Write BBC Article', 'menu?action=tportal;sa=addarticle_bbc', ''],
+			['Separator', 'menu:separator', ''],
+			['TinyPortal admin menu', 'menu?action=tpadmin', ''],
+			['Articles', 'menu?action=tpadmin;sa=articles', ''],
+			['Blocks', 'menu?action=tpadmin;sa=blocks', ''],
+			['Menu manager', 'menu?action=tpadmin;sa=menubox', ''],
+		];
+		$children = [];
+		foreach ($destinations as $index => [$title, $destination, $groups]) {
+			$children[] = [$title, '0', $destination, 'menubox', '0', 0, (string) ($index + 1),
+				'child:item:' . $parentId, '', 0, $groups];
+		}
+
+		$smcFunc['db_insert']('INSERT', '{db_prefix}tp_variables', $columns, $children, ['id']);
+		if ($smcFunc['db_affected_rows']() !== count($children) || !$smcFunc['db_transaction']('commit')) {
+			throw new RuntimeException();
+		}
+	}
+	catch (Throwable $error) {
+		$smcFunc['db_transaction']('rollback');
+		$render .= '<li>Could not create the default TinyPortal menu.</li>';
+		return;
+	}
+
+	$render .= '<li>Added the default TinyPortal menu to SMF Menu.</li>';
+}
+
+function renameInternalMenu()
+{
+	global $smcFunc, $render;
+
+	$request = $smcFunc['db_query'](
+		'',
+		'
+		SELECT id, value1 FROM {db_prefix}tp_variables
+		WHERE type = {string:type} AND value1 = {string:old_name}',
+		['type' => 'menus', 'old_name' => 'Internal']
+	);
+
+	$updated = 0;
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		if ($row['value1'] !== 'Internal') {
+			continue;
+		}
+
+		$updated += countInstallerChanges(
+			'
+			UPDATE {db_prefix}tp_variables
+			SET value1 = {string:new_name}
+			WHERE id = {int:id} AND type = {string:type} AND value1 = {string:old_name}',
+			['new_name' => 'SMF Menu', 'id' => $row['id'], 'type' => 'menus', 'old_name' => 'Internal']
+		);
+	}
+
+	$smcFunc['db_free_result']($request);
+	if ($updated > 0) {
+		$render .= '<li>Renamed the Internal menu to SMF Menu.</li>';
+	}
+}
+
+
+function migrateInternalMenuItems()
+{
+	global $smcFunc, $render;
+
+	// Released versions use the virtual menu ID 0 for Internal.
+	$filter = '
+		WHERE type = {string:type} AND subtype2 = 0
+			AND (value3 IS NULL OR value3 NOT LIKE {string:menu_button})';
+	$params = ['type' => 'menubox', 'menu_button' => 'menu%'];
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_variables' . $filter . '
+		LIMIT 1', $params);
+	if ($request === false) {
+		$render .= '<li>Could not read the Internal menu items.</li>';
+		return;
+	}
+	$hasLegacyItems = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+	if (!$hasLegacyItems) {
+		return;
+	}
+
+	if (!$smcFunc['db_transaction']('begin')) {
+		$render .= '<li>Could not migrate the Internal menu items.</li>';
+		return;
+	}
+
+	try {
+		$menuId = (int) $smcFunc['db_insert'](
+			'INSERT',
+			'{db_prefix}tp_variables',
+			['value1' => 'string', 'type' => 'string'],
+			['Internal (legacy)', 'menus'],
+			['id'],
+			1
+		);
+		if ($menuId <= 0) {
+			throw new \RuntimeException();
+		}
+
+		$result = $smcFunc['db_query']('', '
+			UPDATE {db_prefix}tp_variables SET subtype2 = {int:menu_id}' . $filter,
+			$params + ['menu_id' => $menuId]
+		);
+		if ($result === false) {
+			throw new \RuntimeException();
+		}
+		$moved = (int) $smcFunc['db_affected_rows']();
+		if ($moved === 0) {
+			$smcFunc['db_transaction']('rollback');
+			return;
+		}
+
+		// Existing menu blocks that use Internal must follow the migrated items.
+		$result = $smcFunc['db_query']('', '
+			UPDATE {db_prefix}tp_blocks SET body = {string:menu_id}
+			WHERE type = {int:block_type}
+				AND (body IS NULL OR body IN ({array_string:internal_values}))',
+			['menu_id' => (string) $menuId, 'block_type' => 9, 'internal_values' => ['', '0']]
+		);
+		if ($result === false || !$smcFunc['db_transaction']('commit')) {
+			throw new \RuntimeException();
+		}
+	}
+	catch (\Throwable $error) {
+		$smcFunc['db_transaction']('rollback');
+		$render .= '<li>Could not migrate the Internal menu items.</li>';
+		return;
+	}
+
+	$render .= '<li>Moved ' . $moved . ' menu item(s) to Internal (legacy).</li>';
+}
+
+function migrateMenuIcons()
+{
+	global $boarddir, $render;
+
+	$source = $boarddir . '/Themes/default/images/tinyportal';
+	$destination = $boarddir . '/tp-images/menuicons';
+	if (!is_dir($source)) {
+		return;
+	}
+
+	copyReferencedMenuIcons($source, $destination);
+
+	$files = @scandir($source, SCANDIR_SORT_NONE);
+	if ($files === false) {
+		clearstatcache(true, $source);
+		if (is_dir($source)) {
+			$render .= '<li>Could not read the old menu icon directory.</li>';
+		}
+		return;
+	}
+
+	$moved = 0;
+	foreach ($files as $filename) {
+		if (!preg_match('~^menu_[^"<>?#%\x00-\x1f]+\.(?:png|gif|jpe?g|webp|svg|ico|avif|bmp)$~iD', $filename)) {
+			continue;
+		}
+
+		$oldFile = $source . '/' . $filename;
+		if (is_link($oldFile) || !is_file($oldFile)) {
+			continue;
+		}
+
+		if (!is_dir($destination) && !@mkdir($destination, 0755, true) && !is_dir($destination)) {
+			$render .= '<li>Could not create tp-images/menuicons. The remaining menu icons are still in the old directory.</li>';
+			break;
+		}
+
+		if (!@rename($oldFile, $destination . '/' . $filename)) {
+			$render .= '<li>Could not move the menu icon ' . htmlspecialchars($filename, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '.</li>';
+			continue;
+		}
+
+		$moved++;
+	}
+
+	if ($moved > 0) {
+		$render .= '<li>Moved ' . $moved . ' menu icon(s) to tp-images/menuicons.</li>';
+	}
+}
+
+function copyReferencedMenuIcons($source, $destination)
+{
+	global $smcFunc, $render;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT DISTINCT value8 FROM {db_prefix}tp_variables
+		WHERE type = {string:type} AND value8 <> {string:empty}',
+		['type' => 'menubox', 'empty' => '']
+	);
+
+	$files = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$filename = installerMenuIconFilename($row['value8']);
+		if ($filename !== '' && stripos($filename, 'menu_') !== 0) {
+			$files[$filename] = true;
+		}
+	}
+	$smcFunc['db_free_result']($request);
+
+	$copied = 0;
+	foreach (array_keys($files) as $filename) {
+		$oldFile = $source . '/' . $filename;
+		if (is_link($oldFile) || !is_file($oldFile)) {
+			continue;
+		}
+
+		if (!is_dir($destination) && !@mkdir($destination, 0755, true) && !is_dir($destination)) {
+			$render .= '<li>Could not create tp-images/menuicons to copy the referenced menu icons.</li>';
+			break;
+		}
+
+		$newFile = $destination . '/' . $filename;
+		if (is_link($newFile) || !@copy($oldFile, $newFile)) {
+			$render .= '<li>Could not copy the referenced menu icon ' . htmlspecialchars($filename, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '.</li>';
+			continue;
+		}
+
+		$copied++;
+	}
+
+	if ($copied > 0) {
+		$render .= '<li>Copied ' . $copied . ' referenced menu icon(s) to tp-images/menuicons.</li>';
+	}
+}
+
+function installerMenuIconFilename($value)
+{
+	$path = str_replace('\\', '/', trim($value));
+	if (preg_match('~^(?:https?:)?//~i', $path)) {
+		$urlPath = parse_url($path, PHP_URL_PATH);
+		$path = is_string($urlPath) ? str_replace('\\', '/', rawurldecode($urlPath)) : '';
+	}
+
+	$filename = basename($path);
+	return preg_match('~^[^"<>:?#%\x00-\x1f]+\.(?:png|gif|jpe?g|webp|svg|ico|avif|bmp)$~iD', $filename) ? $filename : '';
+}
+
+function updateMenuIconNames()
+{
+	global $smcFunc, $render;
+
+	$request = $smcFunc['db_query'](
+		'',
+		'
+		SELECT id, value8 FROM {db_prefix}tp_variables
+		WHERE type = {string:type} AND value8 <> {string:empty}',
+		['type' => 'menubox', 'empty' => '']
+	);
+
+	$updated = 0;
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$filename = installerMenuIconFilename($row['value8']);
+
+		if ($filename === $row['value8']) {
+			continue;
+		}
+
+		$updated += countInstallerChanges(
+			'
+			UPDATE {db_prefix}tp_variables SET value8 = {string:filename}
+			WHERE id = {int:id} AND type = {string:type} AND value8 = {string:original}',
+			['filename' => $filename, 'id' => $row['id'], 'type' => 'menubox', 'original' => $row['value8']]
+		);
+	}
+
+	$smcFunc['db_free_result']($request);
+	if ($updated > 0) {
+		$render .= '<li>Updated the stored menu icon filename for ' . $updated . ' menu item(s).</li>';
+	}
+}
+
 
 function updateShoutbox()
 {
@@ -1561,79 +1972,6 @@ function addDefaults()
 		);
 		$smcFunc['db_free_result']($request);
 		$render .= '<li>Added sample download categories</li>';
-	}
-
-	// check for data in variables table, if none insert default values.
-	$request = $smcFunc['db_query'](
-		'',
-		'
-		SELECT * FROM {db_prefix}tp_variables LIMIT 1'
-	);
-
-	if ($smcFunc['db_num_rows']($request) < 1) {
-		$vars = [
-			'var1' => [
-				'value1' => 'Portal features',
-				'value2' => '0',
-				'value3' => '-1,0,2,3',
-				'type' => 'category',
-				'value4' => '',
-				'value5' => -2,
-				'subtype' => '',
-				'value7' => 'sort=date|sortorder=desc|articlecount=5|layout=1|catlayout=1|showchild=0|leftpanel=1|rightpanel=1|toppanel=1|centerpanel=1|lowerpanel=1|bottompanel=1',
-				'value8' => 'Features',
-				'subtype2' => 0,
-				'value9' => '',
-			],
-			'var2' => [
-				'value1' => 'General Articles',
-				'value2' => '0',
-				'value3' => '-1,0,2,3',
-				'type' => 'category',
-				'value4' => '',
-				'value5' => -2,
-				'subtype' => 'General',
-				'value7' => 'sort=date|sortorder=desc|articlecount=5|layout=1|catlayout=1|showchild=0|leftpanel=1|rightpanel=1|toppanel=1|centerpanel=1|lowerpanel=1|bottompanel=1',
-				'value8' => '',
-				'subtype2' => 0,
-				'value9' => '',
-			],
-			'var3' => [
-				'value1' => 'Demo Articles',
-				'value2' => '0',
-				'value3' => 'cats1',
-				'type' => 'menubox',
-				'value4' => '0',
-				'value5' => 10,
-				'subtype' => '',
-				'value7' => '',
-				'value8' => '',
-				'subtype2' => 0,
-				'value9' => '',
-			],
-		];
-
-		$smcFunc['db_insert'](
-			'INSERT',
-			'{db_prefix}tp_variables',
-			[
-				'value1' => 'string',
-				'value2' => 'string',
-				'value3' => 'string',
-				'type' => 'string',
-				'value4' => 'string',
-				'value5' => 'int',
-				'subtype' => 'string',
-				'value7' => 'string',
-				'value8' => 'string',
-				'subtype2' => 'int',
-				'value9' => 'string',
-			],
-			$vars,
-			['id']
-		);
-		$smcFunc['db_free_result']($request);
-		$render .= '<li>Added sample article categories</li>';
 	}
 }
 

@@ -1,8 +1,8 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.0.5
- * @author IchBin - http://www.tinyportal.net
+ * @version 3.1.0
+ * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
  *
@@ -18,6 +18,7 @@ use TinyPortal\Article as TPArticle;
 use TinyPortal\Block as TPBlock;
 use TinyPortal\Integrate as TPIntegrate;
 use TinyPortal\Mentions as TPMentions;
+use TinyPortal\Publication as TPPublication;
 use TinyPortal\Util as TPUtil;
 
 if (!defined('SMF')) {
@@ -74,16 +75,7 @@ function TPortal()
 // TinyPortal startpage
 function TPortalMain()
 {
-	global $context;
-
-	// For wireless, we use the Wireless template...
-	if (defined('WIRELESS') && WIRELESS) {
-		loadTemplate('TPwireless');
-		$context['sub_template'] = WIRELESS_PROTOCOL . '_tp';
-	}
-	else {
-		loadTemplate('TPortal');
-	}
+	loadTemplate('TPortal');
 }
 
 // TinyPortal init
@@ -162,7 +154,14 @@ function TPortal_init()
 
 	// Load the stylesheet stuff
 	tpLoadCSS();
-	$context['html_headers'] .= '<script defer src="' . $settings['default_theme_url'] . '/scripts/tinyportal/TPUpload.js?' . TPVERSION . '"></script>';
+	$uploadScript = '/scripts/tinyportal/TPUpload.js';
+	$uploadScriptPath = $settings['default_theme_dir'] . $uploadScript;
+	$uploadScriptVersion = is_file($uploadScriptPath) ? (filemtime($uploadScriptPath) ?: TPVERSION) : TPVERSION;
+	$context['html_headers'] .= '<script defer src="' . $settings['default_theme_url'] . $uploadScript . '?v=' . $uploadScriptVersion . '"></script>';
+	$sectionScript = '/scripts/tinyportal/TPSectionState.js';
+	$sectionScriptPath = $settings['default_theme_dir'] . $sectionScript;
+	$sectionScriptVersion = is_file($sectionScriptPath) ? (filemtime($sectionScriptPath) ?: TPVERSION) : TPVERSION;
+	$context['html_headers'] .= '<script defer src="' . $settings['default_theme_url'] . $sectionScript . '?v=' . $sectionScriptVersion . '"></script>';
 
 	// if we are in permissions admin section, load all permissions
 	if ((isset($_GET['action']) && $_GET['action'] == 'permissions') || (isset($_GET['area']) && $_GET['area'] == 'permissions')) {
@@ -495,7 +494,7 @@ function doTPpage()
 				$valid = false;
 			}
 
-			if (get_perm($article['value3']) && $valid) {
+			if (get_perm((string) ($article['value3'] ?? '')) && $valid) {
 				// compability towards old articles
 				if (empty($article['type'])) {
 					$article['type'] = $article['rendertype'] = 'html';
@@ -632,10 +631,11 @@ function doTPpage()
 						'',
 						'
 						SELECT id, subject, shortname
-						FROM {db_prefix}tp_articles
+						FROM {db_prefix}tp_articles AS art
 						WHERE category = {int:cat}
 						AND off = 0
 						AND approved = 1
+						' . TPArticle::publicationFilter('art', time()) . '
 						ORDER BY parse',
 						['cat' => $context['TPortal']['article']['category']]
 					);
@@ -736,22 +736,17 @@ function doTPpage()
 
 				$context['page_title'] = $context['TPortal']['article']['subject_html'];
 
-				if (defined('WIRELESS') && WIRELESS) {
-					$context['TPortal']['single_article'] = true;
-					loadtemplate('TPwireless');
-					// decide what subtemplate
-					$context['sub_template'] = WIRELESS_PROTOCOL . '_tp_page';
-				}
 			}
 			else {
 				$context['art_error'] = true;
 			}
 
-			if (allowedTo('tp_articles')) {
-				$now = time();
-				if ((!empty($article['pub_start']) && $article['pub_start'] > $now) || (!empty($article['pub_end']) && $article['pub_end'] < $now)) {
-					$context['tportal']['article_expired'] = $article['id'];
-					$context['TPortal']['tperror'] = '<span class="error largetext">' . $txt['tp-expired-start'] . '</span><p>' . timeformat($article['pub_start']) . '' . $txt['tp-expired-start2'] . '' . timeformat($article['pub_end']) . '</p>';
+			if (allowedTo('tp_articles') && TPArticle::schedulingEnabled() && !TPPublication::isPublished(TPArticle::publicationSchedule($article), time())) {
+				$context['tportal']['article_expired'] = $article['id'];
+				$context['TPortal']['tperror'] = '<span class="error largetext">' . $txt['tp-expired-start'] . '</span>';
+				if (empty($article['pub_yearly_start']) && empty($article['pub_yearly_end'])
+					&& !empty($article['pub_start']) && !empty($article['pub_end'])) {
+					$context['TPortal']['tperror'] .= '<p>' . timeformat($article['pub_start']) . $txt['tp-expired-start2'] . timeformat($article['pub_end']) . '</p>';
 				}
 			}
 			return $article['id'];
@@ -862,10 +857,7 @@ function doTPcat()
 					LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
 					LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type != 3)
 					WHERE art.category = {int:cat}
-					AND ((art.pub_start = 0 AND art.pub_end = 0)
-					OR (art.pub_start !=0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-					OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-					OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+					' . TPArticle::publicationFilter('art', $now) . '
 					AND art.off = 0
 					AND art.approved = 1
 					ORDER BY art.sticky desc, art.' . $catsort . ' ' . $catsort_order . '
@@ -945,10 +937,7 @@ function doTPcat()
 					'
 					SELECT COUNT(*) FROM {db_prefix}tp_articles as art
 					WHERE art.category = {int:cat}
-					AND ((art.pub_start = 0 AND art.pub_end = 0)
-					OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-					OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-					OR (art.pub_start !=0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+					' . TPArticle::publicationFilter('art', $now) . '
 					AND art.off = 0 AND art.approved = 1',
 					['cat' => $category['id']]
 				);
@@ -973,16 +962,6 @@ function doTPcat()
 				// do the category have any parents?
 				$parents = [];
 				$parent = $context['TPortal']['category']['value2'];
-				// save the immediate for wireless
-
-				if (defined('WIRELESS') && WIRELESS) {
-					if ($context['TPortal']['category']['value2'] > 0) {
-						$context['TPortal']['category']['catname'] = $allcats[$context['TPortal']['category']['value2']]['value1'];
-					}
-					else {
-						$context['TPortal']['category']['catname'] = $txt['tp-frontpage'];
-					}
-				}
 
 				while ($parent != 0) {
 					$parents[] = [
@@ -1022,12 +1001,6 @@ function doTPcat()
 				}
 				$context['TPortal']['show_catlist'] = count($context['TPortal']['clist']) > 0 ? true : false;
 
-				if (defined('WIRELESS') && WIRELESS) {
-					$context['TPortal']['single_article'] = false;
-					loadtemplate('TPwireless');
-					// decide what subtemplate
-					$context['sub_template'] = WIRELESS_PROTOCOL . '_tp_cat';
-				}
 				$context['page_title'] = $context['TPortal']['category']['value1'];
 				return $category['id'];
 			}
@@ -1122,10 +1095,7 @@ function doTPfrontpage()
                 LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type!=3)
                 WHERE art.off = 0
                 ' . $artgroups . '
-                AND ((art.pub_start = 0 AND art.pub_end = 0)
-                OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-                OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-                OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+                ' . TPArticle::publicationFilter('art', $now) . '
                 AND art.category > 0
                 AND art.approved = 1
                 AND (art.frontpage = 1 OR art.featured = 1)
@@ -1194,10 +1164,7 @@ function doTPfrontpage()
 			LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
 			LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type!=3)
 			WHERE art.off = 0
-			AND ((art.pub_start = 0 AND art.pub_end = 0)
-			OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-			OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-			OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+			' . TPArticle::publicationFilter('art', $now) . '
 			AND art.featured = 1
 			AND art.approved = 1
 			LIMIT 1'
@@ -1352,10 +1319,7 @@ function doTPfrontpage()
 				ON var.id = art.category
 			WHERE art.off = 0
 			' . $artgroups . '
-			AND ((art.pub_start = 0 AND art.pub_end = 0)
-			OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-			OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-			OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+			' . TPArticle::publicationFilter('art', $now) . '
 			AND art.category > 0
 			AND art. approved = 1
 			AND (art.frontpage = 1 OR art. featured = 1)
@@ -1603,7 +1567,7 @@ function doTPfrontpage()
 			}
 			$can_manage = allowedTo('tp_blocks');
 
-			$blocks[$panels[$row['bar']]][$count[$panels[$row['bar']]]] = $set + [
+			$blocks[$panels[$row['bar']]][$count[$panels[$row['bar']]]] = [
 				'frame' => $row['frame'],
 				'title' => strip_tags($row['title'], '<center>'),
 				'type' => $tpBlock->getBlockType($row['type']),
@@ -1613,7 +1577,7 @@ function doTPfrontpage()
 				'lang' => $row['lang'],
 				'display' => $row['display'],
 				'can_manage' => $can_manage,
-			];
+			] + $tpBlock->filterDisplaySettings((int) $row['type'], (array) $set);
 
 			$count[$panels[$row['bar']]]++;
 		}
@@ -1621,14 +1585,18 @@ function doTPfrontpage()
 	}
 
 	if (count($fetch_articles) > 0) {
-		$fetchart = '(art.id=' . implode(' OR art.id=', $fetch_articles) . ')';
+		$fetchart = 'art.id IN ({array_int:articles})';
 	}
 	else {
 		$fetchart = '';
 	}
 
-	if (count($fetch_article_titles) > 0) {
-		$fetchtitles = '(art.category=' . implode(' OR art.category=', $fetch_article_titles) . ')';
+	if ($fetch_article_titles) {
+		$fetch_article_titles = array_values(array_intersect(array_map('intval', $fetch_article_titles), tp_searchable_article_categories()));
+	}
+
+	if ($fetch_article_titles) {
+		$fetchtitles = 'art.category IN ({array_int:categories})';
 	}
 	else {
 		$fetchtitles = '';
@@ -1646,20 +1614,20 @@ function doTPfrontpage()
 			FROM {db_prefix}tp_articles as art
 			LEFT JOIN {db_prefix}members AS mem ON (mem.id_member = art.author_id)
 			LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = art.author_id AND a.attachment_type !=3)
-			LEFT JOIN {db_prefix}tp_variables as var ON (var.id= art.category)
+			LEFT JOIN {db_prefix}tp_variables as var ON (var.id = art.category AND var.type = {string:category_type})
 			WHERE ' . $fetchart . '
 			AND art.off = 0
-			AND ((art.pub_start = 0 AND art.pub_end = 0)
-			OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-			OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-			OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+			' . TPArticle::publicationFilter('art', $now) . '
 			AND art.category > 0
 			AND art.approved = 1
-			AND art.category > 0 AND art.category < 9999'
+			AND art.category <= 9999',
+			['articles' => array_map('intval', $fetch_articles), 'category_type' => 'category']
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($article = $smcFunc['db_fetch_assoc']($request)) {
-				// allowed and all is well, go on with it.
+				if (!TPArticle::canViewListedArticle($article)) {
+					continue;
+				}
 				$context['TPortal']['blockarticles'][$article['id']] = TPArticle::withDisplayTitle($article);
 				$context['TPortal']['blockarticles'][$article['id']]['avatar'] = set_avatar_data(
 					[
@@ -1689,13 +1657,11 @@ function doTPfrontpage()
 			COALESCE(mem.real_name,art.author) as real_name FROM {db_prefix}tp_articles AS art
 			LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
 			WHERE ' . $fetchtitles . '
-			AND ((art.pub_start = 0 AND art.pub_end = 0)
-			OR (art.pub_start != 0 AND art.pub_start < ' . $now . ' AND art.pub_end = 0)
-			OR (art.pub_start = 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ')
-			OR (art.pub_start != 0 AND art.pub_end != 0 AND art.pub_end > ' . $now . ' AND art.pub_start < ' . $now . '))
+			' . TPArticle::publicationFilter('art', $now) . '
 			AND art.off = 0
 			AND art.category > 0
-			AND art.approved = 1'
+			AND art.approved = 1',
+			['categories' => $fetch_article_titles]
 		);
 
 		if (!isset($context['TPortal']['blockarticle_titles'])) {
@@ -1736,11 +1702,18 @@ function doTPfrontpage()
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
 				$icon = '';
 				if ($row['value5'] != -1 && $row['value2'] != '-1') {
+					$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
 					$mtype = substr($row['value3'], 0, 4);
 					$idtype = substr($row['value3'], 4);
 					if ($mtype != 'cats' && $mtype != 'arti' && $mtype != 'head' && $mtype != 'spac') {
 						$mtype = 'link';
 						$idtype = $row['value3'];
+						if (!TPIntegrate::canSeeMenuDestination($idtype)) {
+							continue;
+						}
+						if (strpos($idtype, '?') === 0) {
+							$idtype = $scripturl . $idtype;
+						}
 					}
 					if ($mtype == 'arti' && !empty($row['shortname'])) {
 						$idtype = $row['shortname'];
@@ -1789,12 +1762,6 @@ function doTPfrontpage()
 
 	$context['TPortal']['frontblocks'] = $blocks;
 
-	if (defined('WIRELESS') && WIRELESS) {
-		$context['TPortal']['single_article'] = false;
-		loadtemplate('TPwireless');
-		// decide what subtemplate
-		$context['sub_template'] = WIRELESS_PROTOCOL . '_tp_frontpage';
-	}
 }
 
 // TPortal side bar, left or right.
@@ -2039,14 +2006,6 @@ function tpSetupUpshrinks()
 			}
 			return array;
 		}
-		function inArray(value, array){
-			for(var x=0;x<array.length;x++){
-				if(array[x]==value){
-					return 1;
-				}
-			}
-			return 0;
-		}
 	// ]]></script>';
 
 	$panels = ['Left', 'Right', 'Top', 'Center', 'Lower', 'Bottom'];
@@ -2131,7 +2090,7 @@ function TPortal_rightbar()
 
 function TPortal_menubox()
 {
-	global $context, $smcFunc;
+	global $context, $smcFunc, $scripturl;
 
 	$context['TPortal']['menu'] = [];
 	$request = $smcFunc['db_query'](
@@ -2149,6 +2108,7 @@ function TPortal_menubox()
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			$icon = '';
 			if ($row['value5'] < 1) {
+				$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
 				$mtype = substr($row['value3'], 0, 4);
 				$idtype = substr($row['value3'], 4);
 				if ($mtype == 'menu') {
@@ -2157,6 +2117,12 @@ function TPortal_menubox()
 				elseif ($mtype != 'cats' && $mtype != 'arti' && $mtype != 'head' && $mtype != 'spac') {
 					$mtype = 'link';
 					$idtype = $row['value3'];
+					if (!TPIntegrate::canSeeMenuDestination($idtype)) {
+						continue;
+					}
+					if (strpos($idtype, '?') === 0) {
+						$idtype = $scripturl . $idtype;
+					}
 				}
 				if ($mtype == 'arti' && !empty($row['shortname'])) {
 					$idtype = $row['shortname'];
