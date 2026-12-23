@@ -2390,6 +2390,28 @@ function TPdlReplaceScreenshot($id)
 	}
 }
 
+// Remove related rows and detach additional files when downloads are deleted.
+function TPdlDeleteItemRecords(array $ids): bool
+{
+	global $smcFunc;
+
+	if (!$ids) {
+		return true;
+	}
+
+	$params = ['ids' => $ids, 'type' => 'dlitem', 'submission' => 'dl_not_approved'];
+
+	return $smcFunc['db_query']('', '
+			UPDATE {db_prefix}tp_dlmanager SET subitem = 0
+			WHERE subitem IN ({array_int:ids}) AND type = {string:type}', $params) !== false
+		&& $smcFunc['db_query']('', '
+			DELETE FROM {db_prefix}tp_dldata
+			WHERE item IN ({array_int:ids})', $params) !== false
+		&& $smcFunc['db_query']('', '
+			DELETE FROM {db_prefix}tp_variables
+			WHERE type = {string:submission} AND value5 IN ({array_int:ids})', $params) !== false;
+}
+
 function TPdlCleanupUnreferencedScreenshot($filename)
 {
 	global $context, $smcFunc;
@@ -3673,22 +3695,7 @@ function TPortalDLAdmin()
 		checkSession('get');
 		$context['TPortal']['dl_title'] = '<a href="' . $scripturl . '?action=tportal;sa=download;dl=admin">' . $txt['tp-dladmin'] . '</a>';
 		$cat = substr($admsub, 6);
-		// delete category and all item it's in
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			DELETE FROM {db_prefix}tp_dlmanager
-			WHERE type = {string:type}
-			AND category = {int:cat}',
-			['type' => 'dlitem', 'cat' => $cat]
-		);
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			DELETE FROM {db_prefix}tp_dlmanager
-			WHERE id = {int:cat} LIMIT 1',
-			['cat' => $cat]
-		);
+		TPdlDeleteCategory((int) $cat);
 		redirectexit('action=tportal;sa=download;dl=admin');
 	}
 	elseif (substr($admsub, 0, 8) == 'settings') {
@@ -4056,6 +4063,85 @@ function TPortalDLUser($item)
 	}
 	else {
 		redirectexit('action=tportal;sa=download;dl');
+	}
+}
+
+function TPdlDeleteCategory(int $category): void
+{
+	global $smcFunc, $txt;
+
+	isAllowedTo('tp_dlmanager');
+	if ($category < 1) {
+		return;
+	}
+
+	// Keep the category, its attached records and the reparenting changes in one transaction.
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $category) {
+		$request = $smcFunc['db_query']('', '
+			SELECT parent FROM {db_prefix}tp_dlmanager
+			WHERE id = {int:category} AND type = {string:type} LIMIT 1 FOR UPDATE',
+			['category' => $category, 'type' => 'dlcat']
+		);
+		if ($request === false) {
+			return false;
+		}
+		$row = $smcFunc['db_fetch_assoc']($request);
+		$smcFunc['db_free_result']($request);
+		if (!$row) {
+			return true;
+		}
+
+		// A negative category means that the download waits for approval.
+		$request = $smcFunc['db_query']('', '
+			SELECT id FROM {db_prefix}tp_dlmanager
+			WHERE type = {string:type} AND category IN ({array_int:categories}) FOR UPDATE',
+			['type' => 'dlitem', 'categories' => [$category, -$category]]
+		);
+		if ($request === false) {
+			return false;
+		}
+		$items = [];
+		while ($item = $smcFunc['db_fetch_assoc']($request)) {
+			$items[] = (int) $item['id'];
+		}
+		$smcFunc['db_free_result']($request);
+
+		$parent = (int) $row['parent'] === $category ? 0 : (int) $row['parent'];
+		// A corrupt direct parent-child cycle must not leave a child pointing at itself.
+		if ($parent > 0) {
+			$request = $smcFunc['db_query']('', '
+				SELECT parent FROM {db_prefix}tp_dlmanager
+				WHERE id = {int:parent} AND type = {string:type} LIMIT 1',
+				['parent' => $parent, 'type' => 'dlcat']
+			);
+			if ($request === false) {
+				return false;
+			}
+			$parentRow = $smcFunc['db_fetch_assoc']($request);
+			$smcFunc['db_free_result']($request);
+			if (!$parentRow || (int) $parentRow['parent'] === $category) {
+				$parent = 0;
+			}
+		}
+
+		return (!$items || ($smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_dlmanager
+				WHERE id IN ({array_int:items}) AND type = {string:type}
+					AND category IN ({array_int:categories})',
+				['items' => $items, 'type' => 'dlitem', 'categories' => [$category, -$category]]) !== false
+				&& $smcFunc['db_affected_rows']() === count($items) && TPdlDeleteItemRecords($items)))
+			&& $smcFunc['db_query']('', '
+				UPDATE {db_prefix}tp_dlmanager SET parent = {int:parent}
+				WHERE parent = {int:category} AND type = {string:type}',
+				['parent' => $parent, 'category' => $category, 'type' => 'dlcat']) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_dlmanager
+				WHERE id = {int:category} AND type = {string:type}',
+				['category' => $category, 'type' => 'dlcat']) !== false;
+	});
+
+	if (!$deleted) {
+		fatal_error($txt['tp-dl-delete-failed'], false);
 	}
 }
 
