@@ -211,7 +211,7 @@ class Article extends Base
 	{
 		$category = (int) $article['category'];
 
-		return $category > 0 && $category <= 9999
+		return $category > 0 && $category !== 9999
 			&& (int) $article['off'] === 0 && (int) $article['approved'] === 1
 			&& isset($article['value3']) && get_perm((string) $article['value3']);
 	}

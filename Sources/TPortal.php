@@ -479,7 +479,7 @@ function doTPpage()
 			}
 
 			// and for no category
-			if (($article['category'] < 1 || $article['category'] > 9999) && $shown == false) {
+			if (($article['category'] < 1 || $article['category'] == 9999) && $shown == false) {
 				TP_error($txt['tp-nocategory']);
 				$shown = true;
 			}
@@ -1620,7 +1620,7 @@ function doTPfrontpage()
 			' . TPArticle::publicationFilter('art', $now) . '
 			AND art.category > 0
 			AND art.approved = 1
-			AND art.category <= 9999',
+			AND art.category <> 9999',
 			['articles' => array_map('intval', $fetch_articles), 'category_type' => 'category']
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {

@@ -90,7 +90,7 @@ $tables = [
 			['name' => 'body', 'type' => ($db_type == 'mysql' ? 'longtext' : 'text'), 'default' => ($db_type == 'mysql' ? null : '')],
 			['name' => 'intro', 'type' => 'text', 'default' => ($db_type == 'mysql' ? null : '')],
 			['name' => 'useintro', 'type' => 'smallint', 'size' => 1, 'default' => 0, ],
-			['name' => 'category', 'type' => 'smallint', 'size' => 6, 'default' => 0, ],
+			['name' => 'category', 'type' => 'int', 'size' => 11, 'default' => 0, ],
 			['name' => 'frontpage', 'type' => 'smallint', 'size' => 1, 'default' => 0, ],
 			['name' => 'subject', 'type' => 'text', 'default' => ($db_type == 'mysql' ? null : '')],
 			['name' => 'author_id', 'type' => 'int', 'size' => 11, 'default' => 0, ],
@@ -1005,6 +1005,7 @@ function articleChanges()
 	global $smcFunc, $render, $db_type;
 
 	$columnsBefore = $smcFunc['db_list_columns']('{db_prefix}tp_articles', true);
+	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'category', ['name' => 'category', 'type' => 'int', 'size' => 11, 'default' => '0']);
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'parse', ['name' => 'parse', 'type' => 'smallint', 'size' => 6, 'default' => '0']);
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'ID_THEME', ['name' => 'id_theme', 'type' => 'smallint', 'size' => 6, 'default' => '0']);
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'authorID', ['name' => 'author_id', 'type' => 'int', 'size' => 11, 'default' => '0']);

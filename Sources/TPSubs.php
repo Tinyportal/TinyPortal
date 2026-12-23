@@ -947,6 +947,12 @@ function get_perm($perm, $moderate = '')
 function tp_searchable_article_categories()
 {
 	global $smcFunc;
+	static $visible = null;
+
+	// Several blocks and lists need this on the same page.
+	if ($visible !== null) {
+		return $visible;
+	}
 
 	$request = $smcFunc['db_query'](
 		'',
@@ -956,14 +962,16 @@ function tp_searchable_article_categories()
 	$categories = [];
 	while ($row = $smcFunc['db_fetch_assoc']($request)) {
 		$id = (int) $row['id'];
-		if ($id > 0 && $id <= 9999 && get_perm((string) $row['value3'])) {
+		if ($id > 0 && $id !== 9999 && get_perm((string) $row['value3'])) {
 			$categories[] = $id;
 		}
 	}
 	$smcFunc['db_free_result']($request);
 
 	// No real article category has this ID. Keep the SQL array non-empty.
-	return $categories ?: [0];
+	$visible = $categories ?: [0];
+
+	return $visible;
 }
 
 function tpsort($a, $b)
