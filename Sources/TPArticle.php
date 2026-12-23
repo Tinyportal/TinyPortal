@@ -272,62 +272,31 @@ function articleEditComment()
 
 function articleRate()
 {
-	global $context, $smcFunc;
+	global $context, $txt;
 
-	// rating is underway
-	if (isset($_POST['tp_article_rating_submit']) && $_POST['tp_article_type'] == 'article_rating') {
-		// check the session
-		checkSession('post');
-
-		$commenter = $context['user']['id'];
-		$article = $_POST['tp_article_id'];
-		// check if the article indeed exists
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT rating, voters FROM {db_prefix}tp_articles
-			WHERE id = {int:artid}',
-			['artid' => $article]
-		);
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			$row = $smcFunc['db_fetch_row']($request);
-			$smcFunc['db_free_result']($request);
-
-			$voters = [];
-			$ratings = [];
-			$voters = explode(',', $row[1]);
-			$ratings = explode(',', $row[0]);
-			// check if we haven't rated anyway
-			if (!in_array($context['user']['id'], $voters)) {
-				if ($row[0] != '') {
-					$new_voters = $row[1] . ',' . $context['user']['id'];
-					$new_ratings = $row[0] . ',' . $_POST['tp_article_rating'];
-				}
-				else {
-					$new_voters = $context['user']['id'];
-					$new_ratings = $_POST['tp_article_rating'];
-				}
-				// update ratings and raters
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_articles
-					SET rating = {string:rate} WHERE id = {int:artid}',
-					['rate' => $new_ratings, 'artid' => $article]
-				);
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_articles
-					SET voters = {string:vote}
-					WHERE id = {int:artid}',
-					['vote' => $new_voters, 'artid' => $article]
-				);
-			}
-			// go back to the article
-			redirectexit('page=' . $article);
-		}
+	if (!isset($_POST['tp_article_rating_submit']) || ($_POST['tp_article_type'] ?? '') !== 'article_rating') {
+		redirectexit();
 	}
+
+	checkSession('post');
+	require_once SOURCEDIR . '/TPSubs.php';
+	if (loadLanguage('TParticle') == false) {
+		loadLanguage('TParticle', 'english');
+	}
+
+	$article = (int) TPUtil::filter('tp_article_id', 'post', 'int');
+	$rating = tp_submitted_rating($_POST['tp_article_rating'] ?? null);
+	$target = $article > 0 ? (TPArticle::getInstance()->getArticle([$article])[0] ?? null) : null;
+	$options = $target === null ? [] : explode(',', (string) $target['options']);
+
+	// Only members can rate, and only articles that they can read and that allow ratings.
+	if ($context['user']['is_guest'] || $rating === null || $target === null || !TPArticle::canViewListedArticle($target)
+		|| !in_array('rating', $options, true) || !in_array('ratingallow', $options, true)) {
+		fatal_error($txt['tp-article-rating-not-allowed'], false);
+	}
+
+	tp_add_rating('tp_articles', $article, (int) $context['user']['id'], $rating);
+	redirectexit('page=' . $article);
 }
 
 function articleAttachment()

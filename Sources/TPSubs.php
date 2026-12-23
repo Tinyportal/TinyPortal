@@ -916,6 +916,42 @@ function TP_fetchprofile_areas2($member_id)
 	}
 }
 
+/**
+ * Validate a submitted rating against the configured star range.
+ */
+function tp_submitted_rating($value): ?int
+{
+	global $context;
+
+	$rating = is_string($value) || is_int($value)
+		? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => max(1, (int) ($context['TPortal']['maxstars'] ?? 5))]])
+		: false;
+
+	return $rating === false ? null : $rating;
+}
+
+/**
+ * Append both values in one query, only if this member has not already voted.
+ */
+function tp_add_rating(string $table, int $id, int $member, int $rating): void
+{
+	global $smcFunc;
+
+	if ($id < 1 || $member < 1 || !in_array($table, ['tp_articles', 'tp_dlmanager'], true)) {
+		return;
+	}
+
+	// Match a complete comma-delimited member ID on both MySQL and PostgreSQL.
+	$smcFunc['db_query']('', '
+		UPDATE {db_prefix}' . $table . '
+		SET rating = CASE WHEN COALESCE(rating, {string:empty}) = {string:empty} THEN {string:rating} ELSE CONCAT(rating, {string:comma}, {string:rating}) END,
+			voters = CASE WHEN COALESCE(voters, {string:empty}) = {string:empty} THEN {string:member} ELSE CONCAT(voters, {string:comma}, {string:member}) END
+		WHERE id = {int:id}
+			AND POSITION(CONCAT({string:comma}, {string:member}, {string:comma}) IN CONCAT({string:comma}, COALESCE(voters, {string:empty}), {string:comma})) = 0',
+		['empty' => '', 'comma' => ',', 'rating' => (string) $rating, 'member' => (string) $member, 'id' => $id]
+	);
+}
+
 function get_perm($perm, $moderate = '')
 {
 	global $context, $user_info;
