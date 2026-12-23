@@ -2521,13 +2521,22 @@ function tp_profile_download($memID)
 	}
 	$downloads_per_page = 20;
 	$max = 0;
+	// Other members only see approved uploads from categories that they can access.
+	$visibility = '';
+	$visibilityParams = [];
+	if (!allowedTo('tp_dlmanager') && (int) $memID !== (int) $context['user']['id']) {
+		dl_getcats();
+		$visibility = ' AND category > 0 AND category IN ({array_int:categories})';
+		$visibilityParams['categories'] = array_map('intval', array_keys($context['TPortal']['dl_allowed_cats'])) ?: [0];
+	}
+
 	// get all uploads
 	$request = $smcFunc['db_query'](
 		'',
 		'
 		SELECT COUNT(*) FROM {db_prefix}tp_dlmanager
-		WHERE author_id = {int:auth} AND type = {string:type}',
-		['auth' => $memID, 'type' => 'dlitem']
+		WHERE author_id = {int:auth} AND type = {string:type}' . $visibility,
+		['auth' => $memID, 'type' => 'dlitem'] + $visibilityParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
 	$max = $result[0];
@@ -2539,8 +2548,8 @@ function tp_profile_download($memID)
 		SELECT COUNT(*) FROM {db_prefix}tp_dlmanager
 		WHERE author_id = {int:auth}
 		AND type = {string:type}
-		AND category < 0',
-		['auth' => $memID, 'type' => 'dlitem']
+		AND category < 0' . $visibility,
+		['auth' => $memID, 'type' => 'dlitem'] + $visibilityParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
 	$max_approve = $result[0];
@@ -2559,9 +2568,9 @@ function tp_profile_download($memID)
 		SELECT id, name, category, downloads, views, created, filesize, rating, voters
 		FROM {db_prefix}tp_dlmanager
 		WHERE author_id = {int:auth}
-		AND type = {string:type}
+		AND type = {string:type}' . $visibility . '
 		ORDER BY {raw:sort} {raw:sorter} LIMIT {int:limit} OFFSET {int:start}',
-		['auth' => $memID,
+		$visibilityParams + ['auth' => $memID,
 			'type' => 'dlitem',
 			'sort' => $sorting,
 			'sorter' => $sortAscending ? 'ASC' : 'DESC',
@@ -2608,7 +2617,6 @@ function tp_profile_download($memID)
 				'approved' => $row['category'] > 0 ? '1' : '0',
 				'downloads' => $row['downloads'],
 				'catID' => abs($row['category']),
-				'category' => $row['category'],
 				'editlink' => $editlink,
 			];
 		}
