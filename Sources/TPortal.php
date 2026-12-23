@@ -696,7 +696,7 @@ function doTPpage()
 					$request = $smcFunc['db_query'](
 						'',
 						'
-						SELECT * FROM {db_prefix}tp_variables
+						SELECT id, value1, value2, value8 FROM {db_prefix}tp_variables
 						WHERE type = {string:type}',
 						['type' => 'category']
 					);
@@ -711,23 +711,7 @@ function doTPpage()
 					// setup the linkree
 					TPstrip_linktree();
 
-					// do the category have any parents?
-					$parents = [];
-					$parent = $context['TPortal']['article']['category'];
-					if (count($allcats) > 0) {
-						while ($parent != 0 && isset($allcats[$parent]['id'])) {
-							$parents[] = [
-								'id' => $allcats[$parent]['id'],
-								'name' => $allcats[$parent]['value1'],
-								'shortname' => !empty($allcats[$parent]['value8']) ? $allcats[$parent]['value8'] : $allcats[$parent]['id'],
-							];
-							$parent = $allcats[$parent]['value2'];
-						}
-					}
-					// make the linktree
-					$parts = array_reverse($parents, true);
-					// add to the linktree
-					foreach ($parts as $parent) {
+					foreach (tp_category_parents($context['TPortal']['article']['category'], $allcats) as $parent) {
 						TPadd_linktree($scripturl . '?cat=' . $parent['shortname'], $parent['name']);
 					}
 
@@ -762,6 +746,22 @@ function doTPpage()
 	return;
 }
 
+function tp_category_parents($category, array $allcats): array
+{
+	$parents = [];
+	while (!empty($category) && isset($allcats[$category]) && !isset($parents[$category])) {
+		$row = $allcats[$category];
+		$parents[$category] = [
+			'id' => $row['id'],
+			'name' => $row['value1'],
+			'shortname' => !empty($row['value8']) ? $row['value8'] : $row['id'],
+		];
+		$category = $row['value2'];
+	}
+
+	return array_reverse($parents);
+}
+
 function doTPcat()
 {
 	//return if not quite a category
@@ -783,8 +783,8 @@ function doTPcat()
 			'',
 			'
 			SELECT * FROM {db_prefix}tp_variables
-			WHERE ' . $catid . ' LIMIT 1',
-			['cat' => is_numeric($cat) ? (int) $cat : $cat]
+			WHERE ' . $catid . ' AND type = {string:type} LIMIT 1',
+			['cat' => is_numeric($cat) ? (int) $cat : $cat, 'type' => 'category']
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			$category = $smcFunc['db_fetch_assoc']($request);
@@ -810,7 +810,7 @@ function doTPcat()
 					$catsort = 'date';
 				}
 				$catsort_order = strtolower($options['sortorder'] ?? '') === 'asc' ? 'ASC' : 'DESC';
-				$max = empty($options['articlecount']) ? $context['TPortal']['frontpage_limit'] : $options['articlecount'];
+				$max = max(1, (int) (empty($options['articlecount']) ? $context['TPortal']['frontpage_limit'] : $options['articlecount']));
 				$start = $context['TPortal']['mystart'];
 
 				// some swapping to avoid compability issues
@@ -912,16 +912,16 @@ function doTPcat()
 				$request = $smcFunc['db_query'](
 					'',
 					'
-					SELECT cat.id, cat.value1, cat.value2, cat.value8, COUNT(art.id) as articlecount
+					SELECT cat.id, cat.value1, cat.value2, cat.value3, cat.value8, COUNT(art.id) as articlecount
 					FROM {db_prefix}tp_variables AS cat
-					LEFT JOIN {db_prefix}tp_articles AS art ON (art.category = cat.id)
-					WHERE cat.type = {string:type} GROUP BY art.category, cat.id, cat.value1, cat.value2, cat.value8',
+					LEFT JOIN {db_prefix}tp_articles AS art ON (art.category = cat.id AND art.off = 0 AND art.approved = 1' . TPArticle::publicationFilter('art', $now) . ')
+					WHERE cat.type = {string:type} GROUP BY cat.id, cat.value1, cat.value2, cat.value3, cat.value8',
 					['type' => 'category']
 				);
 				if ($smcFunc['db_num_rows']($request) > 0) {
 					while ($row = $smcFunc['db_fetch_assoc']($request)) {
 						// get any children
-						if ($row['value2'] == $cat) {
+						if ($row['value2'] == $category['id'] && $row['id'] != $category['id'] && get_perm((string) $row['value3'])) {
 							$context['TPortal']['category']['children'][] = $row;
 						}
 						$allcats[$row['id']] = $row;
@@ -959,24 +959,11 @@ function doTPcat()
 				// setup the linkree
 				TPstrip_linktree();
 
-				// do the category have any parents?
-				$parents = [];
-				$parent = $context['TPortal']['category']['value2'];
-
-				while ($parent != 0) {
-					$parents[] = [
-						'id' => $allcats[$parent],
-						'name' => $allcats[$parent]['value1'],
-						'shortname' => !empty($allcats[$parent]['value8']) ? $allcats[$parent]['value8'] : $allcats[$parent]['id'],
-					];
-					$parent = $allcats[$parent]['value2'];
-				}
-
-				// make the linktree
-				$parts = array_reverse($parents, true);
-				// add to the linktree
-				foreach ($parts as $parent) {
-					TPadd_linktree($scripturl . '?cat=' . $parent['shortname'], $parent['name']);
+				// add any parents to the linktree
+				foreach (tp_category_parents($context['TPortal']['category']['value2'], $allcats) as $parent) {
+					if ($parent['id'] != $category['id']) {
+						TPadd_linktree($scripturl . '?cat=' . $parent['shortname'], $parent['name']);
+					}
 				}
 
 				if (!empty($context['TPortal']['category']['value8'])) {
@@ -994,7 +981,7 @@ function doTPcat()
 							'id' => $value,
 							'name' => $allcats[$value]['value1'],
 							'shortname' => $allcats[$value]['value8'],
-							'selected' => $value == $cat ? true : false,
+							'selected' => $value == $category['id'],
 						];
 						$txt['catlist' . $value] = $allcats[$value]['value1'];
 					}
