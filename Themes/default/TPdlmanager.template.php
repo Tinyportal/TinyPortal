@@ -877,7 +877,7 @@ function template_tp_download_ranking_size($bytes)
 
 function template_tp_download_upload()
 {
-	global $context, $settings, $scripturl, $txt, $modSettings, $boardurl;
+	global $context, $settings, $scripturl, $txt, $boardurl;
 
 	$portal = $context['TPortal'];
 	$draft = $portal['dl_upload_draft'] ?? [];
@@ -1109,14 +1109,14 @@ function template_tp_download_upload()
 		echo '</select>';
 		$error('topic');
 		echo '</dd>';
-		if (allowedTo('admin_forum') && allowedTo('announce_topic')) {
+		if (allowedTo('admin_forum')) {
 			echo '
 							<dt>
 								<a href="', $scripturl, '?action=helpadmin;help=tp-dlcreatetopic_announce_desc" onclick="return reqOverlayDiv(this.href);"><span class="tptooltip" title="', $txt['help'], '"></span></a><label for="create_topic_announce">', $txt['tp-dlcreatetopic_announce'], '</label>
 							</dt>
 							<dd><input type="checkbox" id="create_topic_announce" name="create_topic_announce"', isset($draft['create_topic_announce']) ? ' checked' : '', '></dd>';
 		}
-		if (allowedTo('make_sticky') && !empty($modSettings['enableStickyTopics'])) {
+		if (allowedTo('make_sticky', array_keys($context['TPortal']['boards']), true)) {
 			echo '
 							<dt><label for="create_topic_sticky">', $txt['tp-dlcreatetopic_sticky'], '</label></dt>
 							<dd><input type="checkbox" id="create_topic_sticky" name="create_topic_sticky"', isset($draft['create_topic_sticky']) ? ' checked' : '', '></dd>';

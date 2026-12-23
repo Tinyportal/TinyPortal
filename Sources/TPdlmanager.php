@@ -536,7 +536,7 @@ function TPdlPrepareUpload(array $categories)
 
 function TPortalDLManager()
 {
-	global $txt, $scripturl, $boarddir, $boardurl, $context, $settings, $smcFunc, $sourcedir, $modSettings;
+	global $txt, $scripturl, $boarddir, $boardurl, $context, $settings, $smcFunc, $sourcedir;
 
 	// assume its the frontpage initially
 	$context['TPortal']['dlaction'] = 'main';
@@ -615,15 +615,15 @@ function TPortalDLManager()
 
 			// if all uploads needs to be approved: set category to -category , but not for dl admins
 			if ($context['TPortal']['dl_approve'] == '1' && !allowedTo('tp_dlmanager')) {
-				$category = $category - $category - $category;
+				$category = -$category;
 			}
 
 			// get the category access
 			$request = $smcFunc['db_query'](
 				'',
 				'
-				SELECT access FROM {db_prefix}tp_dlmanager WHERE id = {int:cat}',
-				['cat' => $category]
+				SELECT access FROM {db_prefix}tp_dlmanager WHERE id = {int:cat} AND type = {string:type}',
+				['cat' => abs($category), 'type' => 'dlcat']
 			);
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				$row = $smcFunc['db_fetch_assoc']($request);
@@ -632,6 +632,7 @@ function TPortalDLManager()
 			else {
 				$acc = '';
 			}
+			$smcFunc['db_free_result']($request);
 
 			$request = $smcFunc['db_insert'](
 				'INSERT',
@@ -656,10 +657,10 @@ function TPortalDLManager()
 				$announce = false;
 				$icon = 'xx';
 				// sticky and announce?
-				if (isset($draft['create_topic_sticky']) && !empty($modSettings['enableStickyTopics']) && allowedTo('make_sticky')) {
+				if (isset($draft['create_topic_sticky']) && allowedTo('make_sticky', (int) $draft['create_topic_board'])) {
 					$sticky = true;
 				}
-				if (isset($draft['create_topic_announce']) && allowedTo('admin_forum') && allowedTo('announce_topic')) {
+				if (isset($draft['create_topic_announce']) && allowedTo('admin_forum')) {
 					$announce = true;
 				}
 				$brd = (int) $draft['create_topic_board'];
