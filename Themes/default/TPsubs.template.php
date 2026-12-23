@@ -2232,8 +2232,13 @@ function article_comments($render = true)
 					<div class="tp_article_comment ' . ($context['TPortal']['article']['author_id'] != $comment['poster_id'] ? 'tp_owncomment' : 'tp_othercomment') . '">
 					<a id="comment' . $comment['id'] . '"></a>';
 				// can we edit the comment or are the owner of it?
-				if (allowedTo('tp_articles') || $comment['poster_id'] == $context['user']['id'] && !$context['user']['is_guest']) {
-					$data .= '<div class="floatright"><i><a class="active" href="' . $scripturl . '?action=tportal;sa=killcomment;comment=' . $comment['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '" onclick="javascript:return confirm(\'' . $txt['tp-confirmcommentdelete'] . '\')"><span>' . $txt['tp-delete'] . '</span></a></i></div>';
+				$ownComment = $comment['poster_id'] == $context['user']['id'] && !$context['user']['is_guest'];
+				if (allowedTo('tp_articles') || $ownComment) {
+					$data .= '<div class="floatright"><i>';
+					if (allowedTo('tp_articles') || (!empty($context['TPortal']['can_artcomment']) && in_array('commentallow', $context['TPortal']['article']['visual_options']))) {
+						$data .= '<a class="active" href="' . $scripturl . '?action=tportal;sa=editcomment;comment=' . $comment['id'] . '"><span>' . $txt['tp-edit'] . '</span></a> &nbsp; ';
+					}
+					$data .= '<a class="active" href="' . $scripturl . '?action=tportal;sa=killcomment;comment=' . $comment['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '" onclick="javascript:return confirm(\'' . $txt['tp-confirmcommentdelete'] . '\')"><span>' . $txt['tp-delete'] . '</span></a></i></div>';
 				}
 				// not a guest
 				if ($comment['poster_id'] > 0) {
