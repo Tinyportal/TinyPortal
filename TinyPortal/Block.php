@@ -28,6 +28,7 @@ class Block extends Base
 	private $blockBar = [];
 	private $blockPanel = [];
 	private $blockDefault = [];
+	private $activeBlocks = null;
 	private static $_instance = null;
 
 	public static function getInstance()
@@ -298,6 +299,11 @@ class Block extends Base
 
 	public function getActiveBlocks()
 	{
+		// Panels and the shoutbox can reuse the same list during this request.
+		if ($this->activeBlocks !== null) {
+			return $this->activeBlocks;
+		}
+
 		$blocks = [];
 
 		$request = $this->dB->db_query(
@@ -317,7 +323,7 @@ class Block extends Base
 
 		$this->dB->db_free_result($request);
 
-		return $blocks;
+		return $this->activeBlocks = $blocks;
 	}
 
 	public function getBlocks()
@@ -375,16 +381,19 @@ class Block extends Base
 
 	public function insertBlock($block_data)
 	{
+		$this->activeBlocks = null;
 		return self::insertSQL($block_data, $this->dBStructure, 'tp_blocks');
 	}
 
 	public function updateBlock($block_id, $block_data)
 	{
+		$this->activeBlocks = null;
 		return self::updateSQL($block_id, $block_data, $this->dBStructure, 'tp_blocks');
 	}
 
 	public function deleteBlock($block_id)
 	{
+		$this->activeBlocks = null;
 		return self::deleteSQL($block_id, 'tp_blocks');
 	}
 
