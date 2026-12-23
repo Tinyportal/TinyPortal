@@ -305,48 +305,6 @@ foreach ($tables as $table => $col) {
 					}
 				}
 			}
-			db_extend('extra');
-			if ($db_type == 'mysql' && version_compare($smcFunc['db_get_version'](), '5.6', '>=')) {
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search ON
-                            {db_prefix}tp_articles (subject, body)'
-					);
-				}
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search_subject\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search_subject ON
-                            {db_prefix}tp_articles (subject)'
-					);
-				}
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search_body\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search_body ON
-                            {db_prefix}tp_articles (body)'
-					);
-				}
-			}
 		}
 		elseif ($table == 'tp_blocks') {
 			$column = ['name' => 'settings', 'type' => 'text', 'default' => ($db_type == 'mysql' ? null : '')];
@@ -431,6 +389,9 @@ foreach ($tables as $table => $col) {
 	}
 	checkTextColumnNull($table);
 }
+
+// Both new installations and upgrades need the search indexes.
+addFulltextIndexes();
 
 updateDownloadIcons();
 
@@ -1011,6 +972,29 @@ function articleChanges()
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'body', ['name' => 'body', 'type' => ($db_type == 'mysql' ? 'longtext' : 'text'), 'default' => ($db_type == 'mysql' ? null : '')]);
 	if ($columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_articles', true)) {
 		$render .= 'Processed column definitions articles table<br>';
+	}
+}
+
+function addFulltextIndexes()
+{
+	global $smcFunc, $db_type;
+
+	if ($db_type != 'mysql') {
+		return;
+	}
+
+	db_extend('extra');
+	if (!version_compare($smcFunc['db_get_version'](), '5.6', '>=')) {
+		return;
+	}
+
+	// Use the index names to avoid trying to recreate an existing index.
+	$existing = $smcFunc['db_list_indexes']('{db_prefix}tp_articles');
+	foreach (['search' => 'subject, body', 'search_subject' => 'subject', 'search_body' => 'body'] as $name => $columns) {
+		if (!in_array($name, $existing, true)) {
+			$smcFunc['db_query']('', 'CREATE FULLTEXT INDEX {raw:name} ON {db_prefix}tp_articles ({raw:columns})',
+				['name' => $name, 'columns' => $columns]);
+		}
 	}
 }
 
