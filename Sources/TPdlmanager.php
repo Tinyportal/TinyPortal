@@ -168,6 +168,41 @@ function TPdlmanager_init()
 	}
 }
 
+// Walk each ancestor only once, even when old data contains a cycle or missing parent.
+function TPdlCategoryParents($category, array $categories, int $exclude = 0): array
+{
+	$parents = [];
+	$category = (int) $category;
+	while ($category > 0 && $category !== $exclude && isset($categories[$category]) && !isset($parents[$category])) {
+		$parents[$category] = [
+			'id' => $category,
+			'name' => $categories[$category]['name'],
+			'parent' => (int) $categories[$category]['parent'],
+		];
+		$category = (int) $categories[$category]['parent'];
+	}
+
+	return array_reverse($parents);
+}
+
+function TPdlCategoryTree(): array
+{
+	global $smcFunc;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id, name, parent FROM {db_prefix}tp_dlmanager
+		WHERE type = {string:type}',
+		['type' => 'dlcat']
+	);
+	$categories = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$categories[$row['id']] = $row;
+	}
+	$smcFunc['db_free_result']($request);
+
+	return $categories;
+}
+
 /**
  * Resolve an existing regular file within a configured storage directory.
  */
@@ -1499,34 +1534,10 @@ function TPortalDLManager()
 		// construct a pageindex
 		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=download;dl=cat' . $currentcat . $currsorting, $mystart, $rows2, $downloads_per_page);
 
-		// check backwards for parents
-		$done = 0;
-		$context['TPortal']['parents'] = [];
-		while ($catparent > 0 || $done < 2) {
-			if (!empty($context['TPortal']['cats'][$catparent])) {
-				$context['TPortal']['parents'][] = [
-					'id' => $catparent,
-					'name' => $context['TPortal']['cats'][$catparent]['name'],
-					'parent' => $context['TPortal']['cats'][$catparent]['parent']
-				];
-				$catparent = $context['TPortal']['cats'][$catparent]['parent'];
-			}
-			else {
-				$catparent = 0;
-			}
-
-			if ($catparent == 0) {
-				$done++;
-			}
-		}
-
-		// make the linktree
-		if (sizeof($context['TPortal']['parents']) > 0) {
-			$parts = array_reverse($context['TPortal']['parents']);
-			// add to the linktree
-			foreach ($parts as $par) {
-				TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $par['id'], $par['name']);
-			}
+		// Add any parents to the linktree, excluding the current category if it is in a cycle.
+		$context['TPortal']['parents'] = TPdlCategoryParents($catparent, $context['TPortal']['cats'], (int) $currentcat);
+		foreach ($context['TPortal']['parents'] as $par) {
+			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $par['id'], $par['name']);
 		}
 		// add to the linktree
 		TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $currentcat, $currentname);
@@ -1535,10 +1546,11 @@ function TPortalDLManager()
 	// DLmanager item page
 	elseif ($context['TPortal']['dlaction'] == 'item') {
 		//fetch the category
-		$cat = $context['TPortal']['dlcat'];
+		$cat = abs((int) $context['TPortal']['dlcat']);
 		$context['TPortal']['dlcats'] = [];
 		$catname = '';
 		$catdesc = '';
+		$catparent = 0;
 
 		$request = $smcFunc['db_query'](
 			'',
@@ -1551,10 +1563,8 @@ function TPortalDLManager()
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$catshortname = $row['link'];
 				$catname = $row['name'];
 				$catparent = $row['parent'];
-				$firstparent = $row['parent'];
 
 				// check if you are allowed in here
 				$show = get_perm($row['access'], 'tp_dlmanager');
@@ -1568,39 +1578,10 @@ function TPortalDLManager()
 		// set the title
 		$context['TPortal']['dl_title'] = $catname;
 
-		$context['TPortal']['parents'] = [];
-		// check backwards for parents
-		$done = 0;
-		while ($catparent > 0 || $done < 2) {
-			if (!empty($context['TPortal']['cats'][$catparent])) {
-				$context['TPortal']['parents'][] = [
-					'id' => $catparent,
-					'shortname' => $catshortname,
-					'name' => $context['TPortal']['cats'][$catparent]['name'],
-					'parent' => $context['TPortal']['cats'][$catparent]['parent']
-				];
-				$catparent = $context['TPortal']['cats'][$catparent]['parent'];
-			}
-			else {
-				$catparent = 0;
-			}
-			if ($catparent == 0) {
-				$done++;
-			}
-		}
-
-		// make the linktree
-		if (sizeof($context['TPortal']['parents']) > 0) {
-			$parts = array_reverse($context['TPortal']['parents'], true);
-			// add to the linktree
-			foreach ($parts as $parent) {
-				if (!empty($parent['shortname'])) {
-					TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=' . $parent['shortname'], $parent['name']);
-				}
-				else {
-					TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $parent['id'], $parent['name']);
-				}
-			}
+		// Add each parent once, using its own category ID.
+		$context['TPortal']['parents'] = TPdlCategoryParents($catparent, $context['TPortal']['cats'], $cat);
+		foreach ($context['TPortal']['parents'] as $parent) {
+			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $parent['id'], $parent['name']);
 		}
 
 		// fetch the item data
@@ -3089,14 +3070,26 @@ function TPortalDLAdmin()
 				}
 			}
 			elseif (substr($what, 0, 14) == 'dladmin_parent') {
-				$id = substr($what, 14);
+				$id = (int) substr($what, 14);
+				if (!is_string($value) || !ctype_digit($value)) {
+					continue;
+				}
+				$parent = (int) $value;
+				$categories = TPdlCategoryTree();
+				// Never attach a category to itself, a descendant, a missing parent or an existing cycle.
+				$parents = TPdlCategoryParents($parent, $categories);
+				if (!isset($categories[$id]) || ($parent > 0 && (!isset($categories[$parent])
+					|| !$parents || $parents[0]['parent'] !== 0
+					|| in_array($id, array_column($parents, 'id'), true)))) {
+					continue;
+				}
 				$smcFunc['db_query'](
 					'',
 					'
 					UPDATE {db_prefix}tp_dlmanager
 					SET parent = {int:parent}
-					WHERE id = {int:item}',
-					['parent' => $value, 'item' => $id]
+					WHERE id = {int:item} AND type = {string:type}',
+					['parent' => $parent, 'item' => $id, 'type' => 'dlcat']
 				);
 			}
 			elseif (substr($what, 0, 15) == 'dladmin_subitem') {
@@ -3447,7 +3440,7 @@ function TPortalDLAdmin()
 		}
 	}
 	elseif (substr($admsub, 0, 3) == 'cat') {
-		$cat = substr($admsub, 3);
+		$cat = (int) substr($admsub, 3);
 		[$dlsort, $dlsort_way] = tp_prepare_download_admin_sort('admincat' . $cat);
 		// get the parent first
 		$request = $smcFunc['db_query'](
@@ -3459,14 +3452,14 @@ function TPortalDLAdmin()
 			AND id = {int:item}',
 			['type' => 'dlcat', 'item' => $cat]
 		);
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			$row = $smcFunc['db_fetch_assoc']($request);
-			$catparent = abs($row['parent']);
-			$catname = $row['name'];
-			$catshortname = $row['link'];
-			$context['TPortal']['dl_admin_category_name'] = $catname;
-			$smcFunc['db_free_result']($request);
+		$row = $smcFunc['db_fetch_assoc']($request);
+		$smcFunc['db_free_result']($request);
+		if (!$row) {
+			redirectexit('action=tportal;sa=download;dl=admin');
 		}
+		$catparent = abs((int) $row['parent']);
+		$catname = $row['name'];
+		$context['TPortal']['dl_admin_category_name'] = $catname;
 		// Fetch files in the chosen order, using the ID to break ties.
 		$request = $smcFunc['db_query'](
 			'',
@@ -3550,26 +3543,10 @@ function TPortalDLAdmin()
 			}
 			$smcFunc['db_free_result']($request);
 		}
-		// check to see if its child
-		$parents = [];
-		while ($catparent > 0) {
-			$parents[$catparent] = [
-				'id' => $catparent,
-				'name' => $context['TPortal']['linkcats'][$catparent]['name'],
-				'parent' => $context['TPortal']['linkcats'][$catparent]['parent']
-			];
-			$catparent = $context['TPortal']['linkcats'][$catparent]['parent'];
-		}
-
-		// make the linktree
+		// Make the linktree without walking a cyclic or missing parent forever.
 		TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admin', $txt['tp-dladmin']);
-
-		if (isset($parents)) {
-			$parts = array_reverse($parents, true);
-			// add to the linktree
-			foreach ($parts as $parent) {
-				TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $parent['id'], $parent['name']);
-			}
+		foreach (TPdlCategoryParents($catparent, $context['TPortal']['linkcats'], $cat) as $parent) {
+			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $parent['id'], $parent['name']);
 		}
 		// add to the linktree
 		TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $cat, $catname);
@@ -3832,25 +3809,10 @@ function TPortalDLAdmin()
 			else {
 				$context['TPortal']['admcurrent']['member'] = '-' . $txt['guest_title'] . '-';
 			}
-			// check to see if its child
-			$parents = [];
-			while ($catparent > 0) {
-				$parents[$catparent] = [
-					'id' => $catparent,
-					'name' => $context['TPortal']['linkcats'][$catparent]['name'],
-					'parent' => $context['TPortal']['linkcats'][$catparent]['parent']
-				];
-				$catparent = $context['TPortal']['linkcats'][$catparent]['parent'];
-			}
-			// make the linktree
+			// Make the linktree, including the category of a pending item.
 			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admin', $txt['tp-downloads']);
-
-			if (isset($parents)) {
-				$parts = array_reverse($parents, true);
-				// add to the linktree
-				foreach ($parts as $parent) {
-					TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $parent['id'], $parent['name']);
-				}
+			foreach (TPdlCategoryParents(abs((int) $catparent), $context['TPortal']['linkcats']) as $parent) {
+				TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $parent['id'], $parent['name']);
 			}
 			// add to the linktree
 			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=adminitem' . $item, $itemname);
