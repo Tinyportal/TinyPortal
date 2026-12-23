@@ -1553,7 +1553,7 @@ function doTPfrontpage()
 					$fetch_articles[] = $row['body'];
 				}
 			}
-			elseif ($row['type'] == 9) {
+			elseif ($row['type'] == 9 || $row['type'] == 16) {
 				$test_menubox = true;
 			}
 			elseif ($row['type'] == 19) {
@@ -1631,11 +1631,11 @@ function doTPfrontpage()
 				$context['TPortal']['blockarticles'][$article['id']] = TPArticle::withDisplayTitle($article);
 				$context['TPortal']['blockarticles'][$article['id']]['avatar'] = set_avatar_data(
 					[
-						'avatar' => isset($row['avatar']) ? $row['avatar'] : '',
-						'email' => isset($row['email_address']) ? $row['email_address'] : '',
-						'filename' => !empty($row['filename']) ? $row['filename'] : '',
-						'id_attach' => isset($row['id_attach']) ? $row['id_attach'] : '',
-						'attachment_type' => isset($row['attachment_type']) ? $row['attachment_type'] : '',
+						'avatar' => $article['avatar'] ?? '',
+						'email' => $article['email_address'] ?? '',
+						'filename' => !empty($article['filename']) ? $article['filename'] : '',
+						'id_attach' => $article['id_attach'] ?? 0,
+						'attachment_type' => $article['attachment_type'] ?? 0,
 					]
 				)['image'];
 
@@ -1685,71 +1685,7 @@ function doTPfrontpage()
 
 	// get menubox items
 	if (isset($test_menubox)) {
-		$context['TPortal']['menu'] = [];
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT var.*, art.shortname, cat.value8 as catshort
-			FROM {db_prefix}tp_variables as var
-			LEFT JOIN {db_prefix}tp_articles AS art ON substring(var.value3,5) = art.id
-			LEFT JOIN {db_prefix}tp_variables AS cat ON substring(var.value3,5) = cat.id
-			WHERE var.type = {string:type}
-			ORDER BY value5 ASC',
-			['type' => 'menubox']
-		);
-
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$icon = '';
-				if ($row['value5'] != -1 && $row['value2'] != '-1') {
-					$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
-					$mtype = substr($row['value3'], 0, 4);
-					$idtype = substr($row['value3'], 4);
-					if ($mtype != 'cats' && $mtype != 'arti' && $mtype != 'head' && $mtype != 'spac') {
-						$mtype = 'link';
-						$idtype = $row['value3'];
-						if (!TPIntegrate::canSeeMenuDestination($idtype)) {
-							continue;
-						}
-						if (strpos($idtype, '?') === 0) {
-							$idtype = $scripturl . $idtype;
-						}
-					}
-					if ($mtype == 'arti' && !empty($row['shortname'])) {
-						$idtype = $row['shortname'];
-					}
-					if ($mtype == 'cats' && !empty($row['catshort'])) {
-						$idtype = $row['catshort'];
-					}
-					if ($mtype == 'cats' && isset($context['TPortal']['article_categories']['icon'][$idtype])) {
-						$icon = $context['TPortal']['article_categories']['icon'][$idtype];
-					}
-
-					if ($mtype == 'head') {
-						$mtype = 'head';
-						$idtype = $row['value1'];
-					}
-
-					$menupos = $row['value5'];
-
-					$context['TPortal']['menu'][$row['subtype2']][] = [
-						'id' => $row['id'],
-						'menuID' => $row['subtype2'],
-						'name' => $row['value1'],
-						'pos' => $menupos,
-						'type' => $mtype,
-						'IDtype' => $idtype,
-						'off' => '0',
-						'sub' => $row['value4'],
-						'icon' => $icon,
-						'newlink' => $row['value2'],
-						'menuicon' => $row['value8'],
-						'sitemap' => (in_array($row['id'], $context['TPortal']['sitemap'])) ? true : false,
-					];
-				}
-			}
-			$smcFunc['db_free_result']($request);
-		}
+		TPortal_menubox();
 	}
 
 	// check the panels
@@ -1916,8 +1852,12 @@ function TPortal_panel($side)
 		$flowsub++;
 	}
 
-	// the upshrink routine for blocks
-	// echo '</div>
+	// the upshrink routine for blocks, needed once per page
+	static $togglePrinted = false;
+	if ($togglePrinted) {
+		return;
+	}
+	$togglePrinted = true;
 	echo '<script type="text/javascript"><!-- // --><![CDATA[
 				function toggle( targetId )
 				{
@@ -2092,70 +2032,93 @@ function TPortal_menubox()
 {
 	global $context, $smcFunc, $scripturl;
 
+	// The front panel and the side panels can both contain menus.
+	if (isset($context['TPortal']['menu'])) {
+		return;
+	}
+
 	$context['TPortal']['menu'] = [];
 	$request = $smcFunc['db_query'](
 		'',
 		'
-        SELECT var.*, art.shortname, cat.value8 as catshort
-        FROM {db_prefix}tp_variables as var
-		LEFT JOIN {db_prefix}tp_articles AS art ON substring(var.value3,5) = art.id
-		LEFT JOIN {db_prefix}tp_variables AS cat ON substring(var.value3,5) = cat.id
-        WHERE var.type = {string:type}
-        ORDER BY var.subtype + 0 ASC',
+		SELECT id, value1, value2, value3, value4, value5, value8, value9, subtype, subtype2
+		FROM {db_prefix}tp_variables
+		WHERE type = {string:type} AND value5 < 1',
 		['type' => 'menubox']
 	);
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$icon = '';
-			if ($row['value5'] < 1) {
-				$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
-				$mtype = substr($row['value3'], 0, 4);
-				$idtype = substr($row['value3'], 4);
-				if ($mtype == 'menu') {
-					continue;
-				}
-				elseif ($mtype != 'cats' && $mtype != 'arti' && $mtype != 'head' && $mtype != 'spac') {
-					$mtype = 'link';
-					$idtype = $row['value3'];
-					if (!TPIntegrate::canSeeMenuDestination($idtype)) {
-						continue;
-					}
-					if (strpos($idtype, '?') === 0) {
-						$idtype = $scripturl . $idtype;
-					}
-				}
-				if ($mtype == 'arti' && !empty($row['shortname'])) {
-					$idtype = $row['shortname'];
-				}
-				if ($mtype == 'cats' && !empty($row['catshort'])) {
-					$idtype = $row['catshort'];
-				}
-				if ($mtype == 'cats' && isset($context['TPortal']['article_categories']['icon'][$idtype])) {
-					$icon = $context['TPortal']['article_categories']['icon'][$idtype];
-				}
-				if ($mtype == 'head') {
-					$mtype = 'head';
-					$idtype = $row['value1'];
-				}
-				$menupos = $row['value5'];
+	$items = [];
+	$linked = ['arti' => [], 'cats' => []];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$type = substr((string) $row['value3'], 0, 4);
+		// These belong to the SMF menu.
+		if ($type === 'menu') {
+			continue;
+		}
+		if (isset($linked[$type]) && (int) substr($row['value3'], 4) > 0) {
+			$linked[$type][] = (int) substr($row['value3'], 4);
+		}
+		$items[] = $row;
+	}
+	$smcFunc['db_free_result']($request);
 
-				$context['TPortal']['menu'][$row['subtype2']][] = [
-					'id' => $row['id'],
-					'menuID' => $row['subtype2'],
-					'name' => $row['value1'],
-					'pos' => $menupos,
-					'type' => $mtype,
-					'IDtype' => $idtype,
-					'off' => '0',
-					'sub' => $row['value4'],
-					'icon' => $icon,
-					'newlink' => $row['value2'],
-					'menuicon' => $row['value8'],
-					'sitemap' => (in_array($row['id'], $context['TPortal']['sitemap'])) ? true : false,
-				];
+	usort($items, static function ($a, $b) {
+		return ((int) $a['subtype'] <=> (int) $b['subtype']) ?: ((int) $a['id'] <=> (int) $b['id']);
+	});
+
+	// Look up the short names by ID, instead of scanning both tables for every menu item.
+	$shortnames = ['arti' => [], 'cats' => []];
+	foreach (['arti' => 'SELECT id, shortname FROM {db_prefix}tp_articles WHERE id IN ({array_int:ids})',
+		'cats' => 'SELECT id, value8 AS shortname FROM {db_prefix}tp_variables WHERE id IN ({array_int:ids}) AND type = {string:category}'] as $type => $query) {
+		if ($linked[$type]) {
+			$request = $smcFunc['db_query']('', $query, ['ids' => array_unique($linked[$type]), 'category' => 'category']);
+			while ($row = $smcFunc['db_fetch_assoc']($request)) {
+				$shortnames[$type][$row['id']] = $row['shortname'];
+			}
+			$smcFunc['db_free_result']($request);
+		}
+	}
+
+	foreach ($items as $row) {
+		$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
+		$mtype = substr((string) $row['value3'], 0, 4);
+		$idtype = substr((string) $row['value3'], 4);
+		$icon = '';
+		if ($mtype == 'arti' || $mtype == 'cats') {
+			if (!empty($shortnames[$mtype][(int) $idtype])) {
+				$idtype = $shortnames[$mtype][(int) $idtype];
+			}
+			if ($mtype == 'cats' && isset($context['TPortal']['article_categories']['icon'][$idtype])) {
+				$icon = $context['TPortal']['article_categories']['icon'][$idtype];
 			}
 		}
-		$smcFunc['db_free_result']($request);
+		elseif ($mtype == 'head') {
+			$idtype = $row['value1'];
+		}
+		elseif ($mtype != 'spac') {
+			$mtype = 'link';
+			$idtype = (string) $row['value3'];
+			if (!TPIntegrate::canSeeMenuDestination($idtype)) {
+				continue;
+			}
+			if (strpos($idtype, '?') === 0) {
+				$idtype = $scripturl . $idtype;
+			}
+		}
+
+		$context['TPortal']['menu'][$row['subtype2']][] = [
+			'id' => $row['id'],
+			'menuID' => $row['subtype2'],
+			'name' => $row['value1'],
+			'pos' => $row['value5'],
+			'type' => $mtype,
+			'IDtype' => $idtype,
+			'off' => '0',
+			'sub' => $row['value4'],
+			'icon' => $icon,
+			'newlink' => $row['value2'],
+			'menuicon' => $row['value8'],
+			'sitemap' => in_array($row['id'], $context['TPortal']['sitemap']),
+		];
 	}
 }
 
