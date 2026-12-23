@@ -454,27 +454,46 @@ class Article extends Base
 	public function toggleColumnArticle($article_id, $column)
 	{
 		// We can only toggle certain fields so check that the column is in the list
-		if (in_array($column, ['off', 'locked', 'sticky', 'frontpage', 'featured'])) {
-			if ($article_id > 0) {
-				$this->dB->db_query(
-					'',
-					'
-                        UPDATE {db_prefix}tp_articles
-                        SET {raw:column} =
-                        (
-                            SELECT CASE WHEN tpa.{raw:column} = 1 THEN 0 ELSE 1 END
-                            FROM ( SELECT * FROM {db_prefix}tp_articles ) AS tpa
-                            WHERE tpa.id = {int:id}
-                            LIMIT 1
-                        )
-                        WHERE id = {int:id}',
-					[
-						'id' => $article_id,
-						'column' => $column
-					]
-				);
-			}
+		if ($article_id < 1 || !in_array($column, ['off', 'locked', 'sticky', 'frontpage', 'featured'], true)) {
+			return;
 		}
+
+		if ($column === 'featured') {
+			// Do not clear the current featured article if the requested article does not exist.
+			$request = $this->dB->db_query(
+				'',
+				'SELECT id FROM {db_prefix}tp_articles WHERE id = {int:id} LIMIT 1',
+				['id' => $article_id]
+			);
+			$exists = $this->dB->db_num_rows($request) > 0;
+			$this->dB->db_free_result($request);
+			if (!$exists) {
+				return;
+			}
+
+			// Only one article can be featured, so clear the previous one in the same query.
+			$this->dB->db_query(
+				'',
+				'
+                UPDATE {db_prefix}tp_articles
+                SET featured = CASE WHEN id = {int:id} AND featured <> 1 THEN 1 ELSE 0 END
+                WHERE id = {int:id} OR featured = 1',
+				['id' => $article_id]
+			);
+			return;
+		}
+
+		$this->dB->db_query(
+			'',
+			'
+            UPDATE {db_prefix}tp_articles
+            SET {raw:column} = CASE WHEN {raw:column} = 1 THEN 0 ELSE 1 END
+            WHERE id = {int:id}',
+			[
+				'id' => $article_id,
+				'column' => $column
+			]
+		);
 	}
 
 	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null)
