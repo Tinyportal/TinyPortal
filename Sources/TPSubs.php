@@ -265,49 +265,10 @@ function TP_article_categories($use_sorted = false)
 				'lowerpanel' => '0',
 				'bottompanel' => '0',
 			];
-			$opts = explode('|', $row['value7']);
-			foreach ($opts as $op => $val) {
-				if (substr($val, 0, 7) == 'layout=') {
-					$options['layout'] = substr($val, 7);
-				}
-				elseif (substr($val, 0, 6) == 'width=') {
-					$options['width'] = substr($val, 6);
-				}
-				elseif (substr($val, 0, 5) == 'cols=') {
-					$options['cols'] = substr($val, 5);
-				}
-				elseif (substr($val, 0, 5) == 'sort=') {
-					$options['sort'] = substr($val, 5);
-				}
-				elseif (substr($val, 0, 10) == 'sortorder=') {
-					$options['sortorder'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 10) == 'showchild=') {
-					$options['showchild'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 13) == 'articlecount=') {
-					$options['articlecount'] = substr($val, 13);
-				}
-				elseif (substr($val, 0, 10) == 'catlayout=') {
-					$options['catlayout'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 10) == 'leftpanel=') {
-					$options['leftpanel'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 11) == 'rightpanel=') {
-					$options['rightpanel'] = substr($val, 11);
-				}
-				elseif (substr($val, 0, 9) == 'toppanel=') {
-					$options['toppanel'] = substr($val, 9);
-				}
-				elseif (substr($val, 0, 12) == 'bottompanel=') {
-					$options['bottompanel'] = substr($val, 12);
-				}
-				elseif (substr($val, 0, 11) == 'centerpanel=') {
-					$options['centerpanel'] = substr($val, 11);
-				}
-				elseif (substr($val, 0, 11) == 'lowerpanel=') {
-					$options['lowerpanel'] = substr($val, 11);
+			foreach (explode('|', (string) $row['value7']) as $val) {
+				[$option, $optionValue] = explode('=', $val, 2) + [1 => null];
+				if ($optionValue !== null && isset($options[$option])) {
+					$options[$option] = $optionValue;
 				}
 			}
 
@@ -325,24 +286,9 @@ function TP_article_categories($use_sorted = false)
 					'parent' => $row['value2'],
 					'access' => $row['value3'],
 					'icon' => $row['value4'],
-					'totalfiles' => !empty($total[$row['id']][0]) ? $total[$row['id']][0] : 0,
-					'children' => !empty($total2[$row['id']][0]) ? $total2[$row['id']][0] : 0,
-					'options' => [
-						'layout' => $options['layout'],
-						'catlayout' => $options['catlayout'],
-						'width' => $options['width'],
-						'cols' => $options['cols'],
-						'sort' => $options['sort'],
-						'sortorder' => $options['sortorder'],
-						'showchild' => $options['showchild'],
-						'articlecount' => $options['articlecount'],
-						'leftpanel' => $options['leftpanel'],
-						'rightpanel' => $options['rightpanel'],
-						'toppanel' => $options['toppanel'],
-						'bottompanel' => $options['bottompanel'],
-						'centerpanel' => $options['centerpanel'],
-						'lowerpanel' => $options['lowerpanel'],
-					],
+					'totalfiles' => (int) ($total[$row['id']] ?? 0),
+					'children' => (int) ($total2[$row['id']] ?? 0),
+					'options' => $options,
 				];
 				$context['TPortal']['catnames'][$row['id']] = $row['value1'];
 				$context['TPortal']['categories_shortname'][$row['id']] = !empty($row['value8']) ? $row['value8'] : $row['id'];
