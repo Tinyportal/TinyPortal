@@ -1176,52 +1176,8 @@ function articleAjax()
 	}
 	elseif (isset($_GET['catdelete'])) {
 		checksession('get');
-		$what = is_numeric($_GET['catdelete']) ? $_GET['catdelete'] : '0';
-		if ($what > 0) {
-			// first get info
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT id, value2 FROM {db_prefix}tp_variables
-				WHERE id = {int:varid} LIMIT 1',
-				['varid' => $what]
-			);
-			$row = $smcFunc['db_fetch_assoc']($request);
-			$smcFunc['db_free_result']($request);
-
-			$newcat = !empty($row['value2']) ? $row['value2'] : 0;
-
-			$smcFunc['db_query'](
-				'',
-				'
-				UPDATE {db_prefix}tp_variables
-				SET value2 = {string:val2}
-				WHERE value2 = {string:varid}',
-				[
-					'val2' => $newcat, 'varid' => $what
-				]
-			);
-
-			$smcFunc['db_query'](
-				'',
-				'
-				DELETE FROM {db_prefix}tp_variables
-				WHERE id = {int:varid}',
-				['varid' => $what]
-			);
-			$smcFunc['db_query'](
-				'',
-				'
-				UPDATE {db_prefix}tp_articles
-				SET category = {int:cat}
-				WHERE category = {int:catid}',
-				['cat' => $newcat, 'catid' => $what]
-			);
-			redirectexit('action=tpadmin;sa=categories');
-		}
-		else {
-			redirectexit('action=tpadmin;sa=categories');
-		}
+		tp_delete_article_category((int) TPUtil::filter('catdelete', 'get', 'int'));
+		redirectexit('action=tpadmin;sa=categories');
 	}
 	elseif (isset($_GET['artdelete'])) {
 		checksession('get');
@@ -1265,4 +1221,53 @@ function articleAjax()
 	}
 
 	unset($tpArticle);
+}
+
+/**
+ * Delete only article categories and move their contents to the parent category.
+ */
+function tp_delete_article_category(int $category): void
+{
+	global $smcFunc, $txt;
+
+	if ($category < 1) {
+		return;
+	}
+
+	require_once SOURCEDIR . '/TPSubs.php';
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $category) {
+		// Validate and lock the category before moving any children or articles.
+		$request = $smcFunc['db_query']('', '
+			SELECT value2 FROM {db_prefix}tp_variables
+			WHERE id = {int:category} AND type = {string:type} LIMIT 1 FOR UPDATE',
+			['category' => $category, 'type' => 'category']
+		);
+		if ($request === false) {
+			return false;
+		}
+		$row = $smcFunc['db_fetch_assoc']($request);
+		$smcFunc['db_free_result']($request);
+		if (!$row) {
+			return true;
+		}
+
+		$parent = (int) $row['value2'] === $category ? 0 : (int) $row['value2'];
+		$params = ['category' => $category, 'category_text' => (string) $category, 'parent' => $parent, 'parent_text' => (string) $parent, 'type' => 'category'];
+
+		return $smcFunc['db_query']('', '
+				UPDATE {db_prefix}tp_variables
+				SET value2 = {string:parent_text}
+				WHERE value2 = {string:category_text} AND type = {string:type}', $params) !== false
+			&& $smcFunc['db_query']('', '
+				UPDATE {db_prefix}tp_articles
+				SET category = {int:parent}
+				WHERE category = {int:category}', $params) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_variables
+				WHERE id = {int:category} AND type = {string:type}', $params) !== false;
+	});
+
+	if (!$deleted) {
+		fatal_error($txt['tp-delete-failed'], false);
+	}
 }
