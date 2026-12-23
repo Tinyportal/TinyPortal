@@ -47,12 +47,12 @@ class Integrate
 			}
 		}
 
-		// We need to load our autoloader outside of the main function
+		// Set up TinyPortal independently of other mods using the SMF compatibility flag.
 		if (!defined('SMF_BACKWARDS_COMPAT')) {
 			define('SMF_BACKWARDS_COMPAT', true);
-			self::setup_smf_backwards_compat();
-			spl_autoload_register('TinyPortal\Integrate::TPortalAutoLoadClass');
 		}
+		self::setup_smf_backwards_compat();
+		self::registerAutoloader();
 
 		$hooks = [
 			'SSI' => '$sourcedir/TPSSI.php|ssi_TPIntegrate',
@@ -124,16 +124,23 @@ class Integrate
 		add_integration_function($hook, $call, $perm);
 	}
 
+	private static function registerAutoloader()
+	{
+		static $registered = false;
+
+		if (!$registered) {
+			$registered = spl_autoload_register(self::class . '::TPortalAutoLoadClass');
+		}
+	}
+
 	public static function TPortalAutoLoadClass($className)
 	{
-		$classPrefix = mb_substr($className, 0, 10);
-
-		if ('TinyPortal' !== $classPrefix) {
+		if (strncmp($className, 'TinyPortal\\', 11) !== 0) {
 			return;
 		}
 
-		$className = str_replace('\\', '/', $className);
-		$classFile = BOARDDIR . '/' . $className . '.php';
+		// This file is in the same directory as the classes.
+		$classFile = __DIR__ . '/' . str_replace('\\', '/', substr($className, 11)) . '.php';
 
 		if (file_exists($classFile)) {
 			require_once $classFile;
@@ -144,30 +151,22 @@ class Integrate
 	{
 		global $boarddir, $cachedir, $sourcedir, $db_type, $languagesdir;
 
-		if (defined('SMF_FULL_VERSION')) {
-			// SMF 2.1 or SMF 3.0
-			if (substr(SMF_FULL_VERSION, 0, 7) === 'SMF 3.0') {
-				define('TP_SMF21', false);
-			}
-			else {
-				define('TP_SMF21', true);
-			}
-		}
-		else {
-			// We must be on SMF 2.0
-			define('TP_SMF21', false);
-		}
+		// SMF 2.1 is the only supported version that has SMF_FULL_VERSION and isn't SMF 3.0.
+		$constants = [
+			'TP_SMF21' => defined('SMF_FULL_VERSION') && substr(SMF_FULL_VERSION, 0, 7) !== 'SMF 3.0',
+			'BOARDDIR' => $boarddir,
+			'CACHEDIR' => $cachedir,
+			'SOURCEDIR' => $sourcedir,
+			'TPLANGUAGEDIR' => $languagesdir ?? $boarddir . '/Themes/default/languages',
+			'TPVERSION' => 'v310',
+			'TP_PGSQL' => $db_type == 'postgresql',
+		];
 
-		define('BOARDDIR', $boarddir);
-		define('CACHEDIR', $cachedir);
-		define('SOURCEDIR', $sourcedir);
-		define('TPLANGUAGEDIR', $languagesdir ?? $boarddir . '/Themes/default/languages');
-		define('TPVERSION', 'v310');
-		if ($db_type == 'postgresql') {
-			define('TP_PGSQL', true);
-		}
-		else {
-			define('TP_PGSQL', false);
+		// Some of these names are generic enough to be in use already.
+		foreach ($constants as $name => $value) {
+			if (!defined($name)) {
+				define($name, $value);
+			}
 		}
 	}
 
