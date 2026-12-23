@@ -516,7 +516,7 @@ function template_main()
 	if ($context['TPortal']['dlaction'] == 'useredit') {
 		foreach ($context['TPortal']['dl_useredit'] as $cat) {
 			echo '
-		<form accept-charset="', $context['character_set'], '" name="dl_useredit" action="' . $scripturl . '?action=tportal;sa=download;dl=admin" enctype="multipart/form-data" onsubmit="syncTextarea();" method="post">
+		<form accept-charset="', $context['character_set'], '" name="dl_useredit" action="' . $scripturl . '?action=tportal;sa=download;dl=useredit' . $cat['id'] . '" enctype="multipart/form-data" onsubmit="syncTextarea();" method="post">
 		<div id="useredit-upfiles" class="tborder">
 			<div></div>
 			<div class="cat_bar"><h3 class="catbg">' . $txt['tp-useredit'] . ' : ' . htmlspecialchars((string) $cat['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . ' - <a href="' . $scripturl . '?action=tportal;sa=download;dl=item' . $cat['id'] . '">[' . $txt['tp-dlpreview'] . ']</a></h3></div>
@@ -557,14 +557,14 @@ function template_main()
 				<div class="tp-strong">' . $txt['tp-dluploadtext'] . '</div>';
 
 			if ($context['TPortal']['dl_wysiwyg'] == 'html') {
-				TPwysiwyg('tp_dladmintext' . $cat['id'], $cat['description'], true, 'qup_tp_dladmintext', isset($context['TPortal']['usersettings']['wysiwyg']) ? $context['TPortal']['usersettings']['wysiwyg'] : true);
+				TPwysiwyg('tp_dladmintext' . $cat['id'], htmlspecialchars((string) $cat['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), true, 'qup_tp_dladmintext', isset($context['TPortal']['usersettings']['wysiwyg']) ? $context['TPortal']['usersettings']['wysiwyg'] : true);
 			}
 			elseif ($context['TPortal']['dl_wysiwyg'] == 'bbc') {
 				TP_bbcbox($context['TPortal']['editor_id']);
 			}
 			else {
 				echo '
-					<textarea name="tp_dladmintext' . $cat['id'] . '" id="tp_article_body" wrap="auto">' . $cat['description'] . '</textarea>';
+					<textarea name="tp_dladmintext' . $cat['id'] . '" id="tp_article_body" wrap="auto">' . htmlspecialchars((string) $cat['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</textarea>';
 			}
 
 			echo '

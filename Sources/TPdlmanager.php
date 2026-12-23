@@ -3910,9 +3910,243 @@ function TPortalDLAdmin()
 	$context['current_action'] = 'admin';
 }
 // edit screen for regular users
+// Delete only an additional file belonging to the member and the download being edited.
+function TPdlDeleteUserAttachment(int $id, int $parent, int $member): void
+{
+	global $smcFunc, $context, $txt;
+
+	$params = ['id' => $id, 'parent' => $parent, 'member' => $member, 'type' => 'dlitem'];
+	$request = $smcFunc['db_query']('', '
+		SELECT file, screenshot FROM {db_prefix}tp_dlmanager
+		WHERE id = {int:id} AND subitem = {int:parent} AND author_id = {int:member}
+			AND type = {string:type} LIMIT 1', $params);
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+	if (!$row) {
+		return;
+	}
+
+	// Do not orphan any unexpected nested additional files.
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_dlmanager
+		WHERE subitem = {int:id} AND type = {string:type} LIMIT 1', $params);
+	$hasChildren = $smcFunc['db_num_rows']($request) > 0;
+	$smcFunc['db_free_result']($request);
+	if ($hasChildren) {
+		return;
+	}
+
+	$result = $smcFunc['db_query']('', '
+		DELETE FROM {db_prefix}tp_dlmanager
+		WHERE id = {int:id} AND subitem = {int:parent} AND author_id = {int:member}
+			AND type = {string:type} AND file = {string:file} AND screenshot = {string:screenshot}',
+		$params + ['file' => $row['file'], 'screenshot' => $row['screenshot']]);
+	if ($result === false || $smcFunc['db_affected_rows']() !== 1) {
+		fatal_error($txt['tp-dlfileerror'], false);
+	}
+
+	$smcFunc['db_query']('', '
+		DELETE FROM {db_prefix}tp_dldata WHERE item = {int:id}', $params);
+	$smcFunc['db_query']('', '
+		DELETE FROM {db_prefix}tp_variables WHERE value5 = {int:id} AND type = {string:pending}',
+		$params + ['pending' => 'dl_not_approved']);
+
+	// A file can be referenced by another download. Do not remove a shared file.
+	$file = (string) $row['file'];
+	if ($file !== '' && strpbrk($file, '/\\:') === false) {
+		$request = $smcFunc['db_query']('', '
+			SELECT id FROM {db_prefix}tp_dlmanager WHERE file = {string:file} LIMIT 1', ['file' => $file]);
+		if ($request !== false) {
+			$shared = $smcFunc['db_num_rows']($request) > 0;
+			$smcFunc['db_free_result']($request);
+			if (!$shared && ($path = TPdlLocalFile($context['TPortal']['download_upload_path'], $file)) !== null) {
+				@unlink($path);
+			}
+		}
+	}
+	TPdlCleanupUnreferencedScreenshot((string) $row['screenshot']);
+}
+
+function TPdlSaveUserEdit(array $item): void
+{
+	global $context, $smcFunc, $sourcedir, $txt;
+
+	checkSession('post');
+	require_once $sourcedir . '/TPcommon.php';
+
+	$id = (int) $item['id'];
+	$member = (int) $context['user']['id'];
+	if ($member < 1 || $id < 1 || $item['type'] !== 'dlitem' || (int) $item['author_id'] !== $member
+		|| empty($context['TPortal']['show_download'])) {
+		fatal_lang_error('no_access', false);
+	}
+
+	// The editor's file picker submits the form just to add an image to the member's quick list.
+	if (($_FILES['qup_tp_dladmintext']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+		isAllowedTo('tp_editownarticle');
+		$path = rtrim($context['TPortal']['image_upload_path'], '/\\') . '/';
+		$image = TPuploadpicture('qup_tp_dladmintext', $context['TPortal']['image_max_size'], $path, true, true);
+		if ($image !== false) {
+			tp_createthumb($path . $image, 50, 50, $path . 'thumbs/thumb_' . $image);
+		}
+		return;
+	}
+
+	$text = static function (string $field): ?string {
+		return is_string($_POST[$field] ?? null) ? $_POST[$field] : null;
+	};
+	$changes = [];
+
+	$name = $text('dladmin_name' . $id);
+	if ($name !== null) {
+		$name = trim(strip_tags($name));
+		$changes['name'] = ['string', $name === '' ? $txt['tp-no_title'] : $name];
+	}
+
+	$description = $text('tp_dladmintext' . $id);
+	if ($description !== null && $description !== (string) $item['description']) {
+		$mode = $context['TPortal']['dl_wysiwyg'];
+		if (!empty($_POST['tp_dladmintext' . $id . '_mode']) || ($mode === 'html' && !allowedTo('tp_dlmanager'))) {
+			require_once $sourcedir . '/Subs-Editor.php';
+			$description = un_htmlspecialchars(html_to_bbc($description));
+		}
+		// Raw HTML descriptions are rendered directly; never store member-supplied executable markup.
+		if (!allowedTo('tp_dlmanager')) {
+			$description = htmlspecialchars($description, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+			$description = preg_replace('~\[(\/?html)(?=[\s=\]])~i', '&#91;$1', $description);
+			if ($mode === 'html') {
+				$description = parse_bbc($description);
+			}
+		}
+		$changes['description'] = ['string', $description];
+	}
+
+	$icon = $text('dladmin_icon' . $id);
+	if ($icon !== null) {
+		TP_dlgeticons();
+		if (in_array(basename($icon), $context['TPortal']['dlicons'], true)) {
+			$changes['icon'] = ['string', basename($icon)];
+		}
+	}
+
+	// Only categories that the member can upload to. Pending items must stay pending.
+	TP_dluploadcats();
+	$pending = $item['category'] < 0;
+	$category = abs((int) $item['category']);
+	$newCategory = (int) $text('dladmin_category' . $id);
+	if (isset($context['TPortal']['cats'][$newCategory])) {
+		$category = $newCategory;
+	}
+
+	// A replaced file needs a new approval just like a new upload.
+	$newFile = ($_FILES['tp_dluploadfile_edit']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+	$needsApproval = false;
+	if ($newFile) {
+		if ($category < 1 || !isset($context['TPortal']['cats'][$category])) {
+			fatal_error($txt['tp-dl-upload-category-required'], false);
+		}
+		$file = TPsecureDownloadUpload('tp_dluploadfile_edit', $context['TPortal']['download_upload_path'],
+			$context['TPortal']['dl_max_upload_size'], $context['TPortal']['dl_allowed_types']);
+		if ($file === false) {
+			return;
+		}
+		$changes['file'] = ['string', $file];
+		$changes['filesize'] = ['int', (int) $_FILES['tp_dluploadfile_edit']['size']];
+		if ($context['TPortal']['dl_approve'] == '1' && !allowedTo('tp_dlmanager') && !$pending) {
+			$pending = true;
+			$needsApproval = true;
+		}
+	}
+	$changes['category'] = ['int', $pending ? -$category : $category];
+
+	if (($_FILES['tp_dluploadpic_edit']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+		TPdlReplaceScreenshot($id);
+	}
+	elseif (($link = $text('tp_dluploadpic_link')) !== null) {
+		// A posted local screenshot is an existing filename, not a new external URL.
+		$screenshot = $link === '' ? '' : TPdlHttpUrl($link);
+		if ($screenshot !== null) {
+			$changes['screenshot'] = ['string', $screenshot];
+		}
+	}
+
+	// Additional files of this download: only the member's own attachments can be modified.
+	$params = ['id' => $id, 'type' => 'dlitem', 'member' => $member];
+	$request = $smcFunc['db_query']('', '
+		SELECT id, author_id FROM {db_prefix}tp_dlmanager
+		WHERE subitem = {int:id} AND type = {string:type}', $params);
+	$additional = [];
+	$hasChildren = false;
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$hasChildren = true;
+		if ((int) $row['author_id'] === $member) {
+			$additional[] = (int) $row['id'];
+		}
+	}
+	$smcFunc['db_free_result']($request);
+	foreach ($additional as $sub) {
+		if ($text('dladmin_delete' . $sub) === 'ON') {
+			TPdlDeleteUserAttachment($sub, $id, $member);
+		}
+		elseif ($text('dladmin_subitem' . $sub) === '0') {
+			$smcFunc['db_query']('', '
+				UPDATE {db_prefix}tp_dlmanager SET subitem = 0
+				WHERE id = {int:sub} AND type = {string:type}
+					AND subitem = {int:id} AND author_id = {int:member}', $params + ['sub' => $sub]);
+		}
+	}
+
+	// Attach an approved file only to another top-level download of the same member and category.
+	// This also avoids creating nested attachments or exposing a pending replacement through a parent.
+	$main = (int) $text('dladmin_subitem' . $id);
+	if ($main > 0 && $main !== $id && !$hasChildren && !$pending && $category > 0
+		&& isset($context['TPortal']['cats'][$category])) {
+		$request = $smcFunc['db_query']('', '
+			SELECT id FROM {db_prefix}tp_dlmanager
+			WHERE id = {int:main} AND type = {string:type} AND author_id = {int:member}
+				AND subitem = 0 AND category = {int:category}
+			LIMIT 1', $params + ['main' => $main, 'category' => $category]);
+		if ($smcFunc['db_num_rows']($request) > 0) {
+			$changes['subitem'] = ['int', $main];
+		}
+		$smcFunc['db_free_result']($request);
+	}
+
+	$columns = [];
+	foreach ($changes as $column => [$type, $value]) {
+		$columns[] = $column . ' = {' . $type . ':new_' . $column . '}';
+		$params['new_' . $column] = $value;
+	}
+	$result = $smcFunc['db_query']('', '
+		UPDATE {db_prefix}tp_dlmanager
+		SET ' . implode(', ', $columns) . '
+		WHERE id = {int:id} AND type = {string:type} AND author_id = {int:member}', $params);
+	if ($result === false) {
+		fatal_error($txt['tp-dlfileerror'], false);
+	}
+
+	if ($needsApproval && $smcFunc['db_affected_rows']() === 1) {
+		$smcFunc['db_insert'](
+			'INSERT',
+			'{db_prefix}tp_variables',
+			['value1' => 'string', 'value2' => 'string', 'value3' => 'string', 'type' => 'string', 'value4' => 'string', 'value5' => 'int'],
+			[$changes['name'][1] ?? $item['name'], (string) time(), '', 'dl_not_approved', '', $id],
+			['id']
+		);
+	}
+	if (isset($changes['screenshot']) && $changes['screenshot'][1] !== $item['screenshot']) {
+		TPdlCleanupUnreferencedScreenshot((string) $item['screenshot']);
+	}
+}
+
 function TPortalDLUser($item)
 {
 	global $txt, $scripturl, $boarddir, $context, $smcFunc;
+
+	if ($context['user']['is_guest'] || empty($context['TPortal']['show_download'])) {
+		redirectexit('action=tportal;sa=download;dl');
+	}
+	$item = (int) $item;
 
 	// check that it is indeed yours
 	$request = $smcFunc['db_query'](
@@ -3927,10 +4161,16 @@ function TPortalDLUser($item)
 	if ($smcFunc['db_num_rows']($request) > 0) {
 		// ok, it is. :)
 		$row = $smcFunc['db_fetch_assoc']($request);
+		$smcFunc['db_free_result']($request);
 
 		// is it actually a subitem?
 		if ($row['subitem'] > 0) {
 			redirectexit('action=tportal;sa=download;dl=useredit' . $row['subitem']);
+		}
+
+		if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+			TPdlSaveUserEdit($row);
+			redirectexit('action=tportal;sa=download;dl=useredit' . $row['id']);
 		}
 
 		// get all items for a list but only your own
@@ -3962,23 +4202,23 @@ function TPortalDLUser($item)
 		$fetch = $smcFunc['db_query'](
 			'',
 			'
-			SELECT id, name, file, downloads, filesize
+			SELECT id, name, file, downloads, filesize, created
 			FROM {db_prefix}tp_dlmanager
 			WHERE type = {string:type}
-			AND subitem = {int:sub}',
-			['type' => 'dlitem', 'sub' => $subitem]
+			AND subitem = {int:sub} AND author_id = {int:auth}',
+			['type' => 'dlitem', 'sub' => $subitem, 'auth' => $context['user']['id']]
 		);
 
 		if ($smcFunc['db_num_rows']($fetch) > 0) {
 			while ($frow = $smcFunc['db_fetch_assoc']($fetch)) {
 				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$ffs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
+					$ffs = ceil($frow['filesize'] / 1024) . $txt['tp-kb'];
 				}
 				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$ffs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
+					$ffs = (ceil($frow['filesize'] / 1000) / 1024) . $txt['tp-mb'];
 				}
 				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$ffs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
+					$ffs = (ceil($frow['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
 				}
 
 				$fdata[] = [
@@ -4005,7 +4245,7 @@ function TPortalDLUser($item)
 			'description' => $row['description'],
 			'created' => timeformat($row['created']),
 			'last_access' => timeformat($row['last_access']),
-			'filesize' => (substr($row['file'], 14) != '- empty item -') ? floor(filesize($context['TPortal']['download_upload_path'] . $row['file']) / 1024) : '0',
+			'filesize' => floor(max(0, (int) $row['filesize']) / 1024),
 			'downloads' => $row['downloads'],
 			'sshot' => $row['screenshot'],
 			'screenshot_url' => TPdlScreenshotUrl($row['screenshot']),
@@ -4020,7 +4260,6 @@ function TPortalDLUser($item)
 		$itemname = $row['name'];
 		$description = $row['description'];
 
-		$smcFunc['db_free_result']($request);
 		$request = $smcFunc['db_query'](
 			'',
 			'
@@ -4055,6 +4294,7 @@ function TPortalDLUser($item)
 		}
 	}
 	else {
+		$smcFunc['db_free_result']($request);
 		redirectexit('action=tportal;sa=download;dl');
 	}
 }
