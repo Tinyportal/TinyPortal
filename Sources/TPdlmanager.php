@@ -1822,6 +1822,43 @@ function TPDownloadSearchParams(): ?array
 	return ['search' => $params['search'], 'title' => !empty($params['title']), 'body' => !empty($params['body'])];
 }
 
+// Highlight visible text only; never modify HTML tags, link attributes or entities.
+function TPdlHighlightSearchHtml(string $html, string $what): string
+{
+	$what = html_entity_decode($what, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	if ($what === '') {
+		return $html;
+	}
+
+	$parts = preg_split("~(<(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>)~s", $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+	if ($parts === false) {
+		return $html;
+	}
+
+	$pattern = '/(' . preg_quote($what, '/') . ')/iu';
+	foreach ($parts as $index => &$part) {
+		if ($index % 2 !== 0 || $part === '') {
+			continue;
+		}
+
+		// Split before escaping so a match cannot break an HTML entity.
+		$plain = html_entity_decode($part, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$matches = preg_split($pattern, $plain, -1, PREG_SPLIT_DELIM_CAPTURE);
+		if ($matches === false) {
+			continue;
+		}
+
+		$part = '';
+		foreach ($matches as $matchIndex => $match) {
+			$safe = htmlspecialchars($match, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+			$part .= $matchIndex % 2 === 0 ? $safe : '<mark class="highlight">' . $safe . '</mark>';
+		}
+	}
+	unset($part);
+
+	return implode('', $parts);
+}
+
 function TPdlresults()
 {
 	global $txt, $scripturl, $context, $smcFunc;
@@ -1851,19 +1888,20 @@ function TPdlresults()
 	$usebody = $searchParams['body'];
 	$encoded = rawurlencode(base64_encode(json_encode($searchParams)));
 
-	$pattern = '%' . str_replace(' ', '%', $what) . '%';
+	// Use an explicit LIKE escape character so literal %, _ and backslashes work in both databases.
+	$pattern = '%' . strtr($what, ['!' => '!!', '%' => '!%', '_' => '!_', ' ' => '%']) . '%';
 
 	if ($usetitle && !$usebody) {
-		$query = 'd.name LIKE {string:pattern}';
+		$query = 'd.name LIKE {string:pattern} ESCAPE {string:escape}';
 	}
 	elseif (!$usetitle && $usebody) {
-		$query = 'd.description LIKE {string:pattern}';
+		$query = 'd.description LIKE {string:pattern} ESCAPE {string:escape}';
 	}
 	elseif ($usetitle && $usebody) {
-		$query = 'd.name LIKE {string:pattern} OR d.description LIKE {string:pattern}';
+		$query = 'd.name LIKE {string:pattern} ESCAPE {string:escape} OR d.description LIKE {string:pattern} ESCAPE {string:escape}';
 	}
 	else {
-		$query = 'd.name LIKE {string:pattern}';
+		$query = 'd.name LIKE {string:pattern} ESCAPE {string:escape}';
 	}
 
 	// Use the same category permission check as a direct download.
@@ -1896,6 +1934,7 @@ function TPdlresults()
 	$params = [
 		'type' => 'dlitem',
 		'pattern' => $pattern,
+		'escape' => '!',
 		'categories' => $allowedCategories ?: [0],
 	];
 
@@ -1931,9 +1970,14 @@ function TPdlresults()
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			TPUtil::shortenString($row['body'], 400);
 
-			$row['body'] = strip_tags($row['body']);
-			$row['name'] = preg_replace('/' . preg_quote($what, '/') . '/iu', '<mark class="highlight">$0</mark>', $row['name']);
-			$row['body'] = preg_replace('/' . preg_quote($what, '/') . '/iu', '<mark class="highlight">$0</mark>', $row['body']);
+			// Render BBC first so highlighting cannot corrupt BBC links. The title and plain-text body
+			// are escaped before adding the only HTML we generate: the highlight marks.
+			$body = strip_tags((string) $row['body']);
+			$body = $context['TPortal']['dl_wysiwyg'] == 'bbc'
+				? parse_bbc($body)
+				: htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+			$row['name'] = TPdlHighlightSearchHtml(htmlspecialchars((string) $row['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), $what);
+			$row['body'] = TPdlHighlightSearchHtml($body, $what);
 
 			$context['TPortal']['dlsearchresults'][] = [
 				'id' => $row['id'],
