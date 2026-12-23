@@ -386,60 +386,24 @@ function setupTPsettings()
 
 function fetchTPhooks()
 {
-	global $context, $smcFunc, $boarddir;
-
-	// are we inside a board?
-	if (isset($context['current_topic'])) {
-		$what = 'what_topic';
-		$param = $context['current_topic'];
-	}
-	// perhaps a topic then?
-	elseif (isset($context['current_board'])) {
-		$what = 'what_board';
-		$param = $context['current_board'];
-	}
-	// alright, an article?
-	elseif (isset($_GET['page']) && $context['current_action'] != 'help') {
-		$what = 'what_page';
-		$param = $_GET['page'];
-	}
-	// a category of articles?
-	elseif (isset($_GET['cat'])) {
-		$what = 'what_cat';
-		$param = $_GET['cat'];
-	}
-	// guess neither..
-	else {
-		$param = 0;
-	}
-
-	// something should always load? + submissions
-	$types = ['art_not_approved', 'dl_not_approved'];
-
-	$request2 = $smcFunc['db_query'](
-		'',
-		'
-		SELECT *
-		FROM {db_prefix}tp_variables
-		WHERE type IN ({array_string:type})',
-		[
-			'type' => $types
-		]
-	);
+	global $context, $smcFunc;
 
 	$context['TPortal']['submitcheck'] = ['articles' => 0, 'uploads' => 0];
 
-	// do the actual hooks
-	while ($row = $smcFunc['db_fetch_assoc']($request2)) {
-		if ($row['type'] == 'art_not_approved' && allowedTo('tp_articles')) {
-			$context['TPortal']['submitcheck']['articles']++;
-		}
-		// check submission on dl manager, but only if its active
-		elseif ($row['type'] == 'dl_not_approved' && $context['TPortal']['show_download'] && allowedTo('tp_dlmanager')) {
-			$context['TPortal']['submitcheck']['uploads']++;
-		}
+	// Count the submissions, but only for the members who get to see them.
+	$checks = [];
+	if (allowedTo('tp_articles')) {
+		$checks['articles'] = 'SELECT COUNT(*) FROM {db_prefix}tp_articles WHERE approved = 0';
 	}
-	$smcFunc['db_free_result']($request2);
+	if ($context['TPortal']['show_download'] && allowedTo('tp_dlmanager')) {
+		$checks['uploads'] = 'SELECT COUNT(*) FROM {db_prefix}tp_dlmanager WHERE type = {string:type} AND category < 0';
+	}
+
+	foreach ($checks as $what => $query) {
+		$request = $smcFunc['db_query']('', $query, ['type' => 'dlitem']);
+		$context['TPortal']['submitcheck'][$what] = (int) $smcFunc['db_fetch_row']($request)[0];
+		$smcFunc['db_free_result']($request);
+	}
 }
 
 function doTPpage()
