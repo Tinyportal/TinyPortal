@@ -243,16 +243,18 @@ class Integrate
 
 		// apply user membergroup colors ony when set in TP settings.
 		if (!empty($context['TPortal']['use_groupcolor'])) {
-			$user_match = '~href="' . preg_quote($scripturl) . '\?action=profile;u=(\d+)"~';
+			$user_match = '~href="' . preg_quote($scripturl, '~') . '\?action=profile;u=(\d+)"~';
 			if (preg_match_all($user_match, $buffer, $matches)) {
-				$user_ids = array_values(array_unique($matches[1]));
-				$user_colour = TPGetMemberColour($user_ids);
-				foreach ($user_ids as $id) {
-					if (array_key_exists($id, $user_colour) && !empty($user_colour[$id])) {
-						$user_replace = '~href="' . preg_quote($scripturl) . '\?action=profile;u=' . $id . '"~';
-						$buffer = preg_replace($user_replace, ' style="color:' . $user_colour[$id] . ';" $0', $buffer);
-					}
-				}
+				$user_colour = TPGetMemberColour(array_values(array_unique($matches[1])));
+				// Replace matching links in one pass.
+				$coloured = preg_replace_callback(
+					$user_match,
+					static function ($match) use ($user_colour) {
+						return empty($user_colour[$match[1]]) ? $match[0] : ' style="color:' . htmlspecialchars($user_colour[$match[1]], ENT_QUOTES, 'UTF-8') . ';" ' . $match[0];
+					},
+					$buffer
+				);
+				$buffer = $coloured ?? $buffer;
 			}
 		}
 
