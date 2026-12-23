@@ -869,16 +869,7 @@ function TPortalDLManager()
 
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				while ($row = $smcFunc['db_fetch_assoc']($request)) {
-					$fs = '';
-					if ($context['TPortal']['dl_fileprefix'] == 'K') {
-						$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-						$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-						$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-					}
+					$fs = tp_format_filesize($row['filesize']);
 
 					$ico = '';
 					$thumb = '';
@@ -931,16 +922,7 @@ function TPortalDLManager()
 
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				while ($row = $smcFunc['db_fetch_assoc']($request)) {
-					$fs = '';
-					if ($context['TPortal']['dl_fileprefix'] == 'K') {
-						$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-						$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-						$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-					}
+					$fs = tp_format_filesize($row['filesize']);
 
 					if ($context['TPortal']['dl_usescreenshot'] == 1) {
 						if (!empty($row['screenshot'])) {
@@ -1014,16 +996,7 @@ function TPortalDLManager()
 						$ico = '';
 					}
 
-					$fs = '';
-					if ($context['TPortal']['dl_fileprefix'] == 'K') {
-						$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-						$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-						$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-					}
+					$fs = tp_format_filesize($row['filesize']);
 
 					$context['TPortal']['dl_week_downloaded'][] = [
 						'id' => $row['id'],
@@ -1119,15 +1092,7 @@ function TPortalDLManager()
 			);
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				$row = $smcFunc['db_fetch_assoc']($request);
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				$rat = [];
 				$rating_votes = 0;
@@ -1255,16 +1220,7 @@ function TPortalDLManager()
 					$ico = '';
 				}
 
-				$fs = '';
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				$context['TPortal']['dl_week_downloaded'][] = [
 					'id' => $row['id'],
@@ -1437,15 +1393,7 @@ function TPortalDLManager()
 					$decideshot = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
 				}
 
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				if ($context['TPortal']['dl_usescreenshot'] == 1) {
 					if (!empty($row['screenshot'])) {
@@ -1636,15 +1584,7 @@ function TPortalDLManager()
 				if ($smcFunc['db_num_rows']($fetch) > 0) {
 					$fdata = [];
 					while ($frow = $smcFunc['db_fetch_assoc']($fetch)) {
-						if ($context['TPortal']['dl_fileprefix'] == 'K') {
-							$ffs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-						}
-						elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-							$ffs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-						}
-						elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-							$ffs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-						}
+						$ffs = tp_format_filesize($frow['filesize']);
 
 						$fdata[] = [
 							'id' => $frow['id'],
@@ -1661,15 +1601,7 @@ function TPortalDLManager()
 					$smcFunc['db_free_result']($fetch);
 				}
 
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				$rat = [];
 				$rating_votes = 0;
@@ -3756,15 +3688,7 @@ function TPortalDLAdmin()
 
 			if ($smcFunc['db_num_rows']($fetch) > 0) {
 				while ($frow = $smcFunc['db_fetch_assoc']($fetch)) {
-					if ($context['TPortal']['dl_fileprefix'] == 'K') {
-						$ffs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-						$ffs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-						$ffs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-					}
+					$ffs = tp_format_filesize($frow['filesize']);
 
 					$fdata[] = [
 						'id' => $frow['id'],
@@ -3971,15 +3895,7 @@ function TPortalDLUser($item)
 
 		if ($smcFunc['db_num_rows']($fetch) > 0) {
 			while ($frow = $smcFunc['db_fetch_assoc']($fetch)) {
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$ffs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$ffs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$ffs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$ffs = tp_format_filesize($frow['filesize']);
 
 				$fdata[] = [
 					'id' => $frow['id'],
