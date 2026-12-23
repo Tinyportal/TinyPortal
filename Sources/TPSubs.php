@@ -1399,46 +1399,57 @@ function TPparseRSS($override = '', $encoding = 0)
 {
 	global $context, $smcFunc, $sourcedir;
 
-	// Initialise the number of RSS Feeds to show
-	$numShown = 0;
-
-	$backend = isset($context['TPortal']['rss']) ? $context['TPortal']['rss'] : '';
-	if ($override != '') {
-		$backend = $override;
+	$backend = trim((string) ($override != '' ? $override : ($context['TPortal']['rss'] ?? '')));
+	if (!preg_match('~^https?://~i', $backend) || !function_exists('simplexml_load_string')) {
+		return;
 	}
 
-	require_once $sourcedir . '/Subs-Package.php';
-	$data = fetch_web_data($backend);
-	$xml = simplexml_load_string($data);
+	// Fetching a remote feed is slow, so keep it for a while. This needs SMF's cache to be enabled.
+	$cacheKey = 'tpRSS_' . md5($backend);
+	$data = cache_get_data($cacheKey, 900);
+	if (!is_string($data)) {
+		require_once $sourcedir . '/Subs-Package.php';
+		$data = (string) fetch_web_data($backend);
+		// Retry a feed that could not be fetched sooner.
+		cache_put_data($cacheKey, $data, $data === '' ? 120 : 900);
+	}
 
-	if ($xml !== false) {
-		switch (strtolower($xml->getName())) {
-			case 'rss':
-				foreach ($xml->channel->item as $v) {
-					if ($numShown++ >= $context['TPortal']['rssmaxshown']) {
-						break;
-					}
+	$previousErrors = libxml_use_internal_errors(true);
+	try {
+		$xml = $data === '' ? false : simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+	}
+	finally {
+		libxml_clear_errors();
+		libxml_use_internal_errors($previousErrors);
+	}
+	if ($xml === false) {
+		return;
+	}
 
-					printf("<div class=\"tp_rss_title%s\"><a target='_blank' href='%s'>%s</a></div>", $context['TPortal']['rss_notitles'] ? '_normal' : '', trim($v->link), $smcFunc['htmlspecialchars'](trim($v->title), ENT_QUOTES));
+	$items = [];
+	switch (strtolower($xml->getName())) {
+		case 'rss':
+			foreach ($xml->channel->item ?? [] as $v) {
+				$items[] = [$v->link ?? '', $v->title ?? '', $v->pubDate ?? '', $v->description ?? ''];
+			}
+			break;
+		case 'feed':
+			foreach ($xml->entry ?? [] as $v) {
+				$items[] = [$v->link['href'] ?? '', $v->title ?? '', $v->issued ?? $v->published ?? '', $v->summary ?? ''];
+			}
+			break;
+	}
 
-					if (!$context['TPortal']['rss_notitles']) {
-						printf('<div class="tp_rss_date">%s</div><div class="tp_rss_body">%s</div>', $v->pubDate, $v->description);
-					}
-				}
-				break;
-			case 'feed':
-				foreach ($xml->entry as $v) {
-					if ($numShown++ >= $context['TPortal']['rssmaxshown']) {
-						break;
-					}
+	foreach (array_slice($items, 0, max(0, (int) $context['TPortal']['rssmaxshown'])) as [$link, $title, $date, $body]) {
+		// The feed is not ours, so only accept web links and escape what goes into an attribute.
+		$link = trim((string) $link);
+		$link = preg_match('~^https?://~i', $link) ? $smcFunc['htmlspecialchars']($link, ENT_QUOTES) : '#';
 
-					printf("<div class=\"tp_rss_title%s\"><a target='_blank' href='%s'>%s</a></div>", $context['TPortal']['rss_notitles'] ? '_normal' : '', trim($v->link['href']), $smcFunc['htmlspecialchars'](trim($v->title), ENT_QUOTES));
+		printf("<div class=\"tp_rss_title%s\"><a target='_blank' rel='noopener' href='%s'>%s</a></div>", $context['TPortal']['rss_notitles'] ? '_normal' : '', $link, $smcFunc['htmlspecialchars'](trim((string) $title), ENT_QUOTES));
 
-					if (!$context['TPortal']['rss_notitles']) {
-						printf('<div class="tp_rss_date">%s</div><div class="tp_rss_body">%s</div>', isset($v->issued) ? $v->issued : $v->published, $v->summary);
-					}
-				}
-				break;
+		if (!$context['TPortal']['rss_notitles']) {
+			// Remote descriptions are untrusted too. Render them as text, not active HTML.
+			printf('<div class="tp_rss_date">%s</div><div class="tp_rss_body">%s</div>', $smcFunc['htmlspecialchars']((string) $date, ENT_QUOTES), $smcFunc['htmlspecialchars'](strip_tags((string) $body), ENT_QUOTES));
 		}
 	}
 }
