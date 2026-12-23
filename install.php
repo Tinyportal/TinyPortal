@@ -164,7 +164,7 @@ $tables = [
 			['name' => 'id', 'type' => 'int', 'size' => 11, 'auto' => true, ],
 			['name' => 'type', 'type' => 'smallint', 'size' => 4, 'default' => 0, ],
 			['name' => 'id_member', 'type' => 'int', 'size' => 11, 'default' => 0, 'old_name' => 'ID_MEMBER'],
-			['name' => 'value', 'type' => 'smallint', 'size' => 6, 'default' => 0, ],
+			['name' => 'value', 'type' => 'int', 'size' => 11, 'default' => 0, ],
 			['name' => 'item', 'type' => 'int', 'size' => 11, 'default' => 0, ],
 		],
 		'indexes' => [
@@ -431,6 +431,8 @@ foreach ($tables as $table => $col) {
 	}
 	checkTextColumnNull($table);
 }
+
+addTableIndexes();
 
 updateDownloadIcons();
 
@@ -1000,6 +1002,56 @@ function countInstallerChanges($query, $params = [])
 	return $result === false ? 0 : (int) $smcFunc['db_affected_rows']();
 }
 
+function addTableIndexes()
+{
+	global $smcFunc, $db_type, $db_prefix, $render;
+
+	$mysql = $db_type == 'mysql';
+	if (!$mysql && $db_type != 'postgresql') {
+		return;
+	}
+
+	// MySQL requires a prefix length when indexing text columns.
+	$indexes = [
+		'tp_articles' => ['category' => 'category', 'author' => 'author_id', 'shortname' => $mysql ? 'shortname(50)' : 'shortname'],
+		'tp_comments' => ['item' => 'item_id'],
+		'tp_data' => ['member' => 'id_member, type, value'],
+		'tp_dldata' => ['item' => 'item, year, week'],
+		'tp_dlmanager' => ['category' => 'category', 'subitem' => 'subitem', 'author' => 'author_id'],
+		'tp_shoutbox' => ['shoutbox' => 'shoutbox_id', 'member' => 'member_id'],
+		'tp_variables' => ['type' => $mysql ? 'type(20)' : 'type'],
+	];
+
+	$added = 0;
+	// PostgreSQL index names must be unqualified and unique in their schema.
+	$prefix = strrpos($db_prefix, '.') === false ? $db_prefix : substr($db_prefix, strrpos($db_prefix, '.') + 1);
+	foreach ($indexes as $table => $list) {
+		$existing = $smcFunc['db_list_indexes']('{db_prefix}' . $table);
+		foreach ($list as $name => $columns) {
+			$name = 'tp_idx_' . $name;
+			if (in_array($name, $existing, true)) {
+				continue;
+			}
+			if ($mysql) {
+				$result = $smcFunc['db_query']('', 'ALTER TABLE {db_prefix}{raw:table} ADD INDEX {raw:name} ({raw:columns})',
+					['table' => $table, 'name' => $name, 'columns' => $columns]);
+			}
+			else {
+				$indexName = '"' . str_replace('"', '""', $prefix . $table . '_' . $name) . '"';
+				$result = $smcFunc['db_query']('', 'CREATE INDEX IF NOT EXISTS {raw:name} ON {db_prefix}{raw:table} ({raw:columns})',
+					['table' => $table, 'name' => $indexName, 'columns' => $columns]);
+			}
+			if ($result !== false) {
+				$added++;
+			}
+		}
+	}
+
+	if ($added > 0) {
+		$render .= '<li>Added ' . $added . ' database index(es).</li>';
+	}
+}
+
 function articleChanges()
 {
 	global $smcFunc, $render, $db_type;
@@ -1354,6 +1406,8 @@ function dataTableChanges()
 	$columnsBefore = $smcFunc['db_list_columns']('{db_prefix}tp_data', true);
 	// update column names tp_data
 	$smcFunc['db_change_column']('{db_prefix}tp_data', 'ID_MEMBER', ['name' => 'id_member', 'type' => 'int', 'size' => 11, 'default' => '0']);
+	// This holds article IDs, a smallint is too small for those.
+	$smcFunc['db_change_column']('{db_prefix}tp_data', 'value', ['name' => 'value', 'type' => 'int', 'size' => 11, 'default' => '0']);
 	if ($columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_data', true)) {
 		$render .= 'Processed column names data table<br>';
 	}
