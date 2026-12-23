@@ -2241,7 +2241,7 @@ function article_comments($render = true)
 					<span class="tp_comment_author">' . (!empty($comment['avatar']['image']) ? $comment['avatar']['image'] : '') . '</span>';
 				}
 				$data .= '
-					<span class="tp-strong">' . $counter++ . ') ' . htmlspecialchars((string) $comment['subject'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</span>
+					<span class="tp-strong">' . $counter++ . ') ' . $comment['subject'] . '</span>
 					' . (($comment['is_new'] && $context['user']['is_logged']) ? '<a href="" id="newicon" class="new_posts" >' . $txt['new'] . '</a>' : '') . '';
 				if ($comment['poster_id'] > 0) {
 					$data .= '

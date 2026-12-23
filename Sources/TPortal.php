@@ -326,7 +326,7 @@ function setupTPsettings()
 	// start of things
 	$context['TPortal']['mystart'] = 0;
 	if (isset($_GET['p']) && $_GET['p'] != '' && is_numeric($_GET['p'])) {
-		$context['TPortal']['mystart'] = TPUtil::filter('p', 'get', 'int');
+		$context['TPortal']['mystart'] = max(0, (int) $_GET['p']);
 	}
 
 	$context['tp_html_headers'] = '';
@@ -447,13 +447,6 @@ function doTPpage()
 	global $context, $scripturl, $txt, $modSettings, $boarddir, $smcFunc, $user_info;
 
 	$now = time();
-	// Set the avatar height/width
-	$avatar_width = '';
-	$avatar_height = '';
-	if ($modSettings['avatar_action_too_large'] == 'option_html_resize' || $modSettings['avatar_action_too_large'] == 'option_js_resize') {
-		$avatar_width = !empty($modSettings['avatar_max_width_external']) ? ' width="' . $modSettings['avatar_max_width_external'] . '"' : '';
-		$avatar_height = !empty($modSettings['avatar_max_height_external']) ? ' height="' . $modSettings['avatar_max_height_external'] . '"' : '';
-	}
 
 	// check validity and fetch it
 	if (!empty($_GET['page'])) {
@@ -525,7 +518,7 @@ function doTPpage()
 
 				require_once SOURCEDIR . '/TPcommon.php';
 
-				$context['TPortal']['article']['countarticles'] = $tpArticle->getTotalAuthorArticles($context['TPortal']['article']['author_id'], true, true);
+				$context['TPortal']['article']['countarticles'] = $tpArticle->getTotalAuthorArticles($context['TPortal']['article']['author_id'], false, true);
 
 				// We'll use this in the template to allow comment box
 				if (allowedTo('tp_artcomment')) {
@@ -553,7 +546,7 @@ function doTPpage()
 
 						$context['TPortal']['article']['comment_posts'][] = [
 							'id' => $row['id'],
-							'subject' => '<a href="' . $scripturl . '?page=' . $context['TPortal']['article']['id'] . '#comment' . $row['id'] . '">' . $row['subject'] . '</a>',
+							'subject' => '<a href="' . $scripturl . '?page=' . (int) $context['TPortal']['article']['id'] . '#comment' . (int) $row['id'] . '">' . TPArticle::escapeDisplayTitle((string) $row['subject']) . '</a>',
 							'text' => parse_bbc($row['comment']),
 							'timestamp' => $row['datetime'],
 							'date' => timeformat($row['datetime']),
@@ -664,7 +657,14 @@ function doTPpage()
 					$what = $printHeading . $article['body'];
 					$pwhat = 'echo $printHeading;' . $article['body'];
 					if ($article['type'] == 'php') {
-						$context['TPortal']['printbody'] = eval($pwhat);
+						// The code prints its output, so collect it for the template.
+						ob_start();
+						try {
+							eval($pwhat);
+						}
+						finally {
+							$context['TPortal']['printbody'] = ob_get_clean();
+						}
 					}
 					elseif ($article['type'] === 'import') {
 						$html = tp_read_external_article($article['fileimport'] ?? '');
