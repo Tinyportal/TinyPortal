@@ -92,14 +92,11 @@ function articleInsertComment()
 		fatal_error($txt['tp-nocomments'], false);
 	}
 
-	$title = TPUtil::filter('tp_article_comment_title', 'post', 'string');
-	$comment = substr(TPUtil::htmlspecialchars($_POST['tp_article_bodytext']), 0, 65536);
-	if (!empty($context['TPortal']['allow_links_article_comments']) == 0 && TPUtil::hasLinks($comment)) {
+	$title = tp_article_comment_title('tp_article_comment_title');
+	$comment = tp_article_comment_body('tp_article_bodytext');
+	if (empty($context['TPortal']['allow_links_article_comments']) && TPUtil::hasLinks($comment)) {
 		redirectexit('page=' . $article . '#tp-comment');
 	}
-
-	require_once SOURCEDIR . '/Subs-Post.php';
-	preparsecode($comment);
 
 	$comment_id = $tpArticle->insertArticleComment($commenter, $article, $comment, $title);
 	if ($comment_id > 0) {
@@ -118,6 +115,32 @@ function articleInsertComment()
 
 	// go back to the article
 	redirectexit('page=' . $article . '#tp-comment');
+}
+
+function tp_article_comment_title(string $field): string
+{
+	$title = TPUtil::filter($field, 'post', 'string');
+
+	return is_string($title) ? trim($title) : '';
+}
+
+function tp_article_comment_body(string $field): string
+{
+	$comment = $_POST[$field] ?? '';
+	if (!is_string($comment) || trim($comment) === '') {
+		fatal_lang_error('error_no_message', false);
+	}
+
+	require_once SOURCEDIR . '/Subs-Post.php';
+	$comment = TPUtil::htmlspecialchars($comment, ENT_QUOTES);
+	preparsecode($comment);
+
+	// The column holds 65535 bytes. Refuse longer comments instead of cutting through an entity or character.
+	if (strlen($comment) > 65535) {
+		fatal_lang_error('error_long_message', false, [65535]);
+	}
+
+	return $comment;
 }
 
 function articleShowComments()
@@ -507,20 +530,26 @@ function articleEdit()
 						$article_data['id_theme'] = $value;
 						break;
 					case 'category':
+						// "None" is a valid choice, but there is no category row for it.
+						if ($value === '0') {
+							$article_data['category'] = 0;
+							break;
+						}
+
 						// for the event, get the allowed
 						$request = $smcFunc['db_query'](
 							'',
 							'
 							SELECT value3 FROM {db_prefix}tp_variables
-							WHERE id = {int:varid} LIMIT 1',
-							['varid' => is_numeric($value) ? $value : 0]
+							WHERE id = {int:varid} AND type = {string:type} LIMIT 1',
+							['varid' => is_numeric($value) ? (int) $value : 0, 'type' => 'category']
 						);
 						if ($smcFunc['db_num_rows']($request) > 0) {
 							$row = $smcFunc['db_fetch_assoc']($request);
 							$allowed = $row['value3'];
-							$smcFunc['db_free_result']($request);
-							$article_data['category'] = $value;
+							$article_data['category'] = (int) $value;
 						}
+						$smcFunc['db_free_result']($request);
 						break;
 					case 'shortname':
 						$article_data[$setting] = htmlspecialchars(str_replace(' ', '-', $value), ENT_QUOTES);
@@ -540,7 +569,7 @@ function articleEdit()
 							if ($setting == 'body') {
 								$value = $_POST['tp_article_body'] = $_REQUEST['tp_article_body'];
 							}
-							elseif ($settings == 'intro') {
+							elseif ($setting == 'intro') {
 								$value = $_POST['tp_article_intro'] = $_REQUEST['tp_article_intro'];
 							}
 						}
@@ -670,7 +699,7 @@ function articleEdit()
 			['type' => 'art_not_approved', 'val5' => $where]
 		);
 	}
-	elseif (empty($where)) {
+	elseif ($where > 0 && array_key_exists('approved', $article_data) && !in_array((int) $where, tp_unapproved_article_ids([(int) $where]), true)) {
 		$smcFunc['db_insert'](
 			'insert',
 			'{db_prefix}tp_variables',
@@ -711,6 +740,28 @@ function articleEdit()
 	else {
 		redirectexit('action=tportal;sa=submitsuccess');
 	}
+}
+
+function tp_unapproved_article_ids(array $articles): array
+{
+	global $smcFunc;
+
+	if ($articles === []) {
+		return [];
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT value5 FROM {db_prefix}tp_variables
+		WHERE type = {string:type} AND value5 IN ({array_int:articles})',
+		['type' => 'art_not_approved', 'articles' => $articles]
+	);
+	$ids = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$ids[] = (int) $row['value5'];
+	}
+	$smcFunc['db_free_result']($request);
+
+	return $ids;
 }
 
 function tp_prepare_article_publications()
