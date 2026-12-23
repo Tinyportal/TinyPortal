@@ -966,6 +966,14 @@ function tp_searchable_article_categories()
 	return $categories ?: [0];
 }
 
+function tp_rating_summary($ratings): array
+{
+	$votes = array_filter(explode(',', (string) $ratings), 'is_numeric');
+	$count = count($votes);
+
+	return ['votes' => $count, 'average' => $count > 0 ? (int) floor(array_sum($votes) / $count) : 0];
+}
+
 function tpsort($a, $b)
 {
 	return strnatcasecmp($b['timestamp'], $a['timestamp']);
@@ -1803,28 +1811,7 @@ function art_recentitems($max = 5, $type = 'date')
 
 	if ($smcFunc['db_num_rows']($request) > 0) {
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$rat = explode(',', $row['rating'] ?? '');
-			if (is_countable($rat)) {
-				$rating_votes = count($rat);
-			}
-			else {
-				$rating_votes = 0;
-			}
-			if ($row['rating'] == '') {
-				$rating_votes = 0;
-			}
-			$total = 0;
-			foreach ($rat as $mm => $mval) {
-				if (is_numeric($mval)) {
-					$total = $total + $mval;
-				}
-			}
-			if ($rating_votes > 0 && $total > 0) {
-				$rating_average = floor($total / $rating_votes);
-			}
-			else {
-				$rating_average = 0;
-			}
+			$rating = tp_rating_summary($row['rating'] ?? null);
 
 			$data[] = [
 				'id' => $row['id'],
@@ -1832,8 +1819,8 @@ function art_recentitems($max = 5, $type = 'date')
 				'subject_html' => TPArticle::escapeDisplayTitle((string) $row['subject']),
 				'views' => $row['views'],
 				'date' => timeformat($row['date']),
-				'rating' => $rating_average,
-				'rating_votes' => $rating_votes,
+				'rating' => $rating['average'],
+				'rating_votes' => $rating['votes'],
 				'comments' => $row['comments'],
 			];
 		}
@@ -2403,25 +2390,7 @@ function tp_profile_articles($member_id)
 
 	if ($smcFunc['db_num_rows']($request) > 0) {
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$rat = [];
-			$rating_votes = 0;
-			$rat = explode(',', $row['rating'] ?? '');
-			$rating_votes = count($rat);
-			if ($row['rating'] == '') {
-				$rating_votes = 0;
-			}
-			$total = 0;
-			foreach ($rat as $mm => $mval) {
-				if (is_numeric($mval)) {
-					$total = $total + $mval;
-				}
-			}
-			if ($rating_votes > 0 && $total > 0) {
-				$rating_average = floor($total / $rating_votes);
-			}
-			else {
-				$rating_average = 0;
-			}
+			$rating = tp_rating_summary($row['rating'] ?? null);
 			$can_see = true;
 			if (($row['approved'] != 1 || $row['off'] == 1)) {
 				$can_see = allowedTo('tp_articles');
@@ -2436,8 +2405,8 @@ function tp_profile_articles($member_id)
 					'href' => '' . $scripturl . '?page=' . $row['id'],
 					'comments' => $row['comments'],
 					'views' => $row['views'],
-					'rating_votes' => $rating_votes,
-					'rating_average' => $rating_average,
+					'rating_votes' => $rating['votes'],
+					'rating_average' => $rating['average'],
 					'approved' => $row['approved'],
 					'off' => $row['off'],
 					'locked' => $row['locked'],
@@ -2570,25 +2539,7 @@ function tp_profile_download($memID)
 	);
 	if ($smcFunc['db_num_rows']($request) > 0) {
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$rat = [];
-			$rating_votes = 0;
-			$rat = explode(',', $row['rating'] ?? '');
-			$rating_votes = count($rat);
-			if ($row['rating'] == '') {
-				$rating_votes = 0;
-			}
-			$total = 0;
-			foreach ($rat as $mm => $mval) {
-				if (is_numeric($mval)) {
-					$total = $total + $mval;
-				}
-			}
-			if ($rating_votes > 0 && $total > 0) {
-				$rating_average = floor($total / $rating_votes);
-			}
-			else {
-				$rating_average = 0;
-			}
+			$rating = tp_rating_summary($row['rating'] ?? null);
 			$editlink = '';
 			if (allowedTo('tp_dlmanager')) {
 				$editlink = $scripturl . '?action=tportal;sa=download;dl=adminitem' . $row['id'];
@@ -2603,8 +2554,8 @@ function tp_profile_download($memID)
 				'category' => $row['category'],
 				'href' => $scripturl . '?action=tportal;sa=download;dl=item' . $row['id'],
 				'views' => $row['views'],
-				'rating_votes' => $rating_votes,
-				'rating_average' => $rating_average,
+				'rating_votes' => $rating['votes'],
+				'rating_average' => $rating['average'],
 				'approved' => $row['category'] > 0 ? '1' : '0',
 				'downloads' => $row['downloads'],
 				'catID' => abs($row['category']),
