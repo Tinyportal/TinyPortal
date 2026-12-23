@@ -542,36 +542,38 @@ class Article extends Base
 	public function getArticlesInCategory($category, $active = true, $approved = true)
 	{
 		if (is_array($category)) {
-			$where = 'category IN ({array_int:cat})';
+			$where = 'art.category IN ({array_int:cat})';
 		}
 		else {
-			$where = 'category = {int:cat}';
+			$where = 'art.category = {int:cat}';
 		}
 
 		if ($active == false) {
-			$where .= ' AND off = 0 ';
+			$where .= ' AND art.off = 0 ';
 		}
 		else {
-			$where .= ' AND off = 1 ';
+			$where .= ' AND art.off = 1 ';
 		}
 
 		if ($approved == false) {
-			$where .= ' AND approved = 0 ';
+			$where .= ' AND art.approved = 0 ';
 		}
 		else {
-			$where .= ' AND approved = 1 ';
+			$where .= ' AND art.approved = 1 ';
 		}
 
 		$articles = [];
 		$request = $this->dB->db_query(
 			'',
 			'
-            SELECT id, subject, date, category, author_id, shortname, author
+            SELECT art.id, art.subject, art.date, art.category, art.author_id, art.shortname, art.author,
+                COALESCE(NULLIF(art.author, {string:empty}), mem.real_name, {string:empty}) AS real_name
             FROM {db_prefix}tp_articles AS art
+            LEFT JOIN {db_prefix}members AS mem ON (mem.id_member = art.author_id)
             WHERE ' . $where . self::publicationFilter('art', time()) . '
-            ORDER BY date DESC',
+            ORDER BY art.date DESC',
 			[
-				'cat' => $category,
+				'cat' => $category, 'empty' => '',
 			]
 		);
 
