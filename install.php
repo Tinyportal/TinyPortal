@@ -295,6 +295,11 @@ foreach ($tables as $table => $col) {
 		$render .= '
             <li>' . $table . ' already exists. Updating table if necessary.</li>';
 
+		// Match the charset before changing column definitions, which may inherit the table default.
+		if ($utf8) {
+			matchTableCharset($table, true);
+		}
+
 		// change old column names to newer names
 		if ($table == 'tp_articles') {
 			articleChanges();
@@ -366,33 +371,10 @@ foreach ($tables as $table => $col) {
 			updateShoutbox();
 		}
 
-		// if utf8 is set alter table to use utf8 character set.
-		if ($utf8) {
-			$smcFunc['db_query'](
-				'',
-				'
-                ALTER TABLE {db_prefix}{raw:table}
-                CONVERT TO CHARACTER SET utf8
-				COLLATE utf8mb3_general_ci',
-				['table' => $table]
-			);
-		}
 		if ($db_type == 'mysql') {
 			foreach ($col['columns'] as $column) {
 				if (!isset($column['old_name']) || !$smcFunc['db_change_column']($db_prefix . $table, $column['old_name'], $column)) {
 					$smcFunc['db_add_column']('{db_prefix}' . $table, $column);
-				}
-
-				// if utf8 is set alter column to be utf8 if text or tinytext.
-				if ($utf8 && in_array($column['type'], ['text', 'tinytext', 'longtext'])) {
-					$smcFunc['db_query'](
-						'',
-						'
-                        ALTER TABLE {db_prefix}{raw:table}
-                        CHANGE {raw:name} {raw:name} {raw:type} CHARACTER SET utf8
-                        COLLATE utf8mb3_general_ci',
-						['table' => $table, 'name' => $column['name'], 'type' => $column['type']]
-					);
 				}
 			}
 		}
@@ -402,30 +384,9 @@ foreach ($tables as $table => $col) {
 		$smcFunc['db_create_table']($db_prefix . $table, $col['columns'], $col['indexes'], [], 'ignore');
 
 		if ($utf8) {
-			$smcFunc['db_query'](
-				'',
-				'
-                    ALTER TABLE {db_prefix}{raw:table}
-                    CONVERT TO CHARACTER SET utf8
-					COLLATE utf8mb3_general_ci',
-				['table' => $table]
-			);
-
-			foreach ($col['columns'] as $column) {
-				if (!in_array($column['type'], ['text', 'tinytext'])) {
-					continue;
-				}
-
-				$smcFunc['db_query'](
-					'',
-					'
-                        ALTER TABLE {db_prefix}{raw:table}
-                        CHANGE {raw:name} {raw:name} {raw:type}
-                        CHARACTER SET utf8 COLLATE utf8mb3_general_ci',
-					['table' => $table, 'name' => $column['name'], 'type' => $column['type']]
-				);
-			}
+			matchTableCharset($table, false);
 		}
+
 		$render .= '
             <li>' . $table . ' table has been created.</li>';
 	}
@@ -989,6 +950,91 @@ if ($manual) {
 }
 else {
 	echo $render;
+}
+
+/**
+ * Get the collations of the table's character columns.
+ */
+function tableCollations($table)
+{
+	global $smcFunc;
+
+	$collations = [];
+	$request = $smcFunc['db_query']('', 'SHOW FULL COLUMNS FROM {db_prefix}{raw:table}', ['table' => $table]);
+	if ($request !== false) {
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			if (!empty($row['Collation'])) {
+				$collations[$row['Field']] = $row['Collation'];
+			}
+		}
+		$smcFunc['db_free_result']($request);
+	}
+
+	return $collations;
+}
+
+/**
+ * Include the table default as well as individual columns when deciding whether conversion is needed.
+ */
+function tableDefaultCollation($table)
+{
+	global $smcFunc, $db_prefix;
+
+	$parts = explode('.', $db_prefix, 2);
+	$params = ['name' => trim(end($parts), '`') . $table];
+	$schema = 'DATABASE()';
+	if (count($parts) === 2) {
+		$schema = '{string:schema}';
+		$params['schema'] = trim($parts[0], '`');
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT TABLE_COLLATION
+		FROM information_schema.TABLES
+		WHERE TABLE_SCHEMA = ' . $schema . ' AND TABLE_NAME = {string:name}', $params);
+	if ($request === false) {
+		return '';
+	}
+
+	$row = $smcFunc['db_fetch_row']($request);
+	$smcFunc['db_free_result']($request);
+
+	return $row[0] ?? '';
+}
+
+/**
+ * Follow the forum's Unicode collation without downgrading an existing utf8mb4 table.
+ */
+function matchTableCharset($table, $report)
+{
+	global $smcFunc, $render;
+	static $target = null;
+
+	if ($target === null) {
+		$target = tableCollations('messages')['body'] ?? '';
+	}
+
+	$current = array_values(array_unique(tableCollations($table)));
+	$default = tableDefaultCollation($table);
+	if ($default !== '' && !in_array($default, $current, true)) {
+		$current[] = $default;
+	}
+
+	$largest = preg_grep('~^utf8mb4_~', $current);
+	$collation = strpos($target, 'utf8mb4_') !== 0 && $largest ? reset($largest) : $target;
+	if ($current === [] || $current === [$collation] || !preg_match('~^(utf8|utf8mb3|utf8mb4)_[a-z0-9_]+$~D', $collation, $match)) {
+		return;
+	}
+
+	// This converts the default and all character columns together.
+	$result = $smcFunc['db_query']('', '
+		ALTER TABLE {db_prefix}{raw:table}
+		CONVERT TO CHARACTER SET {raw:charset} COLLATE {raw:collation}',
+		['table' => $table, 'charset' => $match[1], 'collation' => $collation]
+	);
+	if ($report && $result !== false) {
+		$render .= '<li>' . $table . ' now uses the ' . $collation . ' collation.</li>';
+	}
 }
 
 function countInstallerChanges($query, $params = [])
@@ -1977,16 +2023,34 @@ function addDefaults()
 
 function checkTextColumnNull($table)
 {
-	global $smcFunc, $db_prefix, $db_type;
+	global $smcFunc, $db_type;
 
 	if ($db_type != 'mysql') {
 		return;
 	}
 
-	$columns = $smcFunc['db_list_columns']('{db_prefix}' . $table, true);
-	foreach ($columns as $column) {
-		if (array_key_exists('name', $column) && array_key_exists('type', $column) && in_array($column['type'], ['tinytext', 'text', 'mediumtext', 'longtext'])) {
-			$smcFunc['db_query']('', 'ALTER TABLE {db_prefix}' . $table . ' CHANGE `' . $column['name'] . '` `' . $column['name'] . '` ' . $column['type'] . ' DEFAULT NULL');
+	$request = $smcFunc['db_query']('', 'SHOW FULL COLUMNS FROM {db_prefix}{raw:table}', ['table' => $table]);
+	if ($request === false) {
+		return;
+	}
+	$columns = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		// Only change the columns that need it.
+		if ($row['Null'] === 'NO' && in_array(strtolower($row['Type']), ['tinytext', 'text', 'mediumtext', 'longtext'], true)) {
+			$columns[] = $row;
 		}
+	}
+	$smcFunc['db_free_result']($request);
+
+	foreach ($columns as $column) {
+		$collation = (string) $column['Collation'];
+		if (!preg_match('~^([a-z0-9]+)_[a-z0-9_]+$~D', $collation, $match)) {
+			continue;
+		}
+
+		// Preserve the character set and collation instead of inheriting the table default.
+		$smcFunc['db_query']('', 'ALTER TABLE {db_prefix}{raw:table} CHANGE {raw:name} {raw:name} {raw:type} CHARACTER SET {raw:charset} COLLATE {raw:collation} DEFAULT NULL',
+			['table' => $table, 'name' => '`' . str_replace('`', '``', $column['Field']) . '`', 'type' => strtolower($column['Type']), 'charset' => $match[1], 'collation' => $collation]
+		);
 	}
 }
