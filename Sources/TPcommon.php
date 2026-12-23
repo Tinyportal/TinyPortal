@@ -41,12 +41,16 @@ function tp_createthumb($picture, $width, $height, $thumb)
 	}
 
 	//Get Image size info
-	$pictureInfo = getimagesize($picture);
-	switch ($pictureInfo[2]) {
-		case 1: $im = imagecreatefromgif($picture); break;
-		case 2: $im = imagecreatefromjpeg($picture); break;
-		case 3: $im = imagecreatefrompng($picture); break;
-		default:  trigger_error('Unsupported filetype!', E_USER_WARNING); break;
+	$pictureInfo = @getimagesize($picture);
+	$im = false;
+	switch ($pictureInfo[2] ?? 0) {
+		case 1: $im = @imagecreatefromgif($picture); break;
+		case 2: $im = @imagecreatefromjpeg($picture); break;
+		case 3: $im = @imagecreatefrompng($picture); break;
+	}
+	if ($im === false) {
+		trigger_error('Unsupported filetype!', E_USER_WARNING);
+		return false;
 	}
 
 	//If image dimension is smaller, do not resize
@@ -66,8 +70,9 @@ function tp_createthumb($picture, $width, $height, $thumb)
 		}
 	}
 
-	$nWidth = round($nWidth);
-	$nHeight = round($nHeight);
+	// Very long or tall images could otherwise be scaled down to nothing.
+	$nWidth = max(1, (int) round($nWidth));
+	$nHeight = max(1, (int) round($nHeight));
 
 	$newpicture = imagecreatetruecolor($nWidth, $nHeight);
 
@@ -201,7 +206,10 @@ function upshrink()
 	global $settings;
 
 	if (isset($_GET['id']) && isset($_GET['state'])) {
-		$blockid = TPUtil::filter('id', 'get', 'string');
+		$blockid = preg_replace('~[^A-Za-z0-9_-]~', '', (string) TPUtil::filter('id', 'get', 'string'));
+		if ($blockid === '') {
+			redirectexit();
+		}
 		$state = TPUtil::filter('state', 'get', 'string');
 		if (isset($_COOKIE['tp-upshrinks'])) {
 			$shrinks = explode(',', $_COOKIE['tp-upshrinks']);
