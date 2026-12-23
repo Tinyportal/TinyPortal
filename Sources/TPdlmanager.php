@@ -3012,66 +3012,24 @@ function TPortalDLAdmin()
 				}
 				redirectexit('action=tportal;sa=download;dl=admincat' . $category);
 			}
-			elseif (substr($what, 0, 15) == 'dladmin_approve' && $value == 'ON') {
-				$id = abs(substr($what, 15));
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT category FROM {db_prefix}tp_dlmanager
-					WHERE id = {int:item}',
-					['item' => $id]
-				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_row']($request);
-					$newcat = abs($row[0]);
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_dlmanager
-						SET category = {int:cat}
-						WHERE id = {int:item}',
-						['cat' => $newcat, 'item' => $id]
-					);
-					$smcFunc['db_query'](
-						'',
-						'
-						DELETE FROM {db_prefix}tp_variables
-						WHERE type = {string:type}
-						AND value5 = {int:val5}',
-						['type' => 'dl_not_approved', 'val5' => $id]
-					);
-					$smcFunc['db_free_result']($request);
+			elseif (preg_match('/\A(?:dladmin|dl_admin)_approve-?([0-9]+)\z/', $what, $approve) && $value === 'ON') {
+				$id = (int) $approve[1];
+				if ($id < 1) {
+					continue;
 				}
-			}
-			elseif (substr($what, 0, 16) == 'dl_admin_approve' && $value == 'ON') {
-				$id = abs(substr($what, 16));
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT category FROM {db_prefix}tp_dlmanager
-					WHERE id = {int:item}',
-					['item' => $id]
+				// Only approve a pending download, never a category or other row.
+				$result = $smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_dlmanager
+					SET category = 0 - category
+					WHERE id = {int:item} AND type = {string:type} AND category < 0',
+					['item' => $id, 'type' => 'dlitem']
 				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_row']($request);
-					$newcat = abs($row[0]);
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_dlmanager
-						SET category = {int:cat}
-						WHERE id = {int:item}',
-						['cat' => $newcat, 'item' => $id]
-					);
-					$smcFunc['db_query'](
-						'',
-						'
+				if ($result !== false && $smcFunc['db_affected_rows']() === 1) {
+					$smcFunc['db_query']('', '
 						DELETE FROM {db_prefix}tp_variables
-						WHERE type = {string:type}
-						AND value5 = {int:val5}',
+						WHERE type = {string:type} AND value5 = {int:val5}',
 						['type' => 'dl_not_approved', 'val5' => $id]
 					);
-					$smcFunc['db_free_result']($request);
 				}
 			}
 			elseif (substr($what, 0, 16) == 'dladmin_category') {
