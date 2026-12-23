@@ -2390,6 +2390,28 @@ function TPdlReplaceScreenshot($id)
 	}
 }
 
+// Remove related rows and detach additional files when downloads are deleted.
+function TPdlDeleteItemRecords(array $ids): bool
+{
+	global $smcFunc;
+
+	if (!$ids) {
+		return true;
+	}
+
+	$params = ['ids' => $ids, 'type' => 'dlitem', 'submission' => 'dl_not_approved'];
+
+	return $smcFunc['db_query']('', '
+			UPDATE {db_prefix}tp_dlmanager SET subitem = 0
+			WHERE subitem IN ({array_int:ids}) AND type = {string:type}', $params) !== false
+		&& $smcFunc['db_query']('', '
+			DELETE FROM {db_prefix}tp_dldata
+			WHERE item IN ({array_int:ids})', $params) !== false
+		&& $smcFunc['db_query']('', '
+			DELETE FROM {db_prefix}tp_variables
+			WHERE type = {string:submission} AND value5 IN ({array_int:ids})', $params) !== false;
+}
+
 function TPdlCleanupUnreferencedScreenshot($filename)
 {
 	global $context, $smcFunc;
@@ -2417,6 +2439,65 @@ function TPdlCleanupUnreferencedScreenshot($filename)
 			TPdlRemoveScreenshotFiles($context['TPortal']['image_upload_path'] . 'dlmanager', $filename);
 		}
 	}
+}
+
+function TPdlDeleteItem(int $id): ?int
+{
+	global $context, $smcFunc, $txt;
+
+	isAllowedTo('tp_dlmanager');
+	if ($id < 1) {
+		return null;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT category, file, screenshot
+		FROM {db_prefix}tp_dlmanager
+		WHERE id = {int:item} AND type = {string:type}',
+		['item' => $id, 'type' => 'dlitem']
+	);
+	$item = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+	if (!$item) {
+		return null;
+	}
+
+	// Delete exactly the record whose files we are about to clean up, and roll back on a database failure.
+	$screenshot = (string) $item['screenshot'];
+	$filename = (string) $item['file'];
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $id, $item, $screenshot, $filename) {
+		$result = $smcFunc['db_query']('', '
+			DELETE FROM {db_prefix}tp_dlmanager
+			WHERE id = {int:item} AND type = {string:type} AND category = {int:category}
+				AND COALESCE(screenshot, {string:empty}) = {string:screenshot}
+				AND COALESCE(file, {string:empty}) = {string:file}',
+			['item' => $id, 'type' => 'dlitem', 'category' => (int) $item['category'],
+				'screenshot' => $screenshot, 'file' => $filename, 'empty' => '']
+		);
+		return $result !== false && $smcFunc['db_affected_rows']() === 1 && TPdlDeleteItemRecords([$id]);
+	});
+	if (!$deleted) {
+		fatal_error($txt['tp-dl-delete-failed'], false);
+	}
+
+	TPdlCleanupUnreferencedScreenshot($screenshot);
+
+	// Another download can use the same file. Do not delete it if references remain.
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_dlmanager
+		WHERE type = {string:type} AND file = {string:file} LIMIT 1',
+		['type' => 'dlitem', 'file' => $filename]
+	);
+	if ($request !== false) {
+		$shared = $smcFunc['db_num_rows']($request) > 0;
+		$smcFunc['db_free_result']($request);
+		$file = $shared ? null : TPdlLocalFile($context['TPortal']['download_upload_path'], $filename);
+		if ($file !== null && !unlink($file)) {
+			fatal_error($txt['tp-dlfilenotdel'] . ' (' . $filename . ')');
+		}
+	}
+
+	return (int) $item['category'];
 }
 
 // DLmanager admin page
@@ -2970,47 +3051,13 @@ function TPortalDLAdmin()
 					['desc' => $value, 'item' => $id]
 				);
 			}
-			elseif (substr($what, 0, 14) == 'dladmin_delete') {
-				$id = substr($what, 14);
-				$request = $smcFunc['db_query']('', '
-					SELECT category, file, screenshot
-					FROM {db_prefix}tp_dlmanager
-					WHERE id = {int:item} AND type = {string:type}',
-					['item' => $id, 'type' => 'dlitem']
-				);
-				$item = $smcFunc['db_fetch_assoc']($request);
-				$smcFunc['db_free_result']($request);
-				if (!$item) {
+			elseif (substr($what, 0, 14) == 'dladmin_delete' && $value === 'ON') {
+				$id = (int) substr($what, 14);
+				$category = TPdlDeleteItem($id);
+				if ($category === null) {
 					redirectexit('action=tportal;sa=download;dl=admin');
 				}
-
-				// Delete the same record whose files we are about to clean up.
-				$screenshot = (string) $item['screenshot'];
-				$deleted = $smcFunc['db_query']('', '
-					DELETE FROM {db_prefix}tp_dlmanager
-					WHERE id = {int:item} AND type = {string:type} AND screenshot = {string:screenshot}',
-					['item' => $id, 'type' => 'dlitem', 'screenshot' => $screenshot]
-				);
-				if ($deleted === false || $smcFunc['db_affected_rows']() !== 1) {
-					fatal_error($txt['tp-dl-delete-failed'], false);
-				}
-
-				TPdlCleanupUnreferencedScreenshot($screenshot);
-				$category = $item['category'];
-				if ($category > 0) {
-					$smcFunc['db_query']('', '
-						UPDATE {db_prefix}tp_dlmanager
-						SET downloads = downloads - 1
-						WHERE id = {int:cat} LIMIT 1',
-						['cat' => $category]
-					);
-				}
-
-				$file = TPdlLocalFile($context['TPortal']['download_upload_path'], $item['file']);
-				if ($file !== null && !unlink($file)) {
-					fatal_error($txt['tp-dlfilenotdel'] . ' (' . $item['file'] . ')');
-				}
-				redirectexit('action=tportal;sa=download;dl=admincat' . $category);
+				redirectexit('action=tportal;sa=download;dl=admincat' . abs($category));
 			}
 			elseif (substr($what, 0, 15) == 'dladmin_approve' && $value == 'ON') {
 				$id = abs(substr($what, 15));
