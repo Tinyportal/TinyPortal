@@ -2627,10 +2627,19 @@ function TPortalDLAdmin()
 		// now go through each file and put it into the table.
 		foreach ($_POST as $what => $value) {
 			if (substr($what, 0, 19) == 'assign-ftp-checkbox') {
+				// Only accept regular files directly inside the download directory.
+				$path = is_string($value) && strpbrk($value, '/\\') === false
+					? TPdlLocalFile($context['TPortal']['download_upload_path'], $value) : null;
+				if ($path === null) {
+					continue;
+				}
+				$fsize = @filesize($path);
+				if ($fsize === false) {
+					continue;
+				}
 				$name = $value;
 				$icon = basename($_POST['tp_newdladmin_icon']);
 				$now = time();
-				$fsize = filesize($context['TPortal']['download_upload_path'] . $value);
 				$smcFunc['db_insert'](
 					'INSERT',
 					'{db_prefix}tp_dlmanager',
