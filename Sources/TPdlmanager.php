@@ -2093,7 +2093,7 @@ function TPdlstats()
 // download a file
 function TPdownloadme()
 {
-	global $smcFunc, $modSettings, $context, $boarddir, $txt;
+	global $smcFunc, $context, $boarddir, $txt;
 
 	$item = $context['TPortal']['dlitem'];
 	$request = $smcFunc['db_query'](
@@ -2217,25 +2217,29 @@ function TPdownloadme()
 		else {
 			//does it still exist?
 			if (file_exists($filename)) {
-				if (!empty($modSettings['enableCompressedOutput']) && @version_compare(PHP_VERSION, '4.2.0') >= 0 && @filesize($filename) <= 4194304) {
-					@ob_start('ob_gzhandler');
-				}
-				else {
-					ob_start();
-					header('Content-Encoding: none');
+				$stream = @fopen($filename, 'rb');
+				if ($stream === false) {
+					redirectexit('action=tportal;sa=download;dl');
 				}
 
-//				if (!empty($_SERVER['HTTP_IF_MODIFIED_SINCE']) && strtotime(array_shift(explode(';', $_SERVER['HTTP_IF_MODIFIED_SINCE']))) >= filemtime($filename)) {
-//					ob_end_clean();
-//					header('HTTP/1.1 304 Not Modified');
-//					exit;
-//				}
+				$stat = fstat($stream);
+				if ($stat === false) {
+					fclose($stream);
+					redirectexit('action=tportal;sa=download;dl');
+				}
+				$fileSize = (int) $stat['size'];
+
+				// Serve the original bytes without output compression or stray buffered output.
+				while (ob_get_level() > 0 && @ob_end_clean()) {
+				}
+				@ini_set('zlib.output_compression', 'Off');
+				header_remove('Content-Encoding');
 
 				// If it hasn't been modified since the last time this attachement was retrieved, there's no need to display it again.
 				if (!empty($_SERVER['HTTP_IF_MODIFIED_SINCE'])) {
 					list($modified_since) = explode(';', $_SERVER['HTTP_IF_MODIFIED_SINCE']);
 					if (strtotime($modified_since) >= filemtime($filename)) {
-						ob_end_clean();
+						fclose($stream);
 						// Answer the question - no, it hasn't been modified ;).
 						header('HTTP/1.1 304 Not Modified');
 						exit;
@@ -2258,67 +2262,29 @@ function TPdownloadme()
 				header('Content-Disposition: attachment; filename="' . $newname . '"');
 				header('Content-Type: application/octet-stream');
 
-				if (filesize($filename) != 0) {
+				if ($fileSize > 0) {
 					$size = @getimagesize($filename);
 					if (!empty($size) && $size[2] > 0 && $size[2] < 4) {
 						header('Content-Type: image/' . ($size[2] != 1 ? ($size[2] != 2 ? 'png' : 'jpeg') : 'gif'));
 					}
 				}
 
-				if (empty($modSettings['enableCompressedOutput']) || filesize($filename) > 4194304) {
-					header('Content-Length: ' . filesize($filename));
-				}
+				header('Content-Length: ' . $fileSize);
 
 				@set_time_limit(0);
 
-				if (in_array(substr($real_filename, -4), ['.txt', '.css', '.htm', '.php', '.xml'])) {
-					if (strpos($_SERVER['HTTP_USER_AGENT'], 'Windows') !== false) {
-						$callback = function ($buffer) {
-							return preg_replace('~[\r]?\n~', "\r\n", $buffer);
-						};
+				// Stream every file in binary mode. Never change its line endings.
+				$remaining = $fileSize;
+				while ($remaining > 0 && !feof($stream) && !connection_aborted()) {
+					$data = fread($stream, min(65536, $remaining));
+					if ($data === false || $data === '') {
+						break;
 					}
-					elseif (strpos($_SERVER['HTTP_USER_AGENT'], 'Mac') !== false) {
-						$callback = function ($buffer) {
-							return preg_replace('~[\r]?\n~', "\r", $buffer);
-						};
-					}
-					else {
-						$callback = function ($buffer) {
-							return preg_replace('~\r~', "\r\n", $buffer);
-						};
-					}
+					$remaining -= strlen($data);
+					echo $data;
+					flush();
 				}
-
-				// Since we don't do output compression for files this large...
-				if (filesize($filename) > 4194304) {
-					// Forcibly end any output buffering going on.
-					if (function_exists('ob_get_level')) {
-						while (@ob_get_level() > 0) {
-							@ob_end_clean();
-						}
-					}
-					else {
-						@ob_end_clean();
-						@ob_end_clean();
-						@ob_end_clean();
-					}
-
-					$fp = fopen($filename, 'rb');
-					while (!feof($fp)) {
-						if (isset($callback)) {
-							echo $callback(fread($fp, 8192));
-						}
-						else {
-							echo fread($fp, 8192);
-						}
-						flush();
-					}
-					fclose($fp);
-				}
-				// On some of the less-bright hosts, readfile() is disabled.  It's just a faster, more byte safe, version of what's in the if.
-				elseif (isset($callback) || @readfile($filename) == null) {
-					echo isset($callback) ? $callback(file_get_contents($filename)) : file_get_contents($filename);
-				}
+				fclose($stream);
 			}
 			else {
 				$error = '<div class="errorbox">' . $txt['tp-dlfileerror'] . '.</div><br>' . $txt['tp-dlerrorfile'] . ': <span class="tp-strong">' . $real_filename . '</span>';
