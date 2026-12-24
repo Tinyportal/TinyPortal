@@ -473,7 +473,7 @@ function TP_setThemeLayer($layer, $template, $subtemplate, $admin = false)
 		}
 
 		if (loadLanguage('TPortalAdmin') == false) {
-			loadlangauge('TPortalAdmin', 'english');
+			loadLanguage('TPortalAdmin', 'english');
 		}
 		if (loadLanguage($template) == false) {
 			loadLanguage($template, 'english');
