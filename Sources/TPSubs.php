@@ -2232,13 +2232,17 @@ function updateTPSettings($addSettings, $check = false)
 					'',
 					'
 					INSERT INTO {db_prefix}tp_settings
-					(name,value) VALUES({string:variable},{' . ($value === false || $value === true ? 'raw' : 'string') . ':value})',
+					(name,value) VALUES({string:variable}, {string:value})',
 					[
-						'value' => $value === true ? 'value + 1' : ($value === false ? 'value - 1' : $value),
+						'value' => $value === true ? '1' : ($value === false ? '0' : $value),
 						'variable' => $variable,
 					]
 				);
+				$smcFunc['db_free_result']($request);
+				$context['TPortal'][$variable] = is_bool($value) ? (int) $value : $value;
+				continue;
 			}
+			$smcFunc['db_free_result']($request);
 			$smcFunc['db_query'](
 				'',
 				'
