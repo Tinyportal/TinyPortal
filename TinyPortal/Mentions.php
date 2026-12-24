@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 2.0.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -67,7 +67,14 @@ class Mentions extends Base
 			if (is_array($mentions)) {
 				\Mentions::insertMentions($mention['type'], $mention['id'], $mentions, $mention['member_id']);
 				$mention['content'] = \Mentions::getBody($mention['content'], $mentions);
+				$insert_rows = [];
+				$recipients = [];
 				foreach ($mentions as $id => $member) {
+					$recipient = (int) $member['id'];
+					if ($recipient < 1 || isset($recipients[$recipient])) {
+						continue;
+					}
+					$recipients[$recipient] = true;
 					$insert_rows[] = [
 						'alert_time' => time(),
 						'id_member' => $member['id'],
@@ -86,6 +93,10 @@ class Mentions extends Base
 						),
 					];
 
+				}
+
+				// Insert the accumulated alerts only once.
+				if ($insert_rows) {
 					$this->dB->db_insert(
 						'insert',
 						'{db_prefix}user_alerts',
@@ -103,7 +114,9 @@ class Mentions extends Base
 						$insert_rows,
 						['id_alert']
 					);
-					updateMemberData($member['id'], ['alerts' => '+']);
+					foreach (array_keys($recipients) as $recipient) {
+						updateMemberData($recipient, ['alerts' => '+']);
+					}
 				}
 			}
 		}

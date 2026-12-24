@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -326,7 +326,7 @@ function setupTPsettings()
 	// start of things
 	$context['TPortal']['mystart'] = 0;
 	if (isset($_GET['p']) && $_GET['p'] != '' && is_numeric($_GET['p'])) {
-		$context['TPortal']['mystart'] = TPUtil::filter('p', 'get', 'int');
+		$context['TPortal']['mystart'] = max(0, (int) $_GET['p']);
 	}
 
 	$context['tp_html_headers'] = '';
@@ -386,60 +386,24 @@ function setupTPsettings()
 
 function fetchTPhooks()
 {
-	global $context, $smcFunc, $boarddir;
-
-	// are we inside a board?
-	if (isset($context['current_topic'])) {
-		$what = 'what_topic';
-		$param = $context['current_topic'];
-	}
-	// perhaps a topic then?
-	elseif (isset($context['current_board'])) {
-		$what = 'what_board';
-		$param = $context['current_board'];
-	}
-	// alright, an article?
-	elseif (isset($_GET['page']) && $context['current_action'] != 'help') {
-		$what = 'what_page';
-		$param = $_GET['page'];
-	}
-	// a category of articles?
-	elseif (isset($_GET['cat'])) {
-		$what = 'what_cat';
-		$param = $_GET['cat'];
-	}
-	// guess neither..
-	else {
-		$param = 0;
-	}
-
-	// something should always load? + submissions
-	$types = ['art_not_approved', 'dl_not_approved'];
-
-	$request2 = $smcFunc['db_query'](
-		'',
-		'
-		SELECT *
-		FROM {db_prefix}tp_variables
-		WHERE type IN ({array_string:type})',
-		[
-			'type' => $types
-		]
-	);
+	global $context, $smcFunc;
 
 	$context['TPortal']['submitcheck'] = ['articles' => 0, 'uploads' => 0];
 
-	// do the actual hooks
-	while ($row = $smcFunc['db_fetch_assoc']($request2)) {
-		if ($row['type'] == 'art_not_approved' && allowedTo('tp_articles')) {
-			$context['TPortal']['submitcheck']['articles']++;
-		}
-		// check submission on dl manager, but only if its active
-		elseif ($row['type'] == 'dl_not_approved' && $context['TPortal']['show_download'] && allowedTo('tp_dlmanager')) {
-			$context['TPortal']['submitcheck']['uploads']++;
-		}
+	// Count the submissions, but only for the members who get to see them.
+	$checks = [];
+	if (allowedTo('tp_articles')) {
+		$checks['articles'] = 'SELECT COUNT(*) FROM {db_prefix}tp_articles WHERE approved = 0';
 	}
-	$smcFunc['db_free_result']($request2);
+	if ($context['TPortal']['show_download'] && allowedTo('tp_dlmanager')) {
+		$checks['uploads'] = 'SELECT COUNT(*) FROM {db_prefix}tp_dlmanager WHERE type = {string:type} AND category < 0';
+	}
+
+	foreach ($checks as $what => $query) {
+		$request = $smcFunc['db_query']('', $query, ['type' => 'dlitem']);
+		$context['TPortal']['submitcheck'][$what] = (int) $smcFunc['db_fetch_row']($request)[0];
+		$smcFunc['db_free_result']($request);
+	}
 }
 
 function doTPpage()
@@ -447,13 +411,6 @@ function doTPpage()
 	global $context, $scripturl, $txt, $modSettings, $boarddir, $smcFunc, $user_info;
 
 	$now = time();
-	// Set the avatar height/width
-	$avatar_width = '';
-	$avatar_height = '';
-	if ($modSettings['avatar_action_too_large'] == 'option_html_resize' || $modSettings['avatar_action_too_large'] == 'option_js_resize') {
-		$avatar_width = !empty($modSettings['avatar_max_width_external']) ? ' width="' . $modSettings['avatar_max_width_external'] . '"' : '';
-		$avatar_height = !empty($modSettings['avatar_max_height_external']) ? ' height="' . $modSettings['avatar_max_height_external'] . '"' : '';
-	}
 
 	// check validity and fetch it
 	if (!empty($_GET['page'])) {
@@ -525,7 +482,7 @@ function doTPpage()
 
 				require_once SOURCEDIR . '/TPcommon.php';
 
-				$context['TPortal']['article']['countarticles'] = $tpArticle->getTotalAuthorArticles($context['TPortal']['article']['author_id'], true, true);
+				$context['TPortal']['article']['countarticles'] = $tpArticle->getTotalAuthorArticles($context['TPortal']['article']['author_id'], false, true, $now, true);
 
 				// We'll use this in the template to allow comment box
 				if (allowedTo('tp_artcomment')) {
@@ -553,7 +510,7 @@ function doTPpage()
 
 						$context['TPortal']['article']['comment_posts'][] = [
 							'id' => $row['id'],
-							'subject' => '<a href="' . $scripturl . '?page=' . $context['TPortal']['article']['id'] . '#comment' . $row['id'] . '">' . $row['subject'] . '</a>',
+							'subject' => '<a href="' . $scripturl . '?page=' . (int) $context['TPortal']['article']['id'] . '#comment' . (int) $row['id'] . '">' . TPArticle::escapeDisplayTitle((string) $row['subject']) . '</a>',
 							'text' => parse_bbc($row['comment']),
 							'timestamp' => $row['datetime'],
 							'date' => timeformat($row['datetime']),
@@ -653,7 +610,9 @@ function doTPpage()
 				}
 
 				// can we rate this article?
-				$context['TPortal']['article']['can_rate'] = in_array($context['user']['id'], explode(',', $article['voters'])) ? false : true;
+				$context['TPortal']['article']['can_rate'] = $context['user']['is_logged']
+					&& in_array('ratingallow', $context['TPortal']['article']['visual_options'], true)
+					&& !in_array($context['user']['id'], explode(',', (string) $article['voters']));
 
 				// are we rather printing this article and printing page is allowed?
 				if (isset($_GET['print']) && $context['TPortal']['print_articles'] == 1) {
@@ -664,7 +623,14 @@ function doTPpage()
 					$what = $printHeading . $article['body'];
 					$pwhat = 'echo $printHeading;' . $article['body'];
 					if ($article['type'] == 'php') {
-						$context['TPortal']['printbody'] = eval($pwhat);
+						// The code prints its output, so collect it for the template.
+						ob_start();
+						try {
+							eval($pwhat);
+						}
+						finally {
+							$context['TPortal']['printbody'] = ob_get_clean();
+						}
 					}
 					elseif ($article['type'] === 'import') {
 						$html = tp_read_external_article($article['fileimport'] ?? '');
@@ -696,7 +662,7 @@ function doTPpage()
 					$request = $smcFunc['db_query'](
 						'',
 						'
-						SELECT * FROM {db_prefix}tp_variables
+						SELECT id, value1, value2, value8 FROM {db_prefix}tp_variables
 						WHERE type = {string:type}',
 						['type' => 'category']
 					);
@@ -711,23 +677,7 @@ function doTPpage()
 					// setup the linkree
 					TPstrip_linktree();
 
-					// do the category have any parents?
-					$parents = [];
-					$parent = $context['TPortal']['article']['category'];
-					if (count($allcats) > 0) {
-						while ($parent != 0 && isset($allcats[$parent]['id'])) {
-							$parents[] = [
-								'id' => $allcats[$parent]['id'],
-								'name' => $allcats[$parent]['value1'],
-								'shortname' => !empty($allcats[$parent]['value8']) ? $allcats[$parent]['value8'] : $allcats[$parent]['id'],
-							];
-							$parent = $allcats[$parent]['value2'];
-						}
-					}
-					// make the linktree
-					$parts = array_reverse($parents, true);
-					// add to the linktree
-					foreach ($parts as $parent) {
+					foreach (tp_category_parents($context['TPortal']['article']['category'], $allcats) as $parent) {
 						TPadd_linktree($scripturl . '?cat=' . $parent['shortname'], $parent['name']);
 					}
 
@@ -762,6 +712,22 @@ function doTPpage()
 	return;
 }
 
+function tp_category_parents($category, array $allcats): array
+{
+	$parents = [];
+	while (!empty($category) && isset($allcats[$category]) && !isset($parents[$category])) {
+		$row = $allcats[$category];
+		$parents[$category] = [
+			'id' => $row['id'],
+			'name' => $row['value1'],
+			'shortname' => !empty($row['value8']) ? $row['value8'] : $row['id'],
+		];
+		$category = $row['value2'];
+	}
+
+	return array_reverse($parents);
+}
+
 function doTPcat()
 {
 	//return if not quite a category
@@ -783,8 +749,8 @@ function doTPcat()
 			'',
 			'
 			SELECT * FROM {db_prefix}tp_variables
-			WHERE ' . $catid . ' LIMIT 1',
-			['cat' => is_numeric($cat) ? (int) $cat : $cat]
+			WHERE ' . $catid . ' AND type = {string:type} LIMIT 1',
+			['cat' => is_numeric($cat) ? (int) $cat : $cat, 'type' => 'category']
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			$category = $smcFunc['db_fetch_assoc']($request);
@@ -810,7 +776,7 @@ function doTPcat()
 					$catsort = 'date';
 				}
 				$catsort_order = strtolower($options['sortorder'] ?? '') === 'asc' ? 'ASC' : 'DESC';
-				$max = empty($options['articlecount']) ? $context['TPortal']['frontpage_limit'] : $options['articlecount'];
+				$max = max(1, (int) (empty($options['articlecount']) ? $context['TPortal']['frontpage_limit'] : $options['articlecount']));
 				$start = $context['TPortal']['mystart'];
 
 				// some swapping to avoid compability issues
@@ -912,16 +878,16 @@ function doTPcat()
 				$request = $smcFunc['db_query'](
 					'',
 					'
-					SELECT cat.id, cat.value1, cat.value2, cat.value8, COUNT(art.id) as articlecount
+					SELECT cat.id, cat.value1, cat.value2, cat.value3, cat.value8, COUNT(art.id) as articlecount
 					FROM {db_prefix}tp_variables AS cat
-					LEFT JOIN {db_prefix}tp_articles AS art ON (art.category = cat.id)
-					WHERE cat.type = {string:type} GROUP BY art.category, cat.id, cat.value1, cat.value2, cat.value8',
+					LEFT JOIN {db_prefix}tp_articles AS art ON (art.category = cat.id AND art.off = 0 AND art.approved = 1' . TPArticle::publicationFilter('art', $now) . ')
+					WHERE cat.type = {string:type} GROUP BY cat.id, cat.value1, cat.value2, cat.value3, cat.value8',
 					['type' => 'category']
 				);
 				if ($smcFunc['db_num_rows']($request) > 0) {
 					while ($row = $smcFunc['db_fetch_assoc']($request)) {
 						// get any children
-						if ($row['value2'] == $cat) {
+						if ($row['value2'] == $category['id'] && $row['id'] != $category['id'] && get_perm((string) $row['value3'])) {
 							$context['TPortal']['category']['children'][] = $row;
 						}
 						$allcats[$row['id']] = $row;
@@ -959,24 +925,11 @@ function doTPcat()
 				// setup the linkree
 				TPstrip_linktree();
 
-				// do the category have any parents?
-				$parents = [];
-				$parent = $context['TPortal']['category']['value2'];
-
-				while ($parent != 0) {
-					$parents[] = [
-						'id' => $allcats[$parent],
-						'name' => $allcats[$parent]['value1'],
-						'shortname' => !empty($allcats[$parent]['value8']) ? $allcats[$parent]['value8'] : $allcats[$parent]['id'],
-					];
-					$parent = $allcats[$parent]['value2'];
-				}
-
-				// make the linktree
-				$parts = array_reverse($parents, true);
-				// add to the linktree
-				foreach ($parts as $parent) {
-					TPadd_linktree($scripturl . '?cat=' . $parent['shortname'], $parent['name']);
+				// add any parents to the linktree
+				foreach (tp_category_parents($context['TPortal']['category']['value2'], $allcats) as $parent) {
+					if ($parent['id'] != $category['id']) {
+						TPadd_linktree($scripturl . '?cat=' . $parent['shortname'], $parent['name']);
+					}
 				}
 
 				if (!empty($context['TPortal']['category']['value8'])) {
@@ -994,7 +947,7 @@ function doTPcat()
 							'id' => $value,
 							'name' => $allcats[$value]['value1'],
 							'shortname' => $allcats[$value]['value8'],
-							'selected' => $value == $cat ? true : false,
+							'selected' => $value == $category['id'],
 						];
 						$txt['catlist' . $value] = $allcats[$value]['value1'];
 					}
@@ -1041,27 +994,22 @@ function doTPfrontpage()
 		}
 	}
 	// get the sorting
-	foreach ($context['TPortal']['visual_opts'] as $vi => $vo) {
+	$catsort = 'date';
+	$catsort_order = 'DESC';
+	foreach ($context['TPortal']['visual_opts'] as $vo) {
 		if (substr($vo, 0, 5) == 'sort_') {
 			$catsort = substr($vo, 5);
 		}
-		else {
-			$catsort = 'date';
-		}
-
-		if (substr($vo, 0, 10) == 'sortorder_') {
+		elseif (substr($vo, 0, 10) == 'sortorder_') {
 			$catsort_order = strtolower(substr($vo, 10)) === 'asc' ? 'ASC' : 'DESC';
-		}
-		else {
-			$catsort_order = 'desc';
 		}
 	}
 
-	if (!in_array($catsort, ['date', 'author_id', 'id', 'parse'])) {
+	if (!in_array($catsort, ['date', 'author_id', 'id', 'parse'], true)) {
 		$catsort = 'date';
 	}
 
-	$max = $context['TPortal']['frontpage_limit'];
+	$max = max(1, (int) $context['TPortal']['frontpage_limit']);
 	$start = $context['TPortal']['mystart'];
 
 	// fetch the articles, sorted
@@ -1075,7 +1023,7 @@ function doTPfrontpage()
 			}
 
 			$tpArticle = TPArticle::getInstance();
-			$articles_total = $tpArticle->getTotalArticles($artgroups);
+			$articles_total = $tpArticle->getTotalArticles($artgroups, $now);
 			// make the pageindex!
 			$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, $articles_total, $max);
 
@@ -1090,15 +1038,10 @@ function doTPfrontpage()
                     COALESCE(mem.real_name, art.author) as real_name, mem.avatar, mem.posts, mem.date_registered as date_registered,mem.last_login as last_login,
                     COALESCE(a.id_attach, 0) AS id_attach, a.filename, a.attachment_type as attachment_type, mem.email_address AS email_address
                 FROM {db_prefix}tp_articles AS art
-                LEFT JOIN {db_prefix}tp_variables AS var ON(var.id = art.category)
+                INNER JOIN {db_prefix}tp_variables AS var ON(var.id = art.category)
                 LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
                 LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type!=3)
-                WHERE art.off = 0
-                ' . $artgroups . '
-                ' . TPArticle::publicationFilter('art', $now) . '
-                AND art.category > 0
-                AND art.approved = 1
-                AND (art.frontpage = 1 OR art.featured = 1)
+                WHERE ' . TPArticle::frontPageArticleFilter($artgroups, $now) . '
                 ORDER BY art.featured DESC, art.sticky DESC, art.' . $catsort . ' ' . $catsort_order . '
                 LIMIT {int:start}, {int:max}',
 				['start' => $start, 'max' => $max]
@@ -1123,6 +1066,8 @@ function doTPfrontpage()
 					$row = TPArticle::withDisplayTitle($row);
 					// expand the vislaoptions
 					$row['visual_options'] = explode(',', $row['options']);
+					// Add the rating together for render_rating(), which calculates the average.
+					$row['rating'] = empty($row['rating']) ? 0 : array_sum(explode(',', $row['rating']));
 
 					$row['avatar'] = set_avatar_data(
 						[
@@ -1149,6 +1094,23 @@ function doTPfrontpage()
 			}
 		break;
 	case 'single_page':
+		// Allow uncategorised single-page articles, but require category access otherwise.
+		$artgroups = '';
+		$params = ['category_type' => 'category'];
+		if (!$context['user']['is_admin']) {
+			$groups = [];
+			foreach (array_values($user_info['groups'] ?? []) as $key => $group) {
+				$param = 'single_page_group_' . $key;
+				$params[$param] = (string) $group;
+				$groups[] = TP_PGSQL
+					? '{string:' . $param . '} = ANY (string_to_array(var.value3, {string:group_separator}))'
+					: 'FIND_IN_SET({string:' . $param . '}, var.value3)';
+			}
+			if (TP_PGSQL && $groups) {
+				$params['group_separator'] = ',';
+			}
+			$artgroups = 'AND (art.category = 0' . ($groups ? ' OR (var.id IS NOT NULL AND (' . implode(' OR ', $groups) . '))' : '') . ')';
+		}
 		$request = $smcFunc['db_query'](
 			'',
 			'
@@ -1160,14 +1122,16 @@ function doTPfrontpage()
 				COALESCE(mem.real_name, art.author) as real_name, mem.avatar, mem.posts, mem.date_registered as date_registered,mem.last_login as last_login,
 				COALESCE(a.id_attach, 0) AS id_attach, a.filename, a.attachment_type as attachment_type, mem.email_address AS email_address
 			FROM {db_prefix}tp_articles AS art
-			LEFT JOIN {db_prefix}tp_variables AS var ON(var.id = art.category)
+			LEFT JOIN {db_prefix}tp_variables AS var ON (var.id = art.category AND var.type = {string:category_type})
 			LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
 			LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type!=3)
 			WHERE art.off = 0
+			' . $artgroups . '
 			' . TPArticle::publicationFilter('art', $now) . '
 			AND art.featured = 1
 			AND art.approved = 1
-			LIMIT 1'
+			LIMIT 1',
+			$params
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			$context['TPortal']['category'] = [
@@ -1184,6 +1148,8 @@ function doTPfrontpage()
 			$row = TPArticle::withDisplayTitle($row);
 			// expand the vislaoptions
 			$row['visual_options'] = explode(',', $row['options']);
+			// Add the rating together for render_rating(), which calculates the average.
+			$row['rating'] = empty($row['rating']) ? 0 : array_sum(explode(',', $row['rating']));
 
 			$row['avatar'] = set_avatar_data(
 				[
@@ -1203,49 +1169,40 @@ function doTPfrontpage()
 	case 'forum_only':
 	// Promoted topics only
 	case 'forum_selected':
-		$totalmax = 200;
-
 		loadLanguage('Stats');
 
-		// Find the post ids.
+		// Only fetch the posts for this page. Loading and parsing them is the expensive part.
 		if ($context['TPortal']['front_type'] == 'forum_only') {
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT t.id_first_msg AS id_first_message
-				FROM {db_prefix}topics AS t
-                INNER JOIN {db_prefix}boards AS b
-                    ON t.id_board = b.id_board
-				WHERE t.id_board IN ({array_int:boards})
-				' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '') . '
-				ORDER BY t.id_first_msg DESC
-			    LIMIT {int:max} OFFSET {int:offset}',
-				[
-					'boards' => TPUtil::positiveIds($context['TPortal']['SSI_board']) ?: [0],
-					'max' => $totalmax,
-					'offset' => $start,
-				]
-			);
+			$where = 't.id_board IN ({array_int:ids})';
+			$ids = TPUtil::positiveIds($context['TPortal']['SSI_board']);
 		}
 		else {
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT t.id_first_msg AS id_first_message
-				FROM {db_prefix}topics AS t
-                INNER JOIN {db_prefix}boards AS b
-                    ON t.id_board = b.id_board
-				WHERE t.id_topic IN ({array_int:topics})
-				' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '') . '
-				ORDER BY t.id_first_msg DESC
-			    LIMIT {int:max} OFFSET {int:offset}',
-				[
-					'topics' => TPUtil::positiveIds($context['TPortal']['frontpage_topics']) ?: [0],
-					'max' => $totalmax,
-					'offset' => $start,
-				]
-			);
+			$where = 't.id_topic IN ({array_int:ids})';
+			$ids = TPUtil::positiveIds($context['TPortal']['frontpage_topics']);
 		}
+		$query = '
+			FROM {db_prefix}topics AS t
+			INNER JOIN {db_prefix}boards AS b
+				ON t.id_board = b.id_board
+			WHERE ' . $where . '
+			AND t.approved = 1
+			' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '');
+
+		$request = $smcFunc['db_query']('', 'SELECT COUNT(*)' . $query, ['ids' => $ids ?: [0]]);
+		$postsTotal = (int) $smcFunc['db_fetch_row']($request)[0];
+		$smcFunc['db_free_result']($request);
+
+		// make the pageindex! This also corrects the start value.
+		$max = max(1, (int) $max);
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, $postsTotal, $max);
+
+		$request = $smcFunc['db_query'](
+			'',
+			'SELECT t.id_first_msg AS id_first_message' . $query . '
+			ORDER BY t.id_first_msg DESC
+			LIMIT {int:max} OFFSET {int:offset}',
+			['ids' => $ids ?: [0], 'max' => $max, 'offset' => $start]
+		);
 
 		$posts = [];
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
@@ -1253,15 +1210,8 @@ function doTPfrontpage()
 		}
 		$smcFunc['db_free_result']($request);
 
-		if (empty($posts)) {
-			return [];
-		}
-
 		$tpArticle = TPArticle::getInstance();
 		$posts = $tpArticle->getForumPosts($posts);
-
-		// make the pageindex!
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, $start + count($posts), $max);
 
 		if (count($posts) > 0) {
 			$total = min(count($posts), $max);
@@ -1308,8 +1258,6 @@ function doTPfrontpage()
 
 		$totalmax = 200;
 		loadLanguage('Stats');
-		$year = 10000000;
-		$year2 = 100000000;
 
 		$request = $smcFunc['db_query'](
 			'',
@@ -1329,13 +1277,7 @@ function doTPfrontpage()
 		$posts = [];
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				if ($row['sticky'] == 1) {
-					$row['date'] += $year;
-				}
-				if ($row['featured'] == 1) {
-					$row['date'] += $year2;
-				}
-				$posts[$row['date'] . '_' . sprintf('%06s', $row['id'])] = 'a_' . $row['id'];
+				$posts[TPArticle::frontpageSortKey((int) $row['date'], (int) $row['id'], $row['sticky'] == 1, $row['featured'] == 1) . 'a'] = 'a_' . $row['id'];
 			}
 			$smcFunc['db_free_result']($request);
 		}
@@ -1352,6 +1294,7 @@ function doTPfrontpage()
                 INNER JOIN {db_prefix}messages AS m
 					ON t.id_first_msg = m.id_msg
 				WHERE t.id_board IN ({array_int:boards})
+				AND t.approved = 1
 				' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '') . '
 				ORDER BY date DESC
 				LIMIT {int:max}',
@@ -1371,6 +1314,7 @@ function doTPfrontpage()
                 INNER JOIN {db_prefix}messages AS m
 					ON t.id_first_msg = m.id_msg
 				WHERE t.id_topic IN ({array_int:topics})
+				AND t.approved = 1
 				' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '') . '
 				ORDER BY date DESC',
 				['topics' => TPUtil::positiveIds($context['TPortal']['frontpage_topics']) ?: [0]]
@@ -1379,55 +1323,29 @@ function doTPfrontpage()
 
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$posts[$row['date'] . '_' . sprintf('%06s', $row['id_first_msg'])] = 'm_' . $row['id_first_msg'];
+				$posts[TPArticle::frontpageSortKey((int) $row['date'], (int) $row['id_first_msg']) . 'm'] = 'm_' . $row['id_first_msg'];
 			}
 			$smcFunc['db_free_result']($request);
 		}
 
-		// Sort the articles/posts before grabing the limit, otherwise they are out of order
-		ksort($posts, SORT_NUMERIC);
-		$posts = array_reverse($posts);
+		// Sort the articles/posts before grabbing the limit, otherwise they are out of order.
+		krsort($posts, SORT_STRING);
+
+		// make the pageindex! This also corrects the start value.
+		$max = max(1, (int) $max);
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, count($posts), $max);
 
 		// which should we select
 		$aposts = [];
 		$mposts = [];
-		$a = 0;
-		foreach ($posts as $ab => $val) {
-			if (($a == $start || $a > $start) && $a < ($start + $max)) {
-				if (substr($val, 0, 2) == 'a_') {
-					$aposts[] = substr($val, 2);
-				}
-				elseif (substr($val, 0, 2) == 'm_') {
-					$mposts[] = substr($val, 2);
-				}
+		foreach (array_slice($posts, $start, $max) as $val) {
+			if (substr($val, 0, 2) == 'a_') {
+				$aposts[] = substr($val, 2);
 			}
-			$a++;
-		}
-
-		$thumbs = [];
-		if (count($mposts) > 0) {
-			// Find the thumbs.
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT id_thumb FROM {db_prefix}attachments
-				WHERE id_msg IN ({array_int:posts})
-				AND id_thumb > 0',
-				['posts' => $mposts]
-			);
-
-			if ($smcFunc['db_num_rows']($request) > 0) {
-				while ($row = $smcFunc['db_fetch_assoc']($request)) {
-					$thumbs[] = $row['id_thumb'];
-				}
-				$smcFunc['db_free_result']($request);
+			else {
+				$mposts[] = substr($val, 2);
 			}
 		}
-		// make the pageindex!
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, count($posts), $max);
-
-		// Clear request so that the check further down works correctly
-		$request = false;
 
 		$context['TPortal']['category'] = [
 			'articles' => [],
@@ -1463,15 +1381,7 @@ function doTPfrontpage()
 						'attachment_type' => $row['attachment_type'],
 					]
 				)['image'];
-				// we need some trick to put featured/sticky on top
-				$sortdate = $row['date'];
-				if ($row['sticky'] == 1) {
-					$sortdate = $row['date'] + $year;
-				}
-				if ($row['featured'] == 1) {
-					$sortdate = $row['date'] + $year2;
-				}
-				$posts[$sortdate . '0' . sprintf('%06s', $row['id'])] = $row;
+				$posts[TPArticle::frontpageSortKey((int) $row['date'], (int) $row['id'], $row['sticky'] == 1, $row['featured'] == 1) . 'a'] = $row;
 			}
 			unset($tpArticle);
 		}
@@ -1481,10 +1391,9 @@ function doTPfrontpage()
 		$counter = 0;
 
 		// divide it
-		ksort($posts, SORT_NUMERIC);
-		$all = array_reverse($posts);
+		krsort($posts, SORT_STRING);
 
-		foreach ($all as $p => $row) {
+		foreach ($posts as $row) {
 			if ($counter == 0) {
 				$context['TPortal']['category']['featured'] = $row;
 			}
@@ -1952,10 +1861,13 @@ function tpSetupUpshrinks()
 	global $context, $settings, $smcFunc;
 
 	$context['tp_panels'] = [];
-	if (isset($_COOKIE['tp_panels'])) {
+	if (is_string($_COOKIE['tp_panels'] ?? null)) {
 		$shrinks = explode(',', $_COOKIE['tp_panels']);
 		foreach ($shrinks as $sh => $val) {
-			$context['tp_panels'][] = $val;
+			// These end up in the script below, so only accept plain panel names.
+			if (preg_match('~^[A-Za-z0-9_-]+$~D', $val)) {
+				$context['tp_panels'][] = $val;
+			}
 		}
 	}
 
@@ -2061,7 +1973,7 @@ function tpSetupUpshrinks()
 	}
 	// get the cookie for upshrinks
 	$context['TPortal']['upshrinkblocks'] = [];
-	if (isset($_COOKIE['tp-upshrinks'])) {
+	if (is_string($_COOKIE['tp-upshrinks'] ?? null)) {
 		$shrinks = explode(',', $_COOKIE['tp-upshrinks']);
 		foreach ($shrinks as $sh => $val) {
 			$context['TPortal']['upshrinkblocks'][] = $val;
