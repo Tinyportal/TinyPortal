@@ -978,7 +978,7 @@ function TPortalDLManager()
 			// fetch most downloaded this week
 			$now = time();
 			$week = (int) date('W', $now);
-			$year = (int) date('Y', $now);
+			$year = (int) date('o', $now);
 			$request = $smcFunc['db_query'](
 				'',
 				'
@@ -986,17 +986,18 @@ function TPortalDLManager()
 					dlm.author_id as author_id, dlm.created, dlm.screenshot, dlm.filesize,
 					dlcat.name AS catname, mem.real_name as real_name
 				FROM {db_prefix}tp_dlmanager AS dlm
-				LEFT JOIN {db_prefix}tp_dldata AS data
-					ON data.item = dlm.id
+				INNER JOIN (
+					SELECT item, SUM(downloads) AS downloads
+					FROM {db_prefix}tp_dldata
+					WHERE year = {int:yr} AND week = {int:week} AND downloads > 0
+					GROUP BY item
+				) AS data ON data.item = dlm.id
 				LEFT JOIN {db_prefix}members AS mem
 					ON dlm.author_id = mem.id_member
 				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
 					ON dlcat.id = dlm.category
 				WHERE dlm.type = {string:type}
 				AND dlm.category IN ({array_int:cat})
-				AND data.year = {int:yr}
-				AND data.week = {int:week}
-				AND data.downloads > 0
 				ORDER BY data.downloads DESC, dlm.id DESC LIMIT 6',
 				['type' => 'dlitem', 'cat' => $mycats, 'yr' => $year, 'week' => $week]
 			);
@@ -1221,24 +1222,25 @@ function TPortalDLManager()
 		// fetch most downloaded this week
 		$now = time();
 		$week = (int) date('W', $now);
-		$year = (int) date('Y', $now);
+		$year = (int) date('o', $now);
 		$request = $smcFunc['db_query'](
 			'',
 			'
 			SELECT dlm.id, dlm.name, dlm.icon, dlm.category, dlm.file, data.downloads, dlm.views, dlm.author_id AS author_id, dlm.created, dlm.screenshot, dlm.filesize,
 			dlcat.name AS catname, mem.real_name as real_name
 			FROM {db_prefix}tp_dlmanager AS dlm
-			LEFT JOIN {db_prefix}tp_dldata AS data
-				ON data.item = dlm.id
+			INNER JOIN (
+				SELECT item, SUM(downloads) AS downloads
+				FROM {db_prefix}tp_dldata
+				WHERE year = {int:year} AND week = {int:week} AND downloads > 0
+				GROUP BY item
+			) AS data ON data.item = dlm.id
 			LEFT JOIN {db_prefix}members AS mem
 				ON dlm.author_id = mem.id_member
 			LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
 				ON dlcat.id = dlm.category
 			WHERE dlm.type = {string:type}
 			AND (dlm.category = {int:cat} OR dlm.parent = {int:cat})
-			AND data.year = {int:year}
-			AND data.week = {int:week}
-			AND data.downloads > 0
 			ORDER BY data.downloads DESC, dlm.id DESC LIMIT 6',
 			['type' => 'dlitem', 'cat' => $currentcat, 'year' => $year, 'week' => $week]
 		);
