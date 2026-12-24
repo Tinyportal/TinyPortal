@@ -3620,22 +3620,7 @@ function TPortalDLAdmin()
 		checkSession('get');
 		$context['TPortal']['dl_title'] = '<a href="' . $scripturl . '?action=tportal;sa=download;dl=admin">' . $txt['tp-dladmin'] . '</a>';
 		$cat = substr($admsub, 6);
-		// delete category and all item it's in
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			DELETE FROM {db_prefix}tp_dlmanager
-			WHERE type = {string:type}
-			AND category = {int:cat}',
-			['type' => 'dlitem', 'cat' => $cat]
-		);
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			DELETE FROM {db_prefix}tp_dlmanager
-			WHERE id = {int:cat} LIMIT 1',
-			['cat' => $cat]
-		);
+		TPdlDeleteCategory((int) $cat);
 		redirectexit('action=tportal;sa=download;dl=admin');
 	}
 	elseif (substr($admsub, 0, 8) == 'settings') {
@@ -3972,6 +3957,126 @@ function TPortalDLUser($item)
 	}
 	else {
 		redirectexit('action=tportal;sa=download;dl');
+	}
+}
+
+// Remove a local managed download only when no surviving item references it.
+function TPdlCleanupUnreferencedDownload($filename): void
+{
+	global $context, $smcFunc, $txt;
+
+	// External URLs and non-managed paths must never be unlinked.
+	if ($filename === '' || strpbrk($filename, '/\\:') !== false) {
+		return;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_dlmanager
+		WHERE type = {string:type} AND file = {string:file} LIMIT 1',
+		['type' => 'dlitem', 'file' => $filename]
+	);
+	if ($request === false) {
+		return;
+	}
+	$shared = $smcFunc['db_num_rows']($request) > 0;
+	$smcFunc['db_free_result']($request);
+	$file = $shared ? null : TPdlLocalFile($context['TPortal']['download_upload_path'], $filename);
+	if ($file !== null && !@unlink($file) && is_file($file)) {
+		log_error($txt['tp-dlfilenotdel'] . ' (' . $filename . ')');
+	}
+}
+
+function TPdlDeleteCategory(int $category): void
+{
+	global $smcFunc, $txt;
+
+	isAllowedTo('tp_dlmanager');
+	if ($category < 1) {
+		return;
+	}
+
+	// Collect the files while the item rows are locked, but do not unlink
+	// anything until all database changes have committed successfully.
+	$files = [];
+	$screenshots = [];
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $category, &$files, &$screenshots) {
+		$request = $smcFunc['db_query']('', '
+			SELECT parent FROM {db_prefix}tp_dlmanager
+			WHERE id = {int:category} AND type = {string:type} LIMIT 1 FOR UPDATE',
+			['category' => $category, 'type' => 'dlcat']
+		);
+		if ($request === false) {
+			return false;
+		}
+		$row = $smcFunc['db_fetch_assoc']($request);
+		$smcFunc['db_free_result']($request);
+		if (!$row) {
+			return true;
+		}
+
+		// A negative category means that the download waits for approval.
+		$request = $smcFunc['db_query']('', '
+			SELECT id, file, screenshot FROM {db_prefix}tp_dlmanager
+			WHERE type = {string:type} AND category IN ({array_int:categories}) FOR UPDATE',
+			['type' => 'dlitem', 'categories' => [$category, -$category]]
+		);
+		if ($request === false) {
+			return false;
+		}
+		$items = [];
+		while ($item = $smcFunc['db_fetch_assoc']($request)) {
+			$items[] = (int) $item['id'];
+			$files[] = (string) $item['file'];
+			$screenshots[] = (string) $item['screenshot'];
+		}
+		$smcFunc['db_free_result']($request);
+
+		$parent = (int) $row['parent'] === $category ? 0 : (int) $row['parent'];
+		// A corrupt direct parent-child cycle must not leave a child pointing at itself.
+		if ($parent > 0) {
+			$request = $smcFunc['db_query']('', '
+				SELECT parent FROM {db_prefix}tp_dlmanager
+				WHERE id = {int:parent} AND type = {string:type} LIMIT 1',
+				['parent' => $parent, 'type' => 'dlcat']
+			);
+			if ($request === false) {
+				return false;
+			}
+			$parentRow = $smcFunc['db_fetch_assoc']($request);
+			$smcFunc['db_free_result']($request);
+			if (!$parentRow || (int) $parentRow['parent'] === $category) {
+				$parent = 0;
+			}
+		}
+
+		return (!$items || ($smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_dlmanager
+				WHERE id IN ({array_int:items}) AND type = {string:type}
+					AND category IN ({array_int:categories})',
+				['items' => $items, 'type' => 'dlitem', 'categories' => [$category, -$category]]) !== false
+				&& $smcFunc['db_affected_rows']() === count($items) && TPdlDeleteItemRecords($items)))
+			&& $smcFunc['db_query']('', '
+				UPDATE {db_prefix}tp_dlmanager SET parent = {int:parent}
+				WHERE parent = {int:category} AND type = {string:type}',
+				['parent' => $parent, 'category' => $category, 'type' => 'dlcat']) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_dlmanager
+				WHERE id = {int:category} AND type = {string:type}',
+				['category' => $category, 'type' => 'dlcat']) !== false;
+	});
+
+	if (!$deleted) {
+		fatal_error($txt['tp-dl-delete-failed'], false);
+		return;
+	}
+
+	// Check surviving references after commit; the existing screenshot
+	// helper also removes any managed thumb and listing variants.
+	foreach (array_unique($screenshots) as $screenshot) {
+		TPdlCleanupUnreferencedScreenshot($screenshot);
+	}
+	foreach (array_unique($files) as $filename) {
+		TPdlCleanupUnreferencedDownload($filename);
 	}
 }
 
