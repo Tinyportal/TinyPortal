@@ -761,10 +761,10 @@ function template_main()
 				echo '
 			<div class="windowbg">
 				<div class="topic_details">
-					<h5><a href="', $scripturl, '?action=tportal;sa=download;dl=item', $res['id'], '">', htmlspecialchars((string) $res['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), '</a></h5>
+					<h5><a href="', $scripturl, '?action=tportal;sa=download;dl=item', $res['id'], '">', $res['name'], '</a></h5>
 					<span class="smalltext">', $txt['tp-by'], ' ', $res['author'], ' - ', timeformat($res['date']), '</span>
 				</div>
-				<div class="list_posts">', $context['TPortal']['dl_wysiwyg'] == 'bbc' ? parse_bbc($res['body']) : $res['body'], '</div>
+				<div class="list_posts">', $res['body'], '</div>
 			</div>';
 			}
 
