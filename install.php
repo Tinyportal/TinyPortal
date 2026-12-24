@@ -653,7 +653,7 @@ $updates = 0;
 $bars = ['leftpanel' => 'leftbar', 'rightpanel' => 'rightbar', 'toppanel' => 'topbar', 'centerpanel' => 'centerbar', 'bottompanel' => 'bottombar', 'lowerpanel' => 'lowerbar'];
 $barskey = array_keys($bars);
 
-$updateSettings = ['userbox_options', 'blockcode_upload_path'];
+$updateSettings = ['blockcode_upload_path'];
 $updateBlockgrid = ['blockgrid_left', 'blockgrid_right', 'blockgrid_top', 'blockgrid_center', 'blockgrid_front', 'blockgrid_lower', 'blockgrid_bottom'];
 
 // check each setting if it exists, and if not add it
