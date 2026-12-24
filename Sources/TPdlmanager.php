@@ -236,6 +236,51 @@ function TPdlCategoryTree(): array
 }
 
 /**
+ * Increment a download item's weekly view or download count.
+ */
+function TPdlCountWeekly(int $item, string $column): void
+{
+	global $smcFunc;
+
+	if ($item < 1 || !in_array($column, ['views', 'downloads'], true)) {
+		return;
+	}
+
+	// ISO weeks belong to the ISO year, which differs from the calendar year around New Year.
+	$now = time();
+	$params = ['year' => (int) date('o', $now), 'week' => (int) date('W', $now), 'item' => $item];
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_dldata
+		WHERE year = {int:year} AND week = {int:week} AND item = {int:item}
+		LIMIT 1',
+		$params
+	);
+	if ($request === false) {
+		return;
+	}
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	if ($row) {
+		$smcFunc['db_query']('', '
+			UPDATE {db_prefix}tp_dldata
+			SET ' . $column . ' = ' . $column . ' + 1
+			WHERE id = {int:id}',
+			['id' => $row['id']]
+		);
+		return;
+	}
+
+	$smcFunc['db_insert'](
+		'INSERT',
+		'{db_prefix}tp_dldata',
+		['week' => 'int', 'year' => 'int', 'item' => 'int', 'views' => 'int', 'downloads' => 'int'],
+		[$params['week'], $params['year'], $item, $column === 'views' ? 1 : 0, $column === 'downloads' ? 1 : 0],
+		['id']
+	);
+}
+
+/**
  * Resolve an existing regular file within a configured storage directory.
  */
 function TPdlLocalFile($directory, $name)
@@ -1048,7 +1093,7 @@ function TPortalDLManager()
 			// fetch most downloaded this week
 			$now = time();
 			$week = (int) date('W', $now);
-			$year = (int) date('Y', $now);
+			$year = (int) date('o', $now);
 			$request = $smcFunc['db_query'](
 				'',
 				'
@@ -1276,7 +1321,7 @@ function TPortalDLManager()
 		// fetch most downloaded this week
 		$now = time();
 		$week = (int) date('W', $now);
-		$year = (int) date('Y', $now);
+		$year = (int) date('o', $now);
 		$request = $smcFunc['db_query'](
 			'',
 			'
@@ -1686,7 +1731,6 @@ function TPortalDLManager()
 				];
 				$author = $row['author_id'];
 				$parent_cat = abs((int) $row['category']);
-				$views = $row['views'];
 				$itemname = htmlspecialchars((string) $row['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 				$itemid = $row['id'];
 				$context['page_title'] = $itemname;
@@ -1694,55 +1738,16 @@ function TPortalDLManager()
 			$smcFunc['db_free_result']($request);
 			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $parent_cat, $catname);
 			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=item' . $itemid, $itemname);
-			// update the views and last access!
-			$views++;
-			$now = time();
-			$year = (int) date('Y', $now);
-			$week = (int) date('W', $now);
-			// update weekly views
-			$req = $smcFunc['db_query'](
-				'',
-				'
-				SELECT id FROM {db_prefix}tp_dldata
-				WHERE year = {int:year}
-				AND week = {int:week}
-				AND item = {int:item}',
-				['year' => $year, 'week' => $week, 'item' => $itemid]
-			);
-			if ($smcFunc['db_num_rows']($req) > 0) {
-				$row = $smcFunc['db_fetch_assoc']($req);
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_dldata
-					SET views = views + 1
-					WHERE id = {int:item}',
-					['item' => $row['id']]
-				);
-			}
-			else {
-				$smcFunc['db_insert'](
-					'INSERT',
-					'{db_prefix}tp_dldata',
-					[
-						'week' => 'int',
-						'year' => 'int',
-						'views' => 'int',
-						'item' => 'int',
-						'downloads' => 'int'
-					],
-					[$week, $year, 1, $itemid, 0],
-					['id']
-				);
-			}
+			// Update weekly views and the item's total.
+			TPdlCountWeekly((int) $itemid, 'views');
 
 			$smcFunc['db_query'](
 				'',
 				'
 				UPDATE {db_prefix}tp_dlmanager
-				SET views = {int:views}, last_access = {int:last}
+				SET views = views + 1, last_access = {int:last}
 				WHERE id = {int:item}',
-				['views' => $views, 'last' => $now, 'item' => $itemid]
+				['last' => time(), 'item' => $itemid]
 			);
 			$context['TPortal']['dlheader'] = $itemname;
 		}
@@ -2124,41 +2129,7 @@ function TPdownloadme()
 
 	// can we actually download?
 	if ($show == 1 || allowedTo('tp_dlmanager')) {
-		$now = time();
-		$year = (int) date('Y', $now);
-		$week = (int) date('W', $now);
-
-		// update weekly views
-		$req = $smcFunc['db_query'](
-			'',
-			'
-			SELECT id FROM {db_prefix}tp_dldata
-			WHERE year = {int:year}
-			AND week = {int:week}
-			AND item = {int:item}',
-			['year' => $year, 'week' => $week, 'item' => $item]
-		);
-
-		if ($smcFunc['db_num_rows']($req) > 0) {
-			$row = $smcFunc['db_fetch_assoc']($req);
-			$smcFunc['db_query'](
-				'',
-				'
-				UPDATE {db_prefix}tp_dldata
-				SET downloads = downloads + 1
-				WHERE id = {int:dlitem}',
-				['dlitem' => $row['id']]
-			);
-		}
-		else {
-			$smcFunc['db_insert'](
-				'INSERT',
-				'{db_prefix}tp_dldata',
-				['week' => 'int', 'year' => 'int', 'downloads' => 'int', 'item' => 'int'],
-				[$week, $year, 1, $item],
-				['id']
-			);
-		}
+		TPdlCountWeekly((int) $item, 'downloads');
 
 		$smcFunc['db_query'](
 			'',
