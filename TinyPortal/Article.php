@@ -589,6 +589,36 @@ class Article extends Base
 
 		// insert the forumposts into $posts
 		if (is_array($forumPosts) && count($forumPosts) > 0) {
+			// Load topic statistics and thumbnails for the whole page at once.
+			$topicData = [];
+			$topics = array_values(array_unique(array_map('intval', array_column($forumPosts, 'topic'))));
+			$request = $this->dB->db_query(
+				'',
+				'
+				SELECT t.id_topic, t.num_views AS views, t.num_replies AS replies, t.locked, COALESCE(thumb.id_attach, 0) AS thumb_id, thumb.filename AS thumb_filename
+				FROM {db_prefix}topics AS t
+				LEFT JOIN {db_prefix}attachments AS thumb
+				    ON (t.id_first_msg = thumb.id_msg AND thumb.attachment_type = 3)
+				WHERE t.id_topic IN ({array_int:topics})
+				ORDER BY thumb.id_attach DESC',
+				['topics' => $topics]
+			);
+			while ($data = $this->dB->db_fetch_assoc($request)) {
+				// The oldest thumbnail has the lowest ID and is kept last.
+				$topicData[$data['id_topic']] = $data;
+			}
+			$this->dB->db_free_result($request);
+
+			$authors = [];
+			foreach ($forumPosts as $row) {
+				if (!empty($row['poster']['id']) && !isset($memberContext[$row['poster']['id']])) {
+					$authors[$row['poster']['id']] = (int) $row['poster']['id'];
+				}
+			}
+			if ($authors) {
+				loadMemberData(array_values($authors));
+			}
+
 			$length = (int) ($context['TPortal']['frontpage_limit_len'] ?? 0);
 			foreach ($forumPosts as $k => $row) {
 				$messageId = (int) $row['id'];
@@ -601,32 +631,16 @@ class Article extends Base
 				$row['category_name'] = $row['board']['name'];
 				$row['category'] = $row['board']['id'];
 
-				$request = $this->dB->db_query(
-					'',
-					'
-                    SELECT t.num_views AS views, t.num_replies AS replies, t.locked, COALESCE(thumb.id_attach, 0) AS thumb_id, thumb.filename AS thumb_filename
-                    FROM {db_prefix}topics AS t
-                    LEFT JOIN {db_prefix}attachments AS thumb
-                    ON ( t.id_first_msg = thumb.id_msg AND thumb.attachment_type = 3 )
-                    WHERE t.id_topic = ({int:id})',
-					[
-						'id' => $row['id'],
-					]
-				);
-
-				$data = $this->dB->db_fetch_assoc($request);
+				$data = $topicData[$row['topic']] ?? [];
 				$row['views'] = isset($data['views']) ? $data['views'] : 0;
 				$row['replies'] = isset($data['replies']) ? $data['replies'] : 0;
 				$row['locked'] = isset($data['locked']) ? $data['locked'] : 0;
 				$row['thumb_id'] = isset($data['thumb_id']) ? $data['thumb_id'] : 0;
 				$row['thumb_filename'] = isset($data['thumb_filename']) ? $data['thumb_filename'] : 0;
-				$this->dB->db_free_result($request);
-
 				$row['parsed_bbc'] = true;
 
 				// Load their context data.
-				if (is_null($memberContext) || !array_key_exists($row['author_id'], $memberContext)) {
-					loadMemberData($row['author_id']);
+				if (!empty($row['author_id']) && !isset($memberContext[$row['author_id']])) {
 					loadMemberContext($row['author_id']);
 				}
 
