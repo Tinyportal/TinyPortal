@@ -1,6 +1,6 @@
 <?php
 
-// Version: 3.1.0; TPdlmanager
+// Version: 3.1.1; TPdlmanager
 
 global $scripturl;
 
@@ -80,6 +80,7 @@ $txt['tp-secuploadinvalidimage'] = 'Invalid image content.';
 $txt['tp-secuploadnotstored'] = 'Unable to store uploaded file.';
 
 // TPdlmanager
+$txt['tp-dl-rating-not-allowed'] = 'You are not allowed to rate this download, or the rating is not valid.';
 $txt['tp-tpdlmanager-incategory'] = ' in ';
 $txt['tp-dlsubmitsuccess2'] = 'The upload was successful.';
 $txt['tp-dlsubmitsuccess'] = 'Thanks for your submission. <br><br>The uploaded file will be reviewed by a moderator before appearing in the download section.';

@@ -11,7 +11,7 @@
  * author: tinoest - https://tinoest.co.uk
  * license: BSD-3-Clause
  *
- * @version 3.0.5
+ * @version 3.1.1
  *
  */
 
@@ -44,57 +44,63 @@ class Base
 		// fetch and update last access by member(to log which comment is new)
 		$now = time();
 		$last = $now;
-		$request = $this->dB->db_query(
-			'',
-			'
-            SELECT item FROM {db_prefix}tp_data
-            WHERE id_member = {int:id_mem}
-            AND type = {int:type}
-            AND value = {int:val} LIMIT 1',
-			[
-				'id_mem' => $user_id,
-				'type' => $type,
-				'val' => $item_id
-			]
-		);
+		$comments = [];
 
-		if ($this->dB->db_num_rows($request) > 0) {
-			$last = $this->dB->db_fetch_assoc($request)['item'];
-			$this->dB->db_free_result($request);
-			$this->dB->db_query(
+		// Guests have no read state of their own, so don't write a shared one on every page view.
+		if ($user_id > 0) {
+			$request = $this->dB->db_query(
 				'',
 				'
-                UPDATE {db_prefix}tp_data
-                SET item = {int:item}
-                WHERE id_member = {int:id_member}
+                SELECT item FROM {db_prefix}tp_data
+                WHERE id_member = {int:id_mem}
                 AND type = {int:type}
-                AND value = {int:val}',
+                AND value = {int:val} LIMIT 1',
 				[
-					'item' => $now,
-					'id_member' => $user_id,
+					'id_mem' => $user_id,
 					'type' => $type,
 					'val' => $item_id
 				]
 			);
-		}
-		else {
-			$this->dB->db_insert(
-				'INSERT',
-				'{db_prefix}tp_data',
-				[
-					'type' => 'int',
-					'id_member' => 'int',
-					'value' => 'int',
-					'item' => 'int'
-				],
-				[
-					$type,
-					$user_id,
-					$item_id,
-					$now
-				],
-				['id']
-			);
+
+			$read = $this->dB->db_fetch_assoc($request);
+			$this->dB->db_free_result($request);
+			if ($read) {
+				$last = $read['item'];
+				$this->dB->db_query(
+					'',
+					'
+                    UPDATE {db_prefix}tp_data
+                    SET item = {int:item}
+                    WHERE id_member = {int:id_member}
+                    AND type = {int:type}
+                    AND value = {int:val}',
+					[
+						'item' => $now,
+						'id_member' => $user_id,
+						'type' => $type,
+						'val' => $item_id
+					]
+				);
+			}
+			else {
+				$this->dB->db_insert(
+					'INSERT',
+					'{db_prefix}tp_data',
+					[
+						'type' => 'int',
+						'id_member' => 'int',
+						'value' => 'int',
+						'item' => 'int'
+					],
+					[
+						$type,
+						$user_id,
+						$item_id,
+						$now
+					],
+					['id']
+				);
+			}
 		}
 
 		// fetch any comments
@@ -106,7 +112,7 @@ class Base
             COALESCE(a.id_attach, 0) AS id_attach, a.filename, a.attachment_type AS attachment_type, mem.email_address AS email_address
             FROM {db_prefix}tp_comments AS c
             LEFT JOIN {db_prefix}members AS mem ON ( c.member_id' . ((TP_PGSQL == true) ? '::Integer' : ' ') . ' = mem.id_member)
-            LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member)
+            LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type != 3)
             WHERE c.item_type = {string:type}
             AND c.item_id = {int:item_id}
             ORDER BY c.datetime ASC',
@@ -122,11 +128,12 @@ class Base
 			while ($row = $this->dB->db_fetch_assoc($request)) {
 				$comments[] = $row;
 				$comment_count++;
-				if ($row['datetime'] > $last) {
+				if ($user_id > 0 && $row['datetime'] > $last) {
 					$new_count++;
 				}
 			}
 		}
+		$this->dB->db_free_result($request);
 
 		$comments['new_count'] = $new_count;
 		$comments['comment_count'] = $comment_count;
@@ -160,11 +167,30 @@ class Base
 		return $comment;
 	}
 
+	protected function updateComment(int $comment_id, string $item_type, string $comment, string $title)
+	{
+		return $this->dB->db_query(
+			'',
+			'
+            UPDATE {db_prefix}tp_comments
+            SET subject = {string:subject}, comment = {string:comment}
+            WHERE id = {int:id}
+            AND item_type = {string:type}',
+			[
+				'subject' => $title,
+				'comment' => $comment,
+				'id' => $comment_id,
+				'type' => $item_type,
+			]
+		);
+	}
+
 	protected function insertComment($type, $user_id, $item_id, $comment, $title)
 	{
 		$time = time();
 
 		// insert the comment
+		
 		$this->dB->db_insert(
 			'INSERT',
 			'{db_prefix}tp_comments',
