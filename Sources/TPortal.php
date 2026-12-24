@@ -994,27 +994,22 @@ function doTPfrontpage()
 		}
 	}
 	// get the sorting
-	foreach ($context['TPortal']['visual_opts'] as $vi => $vo) {
+	$catsort = 'date';
+	$catsort_order = 'DESC';
+	foreach ($context['TPortal']['visual_opts'] as $vo) {
 		if (substr($vo, 0, 5) == 'sort_') {
 			$catsort = substr($vo, 5);
 		}
-		else {
-			$catsort = 'date';
-		}
-
-		if (substr($vo, 0, 10) == 'sortorder_') {
+		elseif (substr($vo, 0, 10) == 'sortorder_') {
 			$catsort_order = strtolower(substr($vo, 10)) === 'asc' ? 'ASC' : 'DESC';
-		}
-		else {
-			$catsort_order = 'desc';
 		}
 	}
 
-	if (!in_array($catsort, ['date', 'author_id', 'id', 'parse'])) {
+	if (!in_array($catsort, ['date', 'author_id', 'id', 'parse'], true)) {
 		$catsort = 'date';
 	}
 
-	$max = $context['TPortal']['frontpage_limit'];
+	$max = max(1, (int) $context['TPortal']['frontpage_limit']);
 	$start = $context['TPortal']['mystart'];
 
 	// fetch the articles, sorted
