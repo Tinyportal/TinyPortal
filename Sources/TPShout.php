@@ -47,7 +47,7 @@ function TPShout()
 			tpshout_bigscreen(false, $context['TPortal']['shoutbox_limit'], $block_id);
 		}
 		elseif ($shoutAction == 'refresh') {
-			var_dump(TPShoutFetch($block_id, false, $context['TPortal']['shoutbox_limit'], true));
+			echo TPShoutFetch($block_id, false, $context['TPortal']['shoutbox_limit'], true);
 			die;
 		}
 		elseif ($shoutAction == 'fetch') {
@@ -55,8 +55,8 @@ function TPShout()
 		}
 		else {
 			isAllowedTo('tp_can_shout');
-			$number = substr($shoutAction, 4);
-			if (!is_numeric($number)) {
+			$number = (int) substr($shoutAction, 4);
+			if ($number < 1) {
 				$number = 10;
 			}
 			tpshout_bigscreen(true, $number, $block_id);
@@ -250,42 +250,17 @@ function TPShoutFetch($block_id = null, $render = true, $limit = 1, $ajaxRequest
 
 	$set = TPShoutboxSettings($block_id);
 	$shoutbox_id = $set['shoutbox_id'];
-	$shoutbox_layout = $set['shoutbox_layout'];
-	$shoutbox_height = $set['shoutbox_height'];
-	$shoutbox_avatar = $set['shoutbox_avatar'];
-	$shoutbox_barposition = $set['shoutbox_barposition'];
-	$shoutbox_direction = $set['shoutbox_direction'];
+	$shoutbox_direction = $set['shoutbox_direction'] ?? 0;
 
 	// get x number of shouts
 	$context['TPortal']['profile_shouts_hide'] = empty($context['TPortal']['profile_shouts_hide']) ? '0' : '1';
-	$context['TPortal']['usercolor'] = '';
-	// collect the color for shoutbox
-	$request = $smcFunc['db_query'](
-		'',
-		'
-		SELECT grp.online_color AS onlineColor
-		FROM {db_prefix}members AS m
-        INNER JOIN {db_prefix}membergroups AS grp
-		ON m.id_group = grp.id_group
-		WHERE id_member = {int:user} LIMIT 1',
-		['user' => $context['user']['id']]
-	);
-
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		$row = $smcFunc['db_fetch_row']($request);
-		$context['TPortal']['usercolor'] = $row[0];
-		$smcFunc['db_free_result']($request);
-	}
-
 	if (is_numeric($context['TPortal']['shoutbox_limit']) && $limit == 1) {
 		$limit = $context['TPortal']['shoutbox_limit'];
 	}
 
 	// don't fetch more than a hundred - save the poor server! :D
 	$nshouts = '';
-	if ($limit > 100) {
-		$limit = 100;
-	}
+	$limit = min(100, max(1, (int) $limit));
 
 	loadTemplate('TPShout');
 
@@ -306,8 +281,8 @@ function TPShoutFetch($block_id = null, $render = true, $limit = 1, $ajaxRequest
 	if ($smcFunc['db_num_rows']($request) > 0) {
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			$fetched[] = $row;
-			if (!empty($row['member_id']) && !in_array($row['member_id'], $members)) {
-				$members[] = $row['member_id'];
+			if (!empty($row['member_id'])) {
+				$members[$row['member_id']] = (int) $row['member_id'];
 			}
 		}
 		$smcFunc['db_free_result']($request);
@@ -326,7 +301,8 @@ function TPShoutFetch($block_id = null, $render = true, $limit = 1, $ajaxRequest
 				(pgrp.id_group = mem.id_post_group)
 			LEFT JOIN {db_prefix}attachments AS a ON
                 (a.id_member = mem.id_member and a.attachment_type!=3)
-		    WHERE mem.id_member IN(' . implode(',', $members) . ')'
+		    WHERE mem.id_member IN ({array_int:members})',
+			['members' => array_values($members)]
 		);
 	}
 
@@ -398,7 +374,7 @@ function tpshout_bigscreen($state = false, $number = 10, $block_id = 0)
 
 function shout_bbc_code($shoutbox_id, $collapse = true)
 {
-	global $context, $txt, $settings, $option;
+	global $context, $txt, $settings, $options;
 
 	loadLanguage('Post');
 
@@ -441,7 +417,7 @@ function shout_bbc_code($shoutbox_id, $collapse = true)
 	}
 
 	if ($collapse) {
-		echo '<div id="expandHeaderBBC_' . $shoutbox_id . '"', empty($options['expand_header_bbc']) ? ' style="display: none;"' : 'style="display: inline;"' , '>';
+		echo '<div id="expandHeaderBBC_' . $shoutbox_id . '"', empty($options['expand_header_bbc']) ? ' style="display: none;"' : ' style="display: inline;"' , '>';
 	}
 	else {
 		echo '<div style="display: inline;">';
@@ -527,7 +503,7 @@ function shout_smiley_code($shoutbox_id)
 		// Cache for longer when customized smiley codes aren't enabled
 		$cache_time = empty($modSettings['smiley_enable']) ? 7200 : 480;
 
-		if (($temp = cache_get_data('tp_posting_smileys_' . $user_info['smiley_set'], $cache_time)) == null) {
+		if (($temp = cache_get_data('tp_posting_smileys_v2_' . $user_info['smiley_set'], $cache_time)) == null) {
 			$request = $smcFunc['db_query'](
 				'',
 				'
@@ -557,11 +533,12 @@ function shout_smiley_code($shoutbox_id)
 				}
 
 				if (!empty($smileyRows)) {
-					$context['tp_smileys'][$section][count($smileyRows) - 1]['isLast'] = true;
+					// Row numbers may have gaps, so use the actual final key.
+					$context['tp_smileys'][$section][array_key_last($smileyRows)]['isLast'] = true;
 				}
 			}
 
-			cache_put_data('tp_posting_smileys_' . $user_info['smiley_set'], $context['tp_smileys'], $cache_time);
+			cache_put_data('tp_posting_smileys_v2_' . $user_info['smiley_set'], $context['tp_smileys'], $cache_time);
 		}
 		else {
 			$context['tp_smileys'] = $temp;
@@ -583,7 +560,7 @@ function shout_smiley_code($shoutbox_id)
 			$context['tp_smileys'][$location][$j]['smileys'][$n - 1]['last'] = true;
 		}
 		if (!empty($context['tp_smileys'][$location])) {
-			$context['tp_smileys'][$location][count($context['tp_smileys'][$location]) - 1]['last'] = true;
+			$context['tp_smileys'][$location][array_key_last($context['tp_smileys'][$location])]['last'] = true;
 		}
 	}
 
@@ -654,12 +631,7 @@ function tpshout_profile($member_id)
 {
 	global $context, $scripturl, $txt, $smcFunc;
 	$context['page_title'] = $txt['shoutboxprofile'] ;
-	if (isset($context['TPortal']['mystart'])) {
-		$start = $context['TPortal']['mystart'];
-	}
-	else {
-		$start = 0;
-	}
+	$start = max(0, (int) ($context['TPortal']['mystart'] ?? 0));
 	$context['TPortal']['member_id'] = $member_id;
 	$sorting = 'time';
 	$shouts_per_page = 20;
@@ -687,9 +659,13 @@ function tpshout_profile($member_id)
 		$queryParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
-	$max = $result[0];
+	$max = (int) $result[0];
 	$smcFunc['db_free_result']($request);
 	$context['TPortal']['all_shouts'] = $max;
+	// Normalize the offset before querying the page of shouts.
+	$context['TPortal']['pageindex'] = $max > 0
+		? TPageIndex($scripturl . '?action=profile;area=tpshoutbox;u=' . $member_id . ';tpsort=' . $sorting, $start, $max, $shouts_per_page)
+		: '';
 	$context['TPortal']['profile_shouts'] = [];
 	$request = $smcFunc['db_query'](
 		'',
@@ -708,17 +684,10 @@ function tpshout_profile($member_id)
 				'shout' => parse_bbc(censorText($row['content'])),
 				'created' => timeformat($row['time']),
 				'ip' => $row['member_ip'],
-				'editlink' => allowedTo('tp_shoutbox') ? $scripturl . '?action=tpshout;shout=admin;u=' . $member_id : '',
+				'editlink' => allowedTo('tp_can_admin_shout') ? $scripturl . '?action=tpshout;shout=admin;u=' . $member_id : '',
 			];
 		}
 		$smcFunc['db_free_result']($request);
-	}
-	// construct pageindexes
-	if ($max > 0) {
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=profile;area=tpshoutbox;u=' . $member_id . ';tpsort=' . $sorting, $start, $max, $shouts_per_page, true);
-	}
-	else {
-		$context['TPortal']['pageindex'] = '';
 	}
 	loadtemplate('TPShout');
 	if (loadLanguage('TPortal') == false) {
@@ -730,16 +699,22 @@ function tpshout_profile($member_id)
 // Block Callback
 function TPShoutBlock(&$row)
 {
-	global $context, $txt, $sourcedir;
+	global $context, $settings, $txt, $sourcedir;
 
 	if (loadLanguage('TPortal') == false) {
 		loadLanguage('TPortal', 'english');
 	}
 
 	$id = $row['id'];
-	$row = TPBlock::getInstance()->getBlock($id);
+	if (!isset($row['settings'])) {
+		$loaded = TPBlock::getInstance()->getBlock($id);
+		if (!$loaded) {
+			return;
+		}
+		$row = $loaded;
+	}
 	$set = json_decode($row['settings'], true);
-	$shoutbox_direction = $set['shoutbox_direction'];
+	$shoutbox_direction = $set['shoutbox_direction'] ?? 0;
 
 	$context['TPortal']['tpblocks']['blockrender'][$id] = [
 		'id' => $row['id'],
@@ -757,7 +732,7 @@ function TPShoutBlock(&$row)
 
 	if ($context['TPortal']['shoutbox_usescroll'] > 0) {
 		$context['html_headers'] .= '
-        <script type="text/javascript" src="Themes/default/scripts/tinyportal/jquery.marquee.js"></script>
+        <script type="text/javascript" src="' . htmlspecialchars($settings['default_theme_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '/scripts/tinyportal/jquery.marquee.js"></script>
         <script type="text/javascript">
             $(document).ready(function(){
                 $("marquee").marquee("tp_marquee").mouseover(function () {
@@ -1117,7 +1092,7 @@ function TPShoutAdmin()
 		if ($labels) {
 			$context['TPortal']['shoutbox_filter_label'] = implode(', ', $labels) . ' ' . $txt['tp-filtered'];
 		}
-		$context['TPortal']['shoutbox_pageindex'] = TPageIndex($context['TPortal']['admin_shoutbox_save_url'], $tpstart, $allshouts, $shouts_per_page, true);
+		$context['TPortal']['shoutbox_pageindex'] = TPageIndex($context['TPortal']['admin_shoutbox_save_url'], $tpstart, $allshouts, $shouts_per_page);
 		$request = $smcFunc['db_query']('', '
 			SELECT * FROM {db_prefix}tp_shoutbox
 			WHERE ' . $where . '

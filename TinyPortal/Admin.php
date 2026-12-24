@@ -123,8 +123,8 @@ class Admin extends Base
 	{
 		parent::__construct();
 
-		$this->dbStructure = [
-			'id' => 'mediumint',
+		$this->dBStructure = [
+			'id' => 'int',
 			'name' => 'text',
 			'value' => 'text',
 		];

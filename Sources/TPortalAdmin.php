@@ -102,9 +102,6 @@ function TPortalAdmin()
 	// a switch to make it clear what is "forum" and not
 	$context['TPortal']['not_forum'] = true;
 
-	// get all member groups
-	tp_groups();
-
 	// get the layout schemes
 	get_catlayouts();
 
@@ -370,7 +367,7 @@ function do_subaction($tpsub)
 	elseif (in_array($tpsub, ['menubox', 'addmenu']) && (allowedTo('tp_blocks'))) {
 		do_menus();
 	}
-	elseif (in_array($tpsub, ['frontpage', 'overview', 'credits', 'permissions']) && (allowedTo('tp_settings'))) {
+	elseif (in_array($tpsub, ['frontpage', 'overview', 'credits']) && (allowedTo('tp_settings'))) {
 		do_admin($tpsub);
 	}
 	elseif ($tpsub == 'settings' && (allowedTo('tp_settings'))) {
@@ -924,6 +921,38 @@ function tp_menu_item_navigation(array $item): array
 	];
 }
 
+function tp_copy_category(int $category, bool $asChild): void
+{
+	global $smcFunc, $txt;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT * FROM {db_prefix}tp_variables
+		WHERE id = {int:id} AND type = {string:type} LIMIT 1',
+		['id' => $category, 'type' => 'category']
+	);
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+	if (!$row) {
+		return;
+	}
+
+	$smcFunc['db_insert'](
+		'INSERT',
+		'{db_prefix}tp_variables',
+		[
+			'value1' => 'string', 'value2' => 'string', 'value3' => 'string', 'type' => 'string', 'value4' => 'string', 'value5' => 'int',
+			'subtype' => 'string', 'value7' => 'string', 'value8' => 'string', 'subtype2' => 'int', 'value9' => 'string',
+		],
+		[
+			$row['value1'] . $txt['tp-copystring'], (string) ($asChild ? $category : (int) $row['value2']), (string) $row['value3'], 'category',
+			(string) $row['value4'], (int) $row['value5'], (string) $row['subtype'], (string) $row['value7'],
+			// A short name is part of the address. A copy must have its own unique address.
+			'', (int) $row['subtype2'], (string) $row['value9'],
+		],
+		['id']
+	);
+}
+
 function do_articles()
 {
 	global $context, $txt, $settings, $boardurl, $scripturl, $smcFunc;
@@ -1025,94 +1054,9 @@ function do_articles()
 		// first check if we simply want to copy or set as child
 		if (isset($_GET['cu']) && is_numeric($_GET['cu'])) {
 			$ccat = $_GET['cu'];
-			if (isset($_GET['copy'])) {
+			if (isset($_GET['copy']) || isset($_GET['child'])) {
 				checkSession('get');
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT * FROM {db_prefix}tp_variables
-					WHERE id = {int:varid}',
-					['varid' => $ccat]
-				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_assoc']($request);
-					$row['value1'] .= $txt['tp-copystring'];
-					$smcFunc['db_free_result']($request);
-					$smcFunc['db_insert'](
-						'insert',
-						'{db_prefix}tp_variables',
-						[
-							'value1' => 'string',
-							'value2' => 'string',
-							'value3' => 'string',
-							'type' => 'string',
-							'value4' => 'string',
-							'value5' => 'int',
-							'subtype' => 'string',
-							'value7' => 'string',
-							'value8' => 'string',
-							'subtype2' => 'int'
-						],
-						[
-							(isset($row['value1']) ? $row['value1'] : ''),
-							(isset($row['id']) ? $row['id'] : ''),
-							(isset($row['value3']) ? $row['value3'] : ''),
-							(isset($row['type']) ? $row['type'] : ''),
-							(isset($row['value4']) ? $row['value4'] : ''),
-							(isset($row['value5']) ? $row['value5'] : ''),
-							(isset($row['subtype']) ? $row['subtype'] : ''),
-							(isset($row['value7']) ? $row['value7'] : ''),
-							(isset($row['value8']) ? $row['value8'] : ''),
-							(isset($row['subtype2']) ? $row['subtype2'] : '')
-						],
-						['id']
-					);
-				}
-				redirectexit('action=tpadmin;sa=categories');
-			}
-			elseif (isset($_GET['child'])) {
-				checkSession('get');
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT * FROM {db_prefix}tp_variables
-					WHERE id = {int:varid}',
-					['varid' => $ccat]
-				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_assoc']($request);
-					$row['value1'] .= $txt['tp-copystring'];
-					$smcFunc['db_free_result']($request);
-					$smcFunc['db_insert'](
-						'INSERT',
-						'{db_prefix}tp_variables',
-						[
-							'value1' => 'string',
-							'value2' => 'string',
-							'value3' => 'string',
-							'type' => 'string',
-							'value4' => 'string',
-							'value5' => 'int',
-							'subtype' => 'string',
-							'value7' => 'string',
-							'value8' => 'string',
-							'subtype2' => 'int'
-						],
-						[
-							(isset($row['value1']) ? $row['value1'] : ''),
-							(isset($row['id']) ? $row['id'] : ''),
-							(isset($row['value3']) ? $row['value3'] : ''),
-							(isset($row['type']) ? $row['type'] : ''),
-							(isset($row['value4']) ? $row['value4'] : ''),
-							(isset($row['value5']) ? $row['value5'] : ''),
-							(isset($row['subtype']) ? $row['subtype'] : ''),
-							(isset($row['value7']) ? $row['value7'] : ''),
-							(isset($row['value8']) ? $row['value8'] : ''),
-							(isset($row['subtype2']) ? $row['subtype2'] : '')
-						],
-						['id']
-					);
-				}
+				tp_copy_category((int) $ccat, isset($_GET['child']));
 				redirectexit('action=tpadmin;sa=categories');
 			}
 			// guess we only want the category then
@@ -1131,8 +1075,8 @@ function do_articles()
 					'',
 					'
 					SELECT * FROM {db_prefix}tp_variables
-					WHERE id = {int:varid} LIMIT 1',
-					['varid' => $ccat]
+					WHERE id = {int:varid} AND type = {string:type} LIMIT 1',
+					['varid' => $ccat, 'type' => 'category']
 				);
 				if ($smcFunc['db_num_rows']($request) > 0) {
 					$row = $smcFunc['db_fetch_assoc']($request);
@@ -1151,6 +1095,10 @@ function do_articles()
 						}
 					}
 					$context['TPortal']['editcategory'] = $row;
+				}
+				else {
+					$smcFunc['db_free_result']($request);
+					redirectexit('action=tpadmin;sa=categories');
 				}
 				// fetch all categories and subcategories
 				$request = $smcFunc['db_query'](
@@ -1741,11 +1689,6 @@ function do_admin($tpsub = 'overview')
 			fatal_error($txt['tp-noadmin'], false);
 		}
 	}
-	elseif ($tpsub == 'permissions') {
-		TPadd_linktree($scripturl . '?action=tpadmin;sa=permissions', $txt['tp-permissions']);
-		$context['TPortal']['perm_all_groups'] = get_grps(true, true);
-		$context['TPortal']['perm_groups'] = tp_fetchpermissions($context['TPortal']['modulepermissions']);
-	}
 	else {
 		if ($tpsub == 'settings') {
 			TPadd_linktree($scripturl . '?action=tpadmin;sa=settings', $txt['tp-settings']);
@@ -1835,6 +1778,11 @@ function do_postchecks()
 				if (substr($what, 5, 7) == 'tpblock') {
 					// get the id
 					$bid = substr($what, 12);
+					if (!ctype_digit($bid) || (int) $bid < 1 || !is_string($value)
+						|| ($value !== 'control' && !preg_match('/\A(?:-1|[0-9]+)\z/', $value))) {
+						continue;
+					}
+					$bid = (int) $bid;
 					if (!isset($block[$bid])) {
 						$block[$bid] = [];
 					}
@@ -1845,27 +1793,11 @@ function do_postchecks()
 				}
 			}
 			foreach ($block as $bl => $blo) {
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT access, type FROM {db_prefix}tp_blocks
-					WHERE id = {int:blockid}',
-					['blockid' => $bl]
+				$smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_blocks
+					SET access = {string:access} WHERE id = {int:blockid}',
+					['access' => implode(',', $blo), 'blockid' => $bl]
 				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_assoc']($request);
-					$smcFunc['db_free_result']($request);
-					$request = $smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_blocks
-						SET access = {string:access} WHERE id = {int:blockid}',
-						[
-							'access' => implode(',', $blo),
-							'blockid' => $bl,
-						]
-					);
-				}
 			}
 			require_once SOURCEDIR . '/TPBlock.php';
 			$tab = $_POST['block_tab'] ?? null;
@@ -2012,45 +1944,9 @@ function do_postchecks()
 				if (substr($what, 0, 3) == 'tp_') {
 					// for frontpage, do some extra
 					if ($from == 'categories') {
-						if (substr($what, 0, 19) == 'tp_category_value2_') {
-							$where = substr($what, 19);
-							//make sure parent are not its own parent
-							$request = $smcFunc['db_query'](
-								'',
-								'
-								SELECT value2 FROM {db_prefix}tp_variables
-								WHERE id = {string:varid} LIMIT 1',
-								[
-									'varid' => $value
-								]
-							);
-							$row = $smcFunc['db_fetch_assoc']($request);
-							$smcFunc['db_free_result']($request);
-							if ($row['value2'] == $where) {
-								$smcFunc['db_query'](
-									'',
-									'
-									UPDATE {db_prefix}tp_variables
-									SET value2 = {string:val2}
-									WHERE id = {string:varid}',
-									[
-										'val2' => '0',
-										'varid' => $value,
-									]
-								);
-							}
-
-							$smcFunc['db_query'](
-								'',
-								'
-								UPDATE {db_prefix}tp_variables
-								SET value2 = {string:val2}
-								WHERE id = {string:varid}',
-								[
-									'val2' => $value,
-									'varid' => $where,
-								]
-							);
+						if (substr($what, 0, 19) == 'tp_category_value2_' && ctype_digit(substr($what, 19))
+							&& is_string($value) && ctype_digit($value)) {
+							tp_set_category_parent((int) substr($what, 19), (int) $value);
 						}
 					}
 				}
@@ -2245,7 +2141,17 @@ function do_postchecks()
 			// Add boolean options from the category edit form here.
 			$options = ['showchild=' . (TPUtil::checkboxChecked('tp_category_showchild') ? 1 : 0)];
 			$groups = [];
-			$where = $_POST['tpadmin_form_id'];
+			$where = (int) filter_var($_POST['tpadmin_form_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+			$request = $smcFunc['db_query']('', '
+				SELECT id FROM {db_prefix}tp_variables
+				WHERE id = {int:id} AND type = {string:type} LIMIT 1',
+				['id' => $where, 'type' => 'category']
+			);
+			$exists = $smcFunc['db_num_rows']($request) > 0;
+			$smcFunc['db_free_result']($request);
+			if (!$exists) {
+				redirectexit('action=tpadmin;sa=categories');
+			}
 			$canManageTemplate = allowedTo('admin_forum');
 			$layoutSubmitted = false;
 			foreach ($_POST as $what => $value) {
@@ -2269,36 +2175,8 @@ function do_postchecks()
 						);
 					}
 					// parents needs some checking..
-					elseif ($param == 'value2') {
-						//make sure parent are not its own parent
-						$request = $smcFunc['db_query'](
-							'',
-							'
-							SELECT value2 FROM {db_prefix}tp_variables
-							WHERE id = {int:varid} LIMIT 1',
-							['varid' => $value]
-						);
-						$row = $smcFunc['db_fetch_assoc']($request);
-						$smcFunc['db_free_result']($request);
-						if (isset($row['value2']) && ($row['value2'] == $where)) {
-							$smcFunc['db_query'](
-								'',
-								'
-								UPDATE {db_prefix}tp_variables
-								SET value2 = {string:val2}
-								WHERE id = {int:varid}',
-								['val2' => '0', 'varid' => $value]
-							);
-						}
-
-						$smcFunc['db_query'](
-							'',
-							'
-							UPDATE {db_prefix}tp_variables
-							SET value2 = {string:val2}
-							WHERE id = {int:varid}',
-							['val2' => $value, 'varid' => $where]
-						);
+					elseif ($param == 'value2' && ctype_digit($value)) {
+						tp_set_category_parent($where, (int) $value);
 					}
 					elseif ($param == 'value1') {
 						$smcFunc['db_query'](
@@ -2353,8 +2231,8 @@ function do_postchecks()
 				'
 				UPDATE {db_prefix}tp_variables
 				SET value3 = {string:val3}, value7 = {string:val7}
-				WHERE id = {int:varid}',
-				['val3' => implode(',', $groups), 'val7' => implode('|', $options), 'varid' => $where]
+				WHERE id = {int:varid} AND type = {string:type}',
+				['val3' => implode(',', $groups), 'val7' => implode('|', $options), 'varid' => $where, 'type' => 'category']
 			);
 			$from = 'categories;cu=' . $where;
 			return $from;
@@ -2670,12 +2548,8 @@ function do_postchecks()
 					$request = $smcFunc['db_insert'](
 						'INSERT',
 						'{db_prefix}tp_variables',
-						[
-							'value1' => 'string',
-							'value2' => 'string',
-							'type' => 'string',
-						],
-						[$straynewcat, '0', 'category'],
+						['value1' => 'string', 'value2' => 'string', 'value3' => 'string', 'type' => 'string', 'value4' => 'string', 'subtype' => 'string', 'value7' => 'string', 'value8' => 'string', 'value9' => 'string'],
+						[strip_tags($straynewcat), '0', '', 'category', '', '', 'sort=date|sortorder=desc|articlecount=10|layout=1|catlayout=1|showchild=1|leftpanel=1|rightpanel=1|toppanel=1|centerpanel=1|lowerpanel=1|bottompanel=1', strip_tags($straynewcat), ''],
 						['id']
 					);
 					$newcategory = $smcFunc['db_insert_id']('{db_prefix}tp_variables', 'id');
@@ -2963,7 +2837,7 @@ function do_postchecks()
 
 			$where = $smcFunc['db_insert_id']('{db_prefix}tp_blocks', 'id');
 			if (!empty($where)) {
-				redirectexit('action=tpadmin&amp;sa=editblock&amp;id=' . $where . ';sesc=' . $context['session_id']);
+				redirectexit('action=tpadmin;sa=editblock;id=' . $where . ';' . $context['session_var'] . '=' . $context['session_id']);
 			}
 			else {
 				redirectexit('action=tpadmin;sa=blocks');
@@ -3234,7 +3108,7 @@ function do_postchecks()
 				);
 			}
 
-			redirectexit('action=tpadmin&amp;sa=editblock&amp;id=' . $where . ';' . $context['session_var'] . '=' . $context['session_id']);
+			redirectexit('action=tpadmin;sa=editblock;id=' . $where . ';' . $context['session_var'] . '=' . $context['session_id']);
 		}
 		// Editing an article?
 		elseif (substr($from, 0, 11) == 'editarticle') {
@@ -3244,6 +3118,67 @@ function do_postchecks()
 	}
 	else {
 		return;
+	}
+}
+
+function tp_set_category_parent(int $category, int $parent): void
+{
+	global $smcFunc, $txt;
+
+	// Lock the category tree while changing parent links, so two edits cannot create a cycle.
+	$saved = tp_run_in_transaction(static function () use ($smcFunc, $category, $parent) {
+		$request = $smcFunc['db_query']('', '
+			SELECT id, value2 FROM {db_prefix}tp_variables
+			WHERE type = {string:type} FOR UPDATE',
+			['type' => 'category']
+		);
+		if ($request === false) {
+			return false;
+		}
+		$parents = [];
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$parents[(int) $row['id']] = (int) $row['value2'];
+		}
+		$smcFunc['db_free_result']($request);
+
+		if (!isset($parents[$category])) {
+			return true;
+		}
+		if ($parent === $category || !isset($parents[$parent])) {
+			$parent = 0;
+		}
+
+		$changes = [$category => $parent];
+		$visited = [];
+		for ($current = $parent; $current > 0; $current = $parents[$current] ?? 0) {
+			// Do not join an existing corrupt or orphaned branch.
+			if (isset($visited[$current]) || !isset($parents[$current])) {
+				$changes = [$category => 0];
+				break;
+			}
+			$visited[$current] = true;
+			// The new parent is inside this category. Move that branch to the top first.
+			if ($parents[$current] === $category) {
+				$changes = [$current => 0] + $changes;
+				break;
+			}
+		}
+
+		foreach ($changes as $id => $newParent) {
+			if ($smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_variables
+					SET value2 = {string:parent}
+					WHERE id = {int:id} AND type = {string:type}',
+					['parent' => (string) $newParent, 'id' => $id, 'type' => 'category']
+				) === false) {
+				return false;
+			}
+		}
+		return true;
+	});
+
+	if (!$saved) {
+		fatal_error($txt['tp-error'], false);
 	}
 }
 

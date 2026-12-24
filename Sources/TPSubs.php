@@ -265,49 +265,10 @@ function TP_article_categories($use_sorted = false)
 				'lowerpanel' => '0',
 				'bottompanel' => '0',
 			];
-			$opts = explode('|', $row['value7']);
-			foreach ($opts as $op => $val) {
-				if (substr($val, 0, 7) == 'layout=') {
-					$options['layout'] = substr($val, 7);
-				}
-				elseif (substr($val, 0, 6) == 'width=') {
-					$options['width'] = substr($val, 6);
-				}
-				elseif (substr($val, 0, 5) == 'cols=') {
-					$options['cols'] = substr($val, 5);
-				}
-				elseif (substr($val, 0, 5) == 'sort=') {
-					$options['sort'] = substr($val, 5);
-				}
-				elseif (substr($val, 0, 10) == 'sortorder=') {
-					$options['sortorder'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 10) == 'showchild=') {
-					$options['showchild'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 13) == 'articlecount=') {
-					$options['articlecount'] = substr($val, 13);
-				}
-				elseif (substr($val, 0, 10) == 'catlayout=') {
-					$options['catlayout'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 10) == 'leftpanel=') {
-					$options['leftpanel'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 11) == 'rightpanel=') {
-					$options['rightpanel'] = substr($val, 11);
-				}
-				elseif (substr($val, 0, 9) == 'toppanel=') {
-					$options['toppanel'] = substr($val, 9);
-				}
-				elseif (substr($val, 0, 12) == 'bottompanel=') {
-					$options['bottompanel'] = substr($val, 12);
-				}
-				elseif (substr($val, 0, 11) == 'centerpanel=') {
-					$options['centerpanel'] = substr($val, 11);
-				}
-				elseif (substr($val, 0, 11) == 'lowerpanel=') {
-					$options['lowerpanel'] = substr($val, 11);
+			foreach (explode('|', (string) $row['value7']) as $val) {
+				[$option, $optionValue] = explode('=', $val, 2) + [1 => null];
+				if ($optionValue !== null && isset($options[$option])) {
+					$options[$option] = $optionValue;
 				}
 			}
 
@@ -325,24 +286,9 @@ function TP_article_categories($use_sorted = false)
 					'parent' => $row['value2'],
 					'access' => $row['value3'],
 					'icon' => $row['value4'],
-					'totalfiles' => !empty($total[$row['id']][0]) ? $total[$row['id']][0] : 0,
-					'children' => !empty($total2[$row['id']][0]) ? $total2[$row['id']][0] : 0,
-					'options' => [
-						'layout' => $options['layout'],
-						'catlayout' => $options['catlayout'],
-						'width' => $options['width'],
-						'cols' => $options['cols'],
-						'sort' => $options['sort'],
-						'sortorder' => $options['sortorder'],
-						'showchild' => $options['showchild'],
-						'articlecount' => $options['articlecount'],
-						'leftpanel' => $options['leftpanel'],
-						'rightpanel' => $options['rightpanel'],
-						'toppanel' => $options['toppanel'],
-						'bottompanel' => $options['bottompanel'],
-						'centerpanel' => $options['centerpanel'],
-						'lowerpanel' => $options['lowerpanel'],
-					],
+					'totalfiles' => (int) ($total[$row['id']] ?? 0),
+					'children' => (int) ($total2[$row['id']] ?? 0),
+					'options' => $options,
 				];
 				$context['TPortal']['catnames'][$row['id']] = $row['value1'];
 				$context['TPortal']['categories_shortname'][$row['id']] = !empty($row['value8']) ? $row['value8'] : $row['id'];
@@ -473,7 +419,7 @@ function TP_setThemeLayer($layer, $template, $subtemplate, $admin = false)
 		}
 
 		if (loadLanguage('TPortalAdmin') == false) {
-			loadlangauge('TPortalAdmin', 'english');
+			loadLanguage('TPortalAdmin', 'english');
 		}
 		if (loadLanguage($template) == false) {
 			loadLanguage($template, 'english');
@@ -940,29 +886,59 @@ function TP_fetchprofile_areas2($member_id)
 	}
 }
 
+/**
+ * Validate a submitted rating against the configured star range.
+ */
+function tp_submitted_rating($value): ?int
+{
+	global $context;
+
+	$rating = is_string($value) || is_int($value)
+		? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => max(1, (int) ($context['TPortal']['maxstars'] ?? 5))]])
+		: false;
+
+	return $rating === false ? null : $rating;
+}
+
+/**
+ * Append both values in one query, only if this member has not already voted.
+ */
+function tp_add_rating(string $table, int $id, int $member, int $rating): void
+{
+	global $smcFunc;
+
+	if ($id < 1 || $member < 1 || !in_array($table, ['tp_articles', 'tp_dlmanager'], true)) {
+		return;
+	}
+
+	// Match a complete comma-delimited member ID on both MySQL and PostgreSQL.
+	$smcFunc['db_query']('', '
+		UPDATE {db_prefix}' . $table . '
+		SET rating = CASE WHEN COALESCE(rating, {string:empty}) = {string:empty} THEN {string:rating} ELSE CONCAT(rating, {string:comma}, {string:rating}) END,
+			voters = CASE WHEN COALESCE(voters, {string:empty}) = {string:empty} THEN {string:member} ELSE CONCAT(voters, {string:comma}, {string:member}) END
+		WHERE id = {int:id}
+			AND POSITION(CONCAT({string:comma}, {string:member}, {string:comma}) IN CONCAT({string:comma}, COALESCE(voters, {string:empty}), {string:comma})) = 0',
+		['empty' => '', 'comma' => ',', 'rating' => (string) $rating, 'member' => (string) $member, 'id' => $id]
+	);
+}
+
 function get_perm($perm, $moderate = '')
 {
 	global $context, $user_info;
 
-	$show = false;
-	$acc = explode(',', $perm);
-	foreach ($acc as $grp => $val) {
-		if (in_array($val, $user_info['groups']) && $val > -2) {
-			$show = true;
+	// admin sees all
+	if ($context['user']['is_admin']) {
+		return true;
+	}
+
+	foreach (explode(',', (string) $perm) as $val) {
+		if ($val > -2 && in_array($val, $user_info['groups'])) {
+			return true;
 		}
 	}
 
-	// admin sees all
-	if ($context['user']['is_admin']) {
-		$show = true;
-	}
-
 	// permission holds true? allow them as well!
-	if ($moderate != '' && allowedTo($moderate)) {
-		$show = true;
-	}
-
-	return $show;
+	return $moderate != '' && allowedTo($moderate);
 }
 
 /**
@@ -988,6 +964,21 @@ function tp_searchable_article_categories()
 
 	// No real article category has this ID. Keep the SQL array non-empty.
 	return $categories ?: [0];
+}
+
+function tp_format_filesize($bytes): string
+{
+	global $context, $txt;
+
+	$bytes = max(0, (int) $bytes);
+	switch ($context['TPortal']['dl_fileprefix'] ?? 'K') {
+		case 'M':
+			return round($bytes / 1048576, 2) . $txt['tp-mb'];
+		case 'G':
+			return round($bytes / 1073741824, 2) . $txt['tp-gb'];
+		default:
+			return ceil($bytes / 1024) . $txt['tp-kb'];
+	}
 }
 
 function tpsort($a, $b)
@@ -1798,14 +1789,11 @@ function art_recentitems($max = 5, $type = 'date')
 {
 	global $smcFunc;
 
-	$now = forum_time();
+	$now = time();
 	$data = [];
-	$orderby = '';
+	$orderby = 'art.date';
 
-	if ($type == 'date') {
-		$orderby = 'art.date';
-	}
-	elseif ($type == 'views') {
+	if ($type == 'views') {
 		$orderby = 'art.views';
 	}
 	elseif ($type == 'comments') {
@@ -1818,10 +1806,12 @@ function art_recentitems($max = 5, $type = 'date')
 			SELECT art.id, art.date, art.subject, art.views, art.rating, art.comments
 			FROM {db_prefix}tp_articles as art
 			WHERE art.off = {int:off} and art.approved = {int:approved}
+			AND art.category > 0
+			AND art.category IN ({array_int:categories})
 			' . TPArticle::publicationFilter('art', $now) . '
 			ORDER BY {raw:orderby} DESC LIMIT {int:limit}',
 		[
-			'off' => 0, 'approved' => 1, 'orderby' => $orderby, 'limit' => $max,
+			'off' => 0, 'approved' => 1, 'orderby' => $orderby, 'limit' => $max, 'categories' => tp_searchable_article_categories(),
 		]
 	);
 
@@ -2236,13 +2226,17 @@ function updateTPSettings($addSettings, $check = false)
 					'',
 					'
 					INSERT INTO {db_prefix}tp_settings
-					(name,value) VALUES({string:variable},{' . ($value === false || $value === true ? 'raw' : 'string') . ':value})',
+					(name,value) VALUES({string:variable}, {string:value})',
 					[
-						'value' => $value === true ? 'value + 1' : ($value === false ? 'value - 1' : $value),
+						'value' => $value === true ? '1' : ($value === false ? '0' : $value),
 						'variable' => $variable,
 					]
 				);
+				$smcFunc['db_free_result']($request);
+				$context['TPortal'][$variable] = is_bool($value) ? (int) $value : $value;
+				continue;
 			}
+			$smcFunc['db_free_result']($request);
 			$smcFunc['db_query'](
 				'',
 				'
@@ -2683,29 +2677,47 @@ if (!function_exists('is_countable')) {
 function TPSaveSettings()
 {
 	global $context, $smcFunc;
-	// check the session
+
 	checkSession('post');
-	$member_id = TPUtil::filter('memberid', 'post', 'int');
-	$item = TPUtil::filter('item', 'post', 'int');
-	$value = TPUtil::filter('tpwysiwyg', 'post', 'int');
-	if ($value !== false) {
-		if ($item > 0) {
-			$smcFunc['db_query'](
-				'',
-				'
-                UPDATE {db_prefix}tp_data
-                SET value = {int:val} WHERE id = {int:id}',
-				['val' => $value, 'id' => $item]
-			);
-		}
-		elseif ($member_id != false) {
-			$smcFunc['db_insert'](
-				'INSERT',
-				'{db_prefix}tp_data',
-				['type' => 'int', 'id_member' => 'int', 'value' => 'int'],
-				[2, $member_id, $value],
-				['id']
-			);
+	$member_id = (int) TPUtil::filter('memberid', 'post', 'int');
+	$value = TPUtil::filter('tpwysiwyg', 'post', 'string');
+
+	// This is a personal setting: only the member and administrators can change it.
+	if ($context['user']['is_guest'] || $member_id < 1
+		|| ($member_id !== (int) $context['user']['id'] && !allowedTo('admin_forum'))) {
+		fatal_lang_error('no_access', false);
+	}
+
+	if (in_array($value, ['0', '1', '2'], true)) {
+		// Look the record up by member. A posted record ID could belong to someone else.
+		$params = ['val' => (int) $value, 'member' => $member_id, 'type' => 2];
+		$request = $smcFunc['db_query']('', '
+			SELECT id FROM {db_prefix}tp_data
+			WHERE id_member = {int:member} AND type = {int:type} LIMIT 1',
+			$params
+		);
+
+		if ($request !== false) {
+			$exists = $smcFunc['db_num_rows']($request) > 0;
+			$smcFunc['db_free_result']($request);
+
+			if ($exists) {
+				$smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_data
+					SET value = {int:val}
+					WHERE id_member = {int:member} AND type = {int:type}',
+					$params
+				);
+			}
+			else {
+				$smcFunc['db_insert'](
+					'INSERT',
+					'{db_prefix}tp_data',
+					['type' => 'int', 'id_member' => 'int', 'value' => 'int'],
+					[2, $member_id, (int) $value],
+					['id']
+				);
+			}
 		}
 	}
 

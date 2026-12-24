@@ -712,10 +712,7 @@ function TPortal_recentbox()
 		}
 		else {
 			// leave out the recycle board, if any
-			if (isset($modSettings['recycle_board']) && $modSettings['recycle_enable'] = 1) {
-				$bb = [$modSettings['recycle_board']];
-			}
-			$exclude_boards = $bb;
+			$exclude_boards = !empty($modSettings['recycle_enable']) && !empty($modSettings['recycle_board']) ? [(int) $modSettings['recycle_board']] : null;
 		}
 
 		// include boards
@@ -1123,10 +1120,7 @@ function TPortal_promotedbox()
 		}
 		else {
 			// leave out the recycle board, if any
-			if (isset($modSettings['recycle_board']) && $modSettings['recycle_enable'] = 1) {
-				$bb = [$modSettings['recycle_board']];
-			}
-			$exclude_boards = $bb;
+			$exclude_boards = !empty($modSettings['recycle_enable']) && !empty($modSettings['recycle_board']) ? [(int) $modSettings['recycle_board']] : null;
 		}
 
 		// include boards
@@ -1303,7 +1297,7 @@ function template_nolayer_above()
 	<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 	<html xmlns="http://www.w3.org/1999/xhtml">
 	<head>
-		<meta http-equiv="Content-Type" content="text/html; charset=ISO-8859-1" />
+		<meta http-equiv="Content-Type" content="text/html; charset=' . htmlspecialchars((string) $context['character_set'], ENT_QUOTES, 'UTF-8') . '" />
 		<meta name="keywords" content="' . $context['meta_keywords'] . '" />
 		<title>' , $context['page_title'] , '</title>
 		' , $context['tp_html_headers'] , '
@@ -2100,10 +2094,10 @@ function article_rating($render = true)
 
 	if (in_array('rating', $context['TPortal']['article']['visual_options'])) {
 		if (!empty($context['TPortal']['article']['voters'])) {
-			$data = '<div class="article_rating">' . (render_rating($context['TPortal']['article']['rating'], count(explode(',', $context['TPortal']['article']['voters'])), $context['TPortal']['article']['id'], (isset($context['TPortal']['article']['can_rate']) ? $context['TPortal']['article']['can_rate'] : false), $render)) . '</div>';
+			$data = '<div class="article_rating">' . (render_rating($context['TPortal']['article']['rating'], count(explode(',', $context['TPortal']['article']['voters'])), $context['TPortal']['article']['id'], (isset($context['TPortal']['article']['can_rate']) ? $context['TPortal']['article']['can_rate'] : false), false)) . '</div>';
 		}
 		else {
-			$data = '<div class="article_rating">' . (render_rating($context['TPortal']['article']['rating'], 0, $context['TPortal']['article']['id'], (isset($context['TPortal']['article']['can_rate']) ? $context['TPortal']['article']['can_rate'] : false), $render)) . '</div>';
+			$data = '<div class="article_rating">' . (render_rating($context['TPortal']['article']['rating'], 0, $context['TPortal']['article']['id'], (isset($context['TPortal']['article']['can_rate']) ? $context['TPortal']['article']['can_rate'] : false), false)) . '</div>';
 		}
 	}
 
@@ -2270,7 +2264,7 @@ function article_comments($render = true)
 						<textarea style="width: 99%; height: 8em;" name="tp_article_bodytext"></textarea><br>';
 
 		if (!empty($context['TPortal']['allow_links_article_comments']) == 0) {
-			$data .= '<em>' . $txt['tp-nolinkcomments'] . '<em>';
+			$data .= '<em>' . $txt['tp-nolinkcomments'] . '</em>';
 		}
 
 		$data .= '
@@ -2576,10 +2570,9 @@ function category_childs()
 
 			echo '<li><a href="' , $scripturl , '?cat=' , $child['id'] , '">' , $child['value1'] ,' (' , $child['articlecount'] , ')</a></li>';
 		}
+		echo '
+		</ul>';
 	}
-
-	echo '
-	</ul>';
 
 	return;
 }
