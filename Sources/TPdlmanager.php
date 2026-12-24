@@ -63,57 +63,24 @@ function TPdlmanager()
 	if (isset($context['TPortal']['dlsub'])) {
 		TPdlmanager_init();
 	}
-	elseif ($tpsub == 'rate_dlitem' && isset($_POST['tp_dlitem_rating_submit']) && $_POST['tp_dlitem_type'] == 'dlitem_rating') {
-		// check the session
+	elseif ($tpsub == 'rate_dlitem' && isset($_POST['tp_dlitem_rating_submit']) && ($_POST['tp_dlitem_type'] ?? '') === 'dlitem_rating') {
 		checkSession('post');
-		$commenter = $context['user']['id'];
-		$dl = $_POST['tp_dlitem_id'];
-		// check if the download indeed exists
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT rating, voters FROM {db_prefix}tp_dlmanager
-			WHERE id = {int:dlid}',
-			['dlid' => $dl]
-		);
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			$row = $smcFunc['db_fetch_row']($request);
-			$smcFunc['db_free_result']($request);
-			$voters = [];
-			$ratings = [];
-			$voters = explode(',', $row[1]);
-			$ratings = explode(',', $row[0]);
-			// check if we haven't rated anyway
-			if (!in_array($context['user']['id'], $voters)) {
-				if ($row[0] != '') {
-					$new_voters = $row[1] . ',' . $context['user']['id'];
-					$new_ratings = $row[0] . ',' . $_POST['tp_dlitem_rating'];
-				}
-				else {
-					$new_voters = $context['user']['id'];
-					$new_ratings = $_POST['tp_dlitem_rating'];
-				}
-				// update ratings and raters
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_dlmanager
-					SET rating = {string:rate}
-					WHERE id = {int:dlid}',
-					['rate' => $new_ratings, 'dlid' => $dl]
-				);
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_dlmanager
-					SET voters = {string:vote}
-					WHERE id = {int:dlid}',
-					['vote' => $new_voters, 'dlid' => $dl]
-				);
-			}
-			// go back to the download
-			redirectexit('action=tportal;sa=download;dl=item' . $dl);
+		require_once SOURCEDIR . '/TPSubs.php';
+		if (loadLanguage('TPdlmanager') == false) {
+			loadLanguage('TPdlmanager', 'english');
 		}
+
+		$dl = (int) TPUtil::filter('tp_dlitem_id', 'post', 'int');
+		$rating = tp_submitted_rating($_POST['tp_dlitem_rating'] ?? null);
+
+		// Only members can rate, and only downloads that they can open.
+		if ($context['user']['is_guest'] || $rating === null || empty($context['TPortal']['show_download'])
+			|| $dl < 1 || TPdlAccessibleItem($dl) === null) {
+			fatal_error($txt['tp-dl-rating-not-allowed'], false);
+		}
+
+		tp_add_rating('tp_dlmanager', $dl, (int) $context['user']['id'], $rating);
+		redirectexit('action=tportal;sa=download;dl=item' . $dl);
 	}
 	elseif ($tpsub == 'dlsubmitsuccess') {
 		if (loadLanguage('TPdlmanager') == false) {
@@ -126,6 +93,39 @@ function TPdlmanager()
 	else {
 		redirectexit('action=tportal;sa=download;dl');
 	}
+}
+
+/**
+ * Find an approved main download the current member can access.
+ * Attached files redirect to their main download and cannot be rated separately.
+ */
+function TPdlAccessibleItem(int $id): ?array
+{
+	global $smcFunc;
+
+	if ($id < 1) {
+		return null;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT dl.id, dl.category, cat.access
+		FROM {db_prefix}tp_dlmanager AS dl
+		INNER JOIN {db_prefix}tp_dlmanager AS cat ON (cat.id = dl.category AND cat.type = {string:category_type})
+		WHERE dl.id = {int:id}
+			AND dl.type = {string:item_type}
+			AND dl.category > 0
+			AND dl.subitem = 0
+		LIMIT 1',
+		['id' => $id, 'item_type' => 'dlitem', 'category_type' => 'dlcat']
+	);
+	if ($request === false) {
+		return null;
+	}
+
+	$item = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	return $item && get_perm((string) $item['access'], 'tp_dlmanager') ? $item : null;
 }
 
 function TPdlmanager_init()

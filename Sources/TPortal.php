@@ -653,7 +653,9 @@ function doTPpage()
 				}
 
 				// can we rate this article?
-				$context['TPortal']['article']['can_rate'] = in_array($context['user']['id'], explode(',', $article['voters'])) ? false : true;
+				$context['TPortal']['article']['can_rate'] = $context['user']['is_logged']
+					&& in_array('ratingallow', $context['TPortal']['article']['visual_options'], true)
+					&& !in_array($context['user']['id'], explode(',', (string) $article['voters']));
 
 				// are we rather printing this article and printing page is allowed?
 				if (isset($_GET['print']) && $context['TPortal']['print_articles'] == 1) {
