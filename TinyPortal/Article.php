@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -406,19 +406,37 @@ class Article extends Base
 		);
 	}
 
+	public static function clearFrontPageTheme(): void
+	{
+		cache_put_data('tpFrontTheme', null, 120);
+	}
+
 	public function insertArticle($article_data)
 	{
-		return self::insertSQL($article_data, $this->dBStructure, 'tp_articles');
+		$result = self::insertSQL($article_data, $this->dBStructure, 'tp_articles');
+		if (!empty($article_data['featured'])) {
+			self::clearFrontPageTheme();
+		}
+
+		return $result;
 	}
 
 	public function updateArticle($article_id, $article_data, array $conditions = [])
 	{
-		return self::updateSQL($article_id, $article_data, $this->dBStructure, 'tp_articles', $conditions);
+		$result = self::updateSQL($article_id, $article_data, $this->dBStructure, 'tp_articles', $conditions);
+		if (array_intersect_key($article_data, array_flip(['featured', 'off', 'approved', 'id_theme']))) {
+			self::clearFrontPageTheme();
+		}
+
+		return $result;
 	}
 
 	public function deleteArticle($article_id)
 	{
-		return self::deleteSQL($article_id, 'tp_articles');
+		$result = self::deleteSQL($article_id, 'tp_articles');
+		self::clearFrontPageTheme();
+
+		return $result;
 	}
 
 	public function toggleColumnArticle($article_id, $column)
@@ -450,6 +468,7 @@ class Article extends Base
                 WHERE id = {int:id} OR featured = 1',
 				['id' => $article_id]
 			);
+			self::clearFrontPageTheme();
 			return;
 		}
 
@@ -464,19 +483,30 @@ class Article extends Base
 				'column' => $column
 			]
 		);
+		if ($column === 'off') {
+			self::clearFrontPageTheme();
+		}
 	}
 
-	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null)
+	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null, bool $publishedOnly = false)
 	{
 		$where = '';
 		$num_articles = 0;
 
-		if ($off == true) {
-			$where .= ' AND off = 1 ';
+		// The public count must not include disabled or unapproved articles.
+		// Keep the existing flag behaviour for administration and profile totals.
+		if ($publishedOnly) {
+			$where .= ' AND art.off = 0 AND art.approved = 1 ';
+			$publicationTime = $publicationTime ?? time();
 		}
+		else {
+			if ($off == true) {
+				$where .= ' AND off = 1 ';
+			}
 
-		if ($approved == false) {
-			$where .= ' AND approved = 0 ';
+			if ($approved == false) {
+				$where .= ' AND approved = 0 ';
+			}
 		}
 		if ($publicationTime !== null) {
 			$where .= self::publicationFilter('art', $publicationTime);
@@ -500,24 +530,27 @@ class Article extends Base
 		return $num_articles;
 	}
 
-	public function getTotalArticles($group = '')
+	// Keep the articles-only page count and list on the same publication snapshot.
+	public static function frontPageArticleFilter(string $group, int $now): string
+	{
+		return 'art.off = 0
+            AND art.approved = 1
+            AND art.category > 0
+            AND (art.frontpage = 1 OR art.featured = 1)'
+			. ' ' . $group . ' ' . self::publicationFilter('art', $now);
+	}
+
+	public function getTotalArticles($group = '', ?int $now = null)
 	{
 		$num_articles = 0;
-		$now = time();
 
 		$request = $this->dB->db_query(
 			'',
 			'
             SELECT COUNT(art.id) AS num_articles
             FROM {db_prefix}tp_articles AS art
-            INNER JOIN  {db_prefix}tp_variables AS var
-            ON var.id = art.category
-            WHERE art.off = 0
-            ' . $group . '
-            AND art.category > 0
-            ' . self::publicationFilter('art', $now) . '
-            AND art. approved = 1
-            AND art.frontpage = 1'
+            INNER JOIN {db_prefix}tp_variables AS var ON (var.id = art.category)
+            WHERE ' . self::frontPageArticleFilter($group, $now ?? time())
 		);
 
 		if ($this->dB->db_num_rows($request) > 0) {

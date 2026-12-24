@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -326,7 +326,7 @@ function setupTPsettings()
 	// start of things
 	$context['TPortal']['mystart'] = 0;
 	if (isset($_GET['p']) && $_GET['p'] != '' && is_numeric($_GET['p'])) {
-		$context['TPortal']['mystart'] = TPUtil::filter('p', 'get', 'int');
+		$context['TPortal']['mystart'] = max(0, (int) $_GET['p']);
 	}
 
 	$context['tp_html_headers'] = '';
@@ -411,13 +411,6 @@ function doTPpage()
 	global $context, $scripturl, $txt, $modSettings, $boarddir, $smcFunc, $user_info;
 
 	$now = time();
-	// Set the avatar height/width
-	$avatar_width = '';
-	$avatar_height = '';
-	if ($modSettings['avatar_action_too_large'] == 'option_html_resize' || $modSettings['avatar_action_too_large'] == 'option_js_resize') {
-		$avatar_width = !empty($modSettings['avatar_max_width_external']) ? ' width="' . $modSettings['avatar_max_width_external'] . '"' : '';
-		$avatar_height = !empty($modSettings['avatar_max_height_external']) ? ' height="' . $modSettings['avatar_max_height_external'] . '"' : '';
-	}
 
 	// check validity and fetch it
 	if (!empty($_GET['page'])) {
@@ -489,7 +482,7 @@ function doTPpage()
 
 				require_once SOURCEDIR . '/TPcommon.php';
 
-				$context['TPortal']['article']['countarticles'] = $tpArticle->getTotalAuthorArticles($context['TPortal']['article']['author_id'], true, true);
+				$context['TPortal']['article']['countarticles'] = $tpArticle->getTotalAuthorArticles($context['TPortal']['article']['author_id'], false, true, $now, true);
 
 				// We'll use this in the template to allow comment box
 				if (allowedTo('tp_artcomment')) {
@@ -517,7 +510,7 @@ function doTPpage()
 
 						$context['TPortal']['article']['comment_posts'][] = [
 							'id' => $row['id'],
-							'subject' => '<a href="' . $scripturl . '?page=' . $context['TPortal']['article']['id'] . '#comment' . $row['id'] . '">' . $row['subject'] . '</a>',
+							'subject' => '<a href="' . $scripturl . '?page=' . (int) $context['TPortal']['article']['id'] . '#comment' . (int) $row['id'] . '">' . TPArticle::escapeDisplayTitle((string) $row['subject']) . '</a>',
 							'text' => parse_bbc($row['comment']),
 							'timestamp' => $row['datetime'],
 							'date' => timeformat($row['datetime']),
@@ -630,7 +623,14 @@ function doTPpage()
 					$what = $printHeading . $article['body'];
 					$pwhat = 'echo $printHeading;' . $article['body'];
 					if ($article['type'] == 'php') {
-						$context['TPortal']['printbody'] = eval($pwhat);
+						// The code prints its output, so collect it for the template.
+						ob_start();
+						try {
+							eval($pwhat);
+						}
+						finally {
+							$context['TPortal']['printbody'] = ob_get_clean();
+						}
 					}
 					elseif ($article['type'] === 'import') {
 						$html = tp_read_external_article($article['fileimport'] ?? '');
@@ -1023,7 +1023,7 @@ function doTPfrontpage()
 			}
 
 			$tpArticle = TPArticle::getInstance();
-			$articles_total = $tpArticle->getTotalArticles($artgroups);
+			$articles_total = $tpArticle->getTotalArticles($artgroups, $now);
 			// make the pageindex!
 			$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, $articles_total, $max);
 
@@ -1038,15 +1038,10 @@ function doTPfrontpage()
                     COALESCE(mem.real_name, art.author) as real_name, mem.avatar, mem.posts, mem.date_registered as date_registered,mem.last_login as last_login,
                     COALESCE(a.id_attach, 0) AS id_attach, a.filename, a.attachment_type as attachment_type, mem.email_address AS email_address
                 FROM {db_prefix}tp_articles AS art
-                LEFT JOIN {db_prefix}tp_variables AS var ON(var.id = art.category)
+                INNER JOIN {db_prefix}tp_variables AS var ON(var.id = art.category)
                 LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
                 LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type!=3)
-                WHERE art.off = 0
-                ' . $artgroups . '
-                ' . TPArticle::publicationFilter('art', $now) . '
-                AND art.category > 0
-                AND art.approved = 1
-                AND (art.frontpage = 1 OR art.featured = 1)
+                WHERE ' . TPArticle::frontPageArticleFilter($artgroups, $now) . '
                 ORDER BY art.featured DESC, art.sticky DESC, art.' . $catsort . ' ' . $catsort_order . '
                 LIMIT {int:start}, {int:max}',
 				['start' => $start, 'max' => $max]

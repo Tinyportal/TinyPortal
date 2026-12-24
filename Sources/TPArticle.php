@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -1339,4 +1339,6 @@ function tp_delete_article(int $article): void
 	if (!$deleted) {
 		fatal_error($txt['tp-delete-failed'], false);
 	}
+
+	TPArticle::clearFrontPageTheme();
 }

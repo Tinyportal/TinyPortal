@@ -1936,6 +1936,9 @@ function do_postchecks()
 				$updateArray['SSI_board'] = $ssi ? implode(',', $ssi) : '0';
 			}
 			updateTPSettings($updateArray, $from === 'artsettings' && !isset($context['TPortal']['use_article_scheduling']));
+			if (isset($updateArray['front_type'])) {
+				TPArticle::clearFrontPageTheme();
+			}
 			return $panelTab === null ? $from : 'panels;panel_tab=' . $panelTab;
 		}
 		// categories
@@ -2570,6 +2573,7 @@ function do_postchecks()
 						'artid' => $ccats,
 					]
 				);
+				TPArticle::clearFrontPageTheme();
 				$smcFunc['db_query'](
 					'',
 					'
