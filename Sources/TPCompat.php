@@ -14,7 +14,7 @@
  * Copyright (C) - The TinyPortal Team
  *
  */
-use Tinyportal\Integrate as TPIntegrate;
+use TinyPortal\Integrate as TPIntegrate;
 
 global $boarddir;
 
