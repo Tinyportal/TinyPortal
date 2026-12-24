@@ -211,7 +211,7 @@ function upshrink()
 			redirectexit();
 		}
 		$state = TPUtil::filter('state', 'get', 'string');
-		if (isset($_COOKIE['tp-upshrinks'])) {
+		if (is_string($_COOKIE['tp-upshrinks'] ?? null)) {
 			$shrinks = explode(',', $_COOKIE['tp-upshrinks']);
 			if ($state == 0 && !in_array($blockid, $shrinks)) {
 				$shrinks[] = $blockid;
