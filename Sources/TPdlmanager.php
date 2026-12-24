@@ -196,6 +196,21 @@ function TPdlLocalFile($directory, $name)
 }
 
 /**
+ * Return the size of an eligible server import file, or false when excluded.
+ * A zero-byte file is valid.
+ */
+function TPdlServerFileSize($directory, $name)
+{
+	if (!is_string($name) || strpbrk($name, '/\\') !== false
+		|| in_array(strtolower($name), ['.', '..', '.htaccess', 'icons'], true)) {
+		return false;
+	}
+
+	$path = TPdlLocalFile($directory, $name);
+	return $path === null ? false : @filesize($path);
+}
+
+/**
  * Accept only absolute HTTP(S) URLs for external downloads and screenshots.
  */
 function TPdlHttpUrl($value)
@@ -492,9 +507,10 @@ function TPdlPrepareUpload(array $categories)
 		case 'ftp':
 			isAllowedTo('tp_dlmanager');
 			$name = $draft['tp-dlupload_ftpstray'] ?? '';
-			$path = strpbrk($name, '/\\') === false ? TPdlLocalFile($context['TPortal']['download_upload_path'], $name) : null;
-			if ($path === null) {
+			$size = TPdlServerFileSize($context['TPortal']['download_upload_path'], $name);
+			if ($size === false) {
 				$errors['source'] = $txt['tp-dlfileerror'];
+				$size = 0;
 			}
 			break;
 		case 'empty':
@@ -2627,13 +2643,7 @@ function TPortalDLAdmin()
 		// now go through each file and put it into the table.
 		foreach ($_POST as $what => $value) {
 			if (substr($what, 0, 19) == 'assign-ftp-checkbox') {
-				// Only accept regular files directly inside the download directory.
-				$path = is_string($value) && strpbrk($value, '/\\') === false
-					? TPdlLocalFile($context['TPortal']['download_upload_path'], $value) : null;
-				if ($path === null) {
-					continue;
-				}
-				$fsize = @filesize($path);
+				$fsize = TPdlServerFileSize($context['TPortal']['download_upload_path'], $value);
 				if ($fsize === false) {
 					continue;
 				}
@@ -3315,8 +3325,9 @@ function TPortalDLAdmin()
 	$count = 1;
 	if ($handle = opendir($context['TPortal']['download_upload_path'])) {
 		while (false !== ($file = readdir($handle))) {
-			if ($file != '.' && $file != '..' && $file != '.htaccess' && $file != 'icons') {
-				$size = (floor(filesize($context['TPortal']['download_upload_path'] . $file) / 102.4) / 10);
+			$fileSize = TPdlServerFileSize($context['TPortal']['download_upload_path'], $file);
+			if ($fileSize !== false) {
+				$size = (floor($fileSize / 102.4) / 10);
 				$context['TPortal']['tp-downloads'][$count] = [
 					'id' => $count,
 					'file' => $file,
@@ -4146,8 +4157,9 @@ function TP_dlftpfiles()
 	$sorted = [];
 	if ($handle = opendir($context['TPortal']['download_upload_path'])) {
 		while (false !== ($file = readdir($handle))) {
-			if ($file != '.' && $file != '..' && $file != '.htaccess' && $file != 'icons') {
-				$size = (floor(filesize($context['TPortal']['download_upload_path'] . $file) / 102.4) / 10);
+			$fileSize = TPdlServerFileSize($context['TPortal']['download_upload_path'], $file);
+			if ($fileSize !== false) {
+				$size = (floor($fileSize / 102.4) / 10);
 				$sorted[$count] = [
 					'id' => $count,
 					'file' => $file,
