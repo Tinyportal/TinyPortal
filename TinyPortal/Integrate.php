@@ -328,11 +328,6 @@ class Integrate
 			'class="copywrite" style="line-height: 1;"',
 		];
 
-		if (!in_array($context['current_action'], ['post', 'post2'])) {
-			$finds[] = '[cutoff]';
-			$replaces[] = '';
-		}
-
 		$buffer = str_replace($find, $replace, $buffer);
 
 		$tmpurl = parse_url($boardurl, PHP_URL_HOST);
@@ -372,9 +367,6 @@ class Integrate
 			}
 		}
 
-		if (!empty($context['TPortal']['copyrightremoval']) && (sha1('TinyPortal' . $tmpurl) == $context['TPortal']['copyrightremoval'])) {
-			return $buffer;
-		}
 		return $buffer;
 	}
 
