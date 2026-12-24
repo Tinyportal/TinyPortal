@@ -30,6 +30,12 @@ function ssi_TPCategoryArticles($category = 0, $current = '-1', $output = 'echo'
 		return;
 	}
 
+	$category = (int) $category;
+	// SSI is a public listing: require access before fetching any article data.
+	if ($category <= 0 || !in_array($category, tp_searchable_article_categories(), true)) {
+		return $output === 'array' ? [] : null;
+	}
+
 	$articles = [];
 	$render = '';
 
@@ -38,7 +44,7 @@ function ssi_TPCategoryArticles($category = 0, $current = '-1', $output = 'echo'
 	}
 
 	$tpArticle = TPArticle::getInstance();
-	$data = $tpArticle->getArticlesInCategory($category);
+	$data = $tpArticle->getArticlesInCategory($category, false, true);
 	foreach ($data as $article) {
 		$render .= '<li';
 		if ($current == $article['id'] || strtolower($current) == $article['shortname']) {
@@ -61,9 +67,9 @@ function ssi_TPCategoryArticles($category = 0, $current = '-1', $output = 'echo'
 
 	// render it
 	if ($display == 'list') {
-		echo $render;
+		echo $render . '</ul>';
 	}
-	else {
+	elseif ($articles) {
 		$art = [];
 		$i = 0;
 		$curr = 0;
@@ -85,7 +91,7 @@ function ssi_TPCategoryArticles($category = 0, $current = '-1', $output = 'echo'
 			$art_next = $art[$curr + 1];
 		}
 		else {
-			$art_next = $art[$i];
+			$art_next = $art[$curr];
 		}
 
 		echo '
