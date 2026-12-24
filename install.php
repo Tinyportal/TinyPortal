@@ -19,7 +19,7 @@
 
 define('TP_MINIMUM_PHP_VERSION', '7.3.0');
 
-global $smcFunc, $db_prefix, $modSettings, $existing_tables, $boardurl, $db_type, $boarddir, $render, $context;
+global $smcFunc, $db_prefix, $modSettings, $existing_tables, $boardurl, $db_type, $boarddir, $render, $context, $scripturl;
 $manual = false;
 $render = '';
 
@@ -57,8 +57,8 @@ $existing_tables = $smcFunc['db_list_tables'](false, '%tp%');
 // are we using UTF8 or not?
 $utf8 = (bool)($db_type == 'mysql' && !empty($modSettings['global_character_set']) && $modSettings['global_character_set'] === 'UTF-8');
 
-// why $db_prefix has the database name prepended in it I don't know. Stripping off the stuff we don't need.
-$smf_prefix = trim(strstr($db_prefix, '.'), '.');
+// Direct installation may include the database name in the prefix, but db_list_tables returns unqualified names.
+$smf_prefix = strpos($db_prefix, '.') === false ? $db_prefix : ltrim(strstr($db_prefix, '.'), '.');
 
 if ($manual) {
 	$render .= '
@@ -290,7 +290,7 @@ $tables = [
 ];
 
 foreach ($tables as $table => $col) {
-	if (in_array($db_prefix . $table, $existing_tables)) {
+	if (in_array($smf_prefix . $table, $existing_tables, true)) {
 		// updating the tables if they already exist
 		$render .= '
             <li>' . $table . ' already exists. Updating table if necessary.</li>';
