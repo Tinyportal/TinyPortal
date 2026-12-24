@@ -926,25 +926,19 @@ function get_perm($perm, $moderate = '')
 {
 	global $context, $user_info;
 
-	$show = false;
-	$acc = explode(',', $perm);
-	foreach ($acc as $grp => $val) {
-		if (in_array($val, $user_info['groups']) && $val > -2) {
-			$show = true;
+	// admin sees all
+	if ($context['user']['is_admin']) {
+		return true;
+	}
+
+	foreach (explode(',', (string) $perm) as $val) {
+		if ($val > -2 && in_array($val, $user_info['groups'])) {
+			return true;
 		}
 	}
 
-	// admin sees all
-	if ($context['user']['is_admin']) {
-		$show = true;
-	}
-
 	// permission holds true? allow them as well!
-	if ($moderate != '' && allowedTo($moderate)) {
-		$show = true;
-	}
-
-	return $show;
+	return $moderate != '' && allowedTo($moderate);
 }
 
 /**
