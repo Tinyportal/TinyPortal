@@ -2659,29 +2659,47 @@ if (!function_exists('is_countable')) {
 function TPSaveSettings()
 {
 	global $context, $smcFunc;
-	// check the session
+
 	checkSession('post');
-	$member_id = TPUtil::filter('memberid', 'post', 'int');
-	$item = TPUtil::filter('item', 'post', 'int');
-	$value = TPUtil::filter('tpwysiwyg', 'post', 'int');
-	if ($value !== false) {
-		if ($item > 0) {
-			$smcFunc['db_query'](
-				'',
-				'
-                UPDATE {db_prefix}tp_data
-                SET value = {int:val} WHERE id = {int:id}',
-				['val' => $value, 'id' => $item]
-			);
-		}
-		elseif ($member_id != false) {
-			$smcFunc['db_insert'](
-				'INSERT',
-				'{db_prefix}tp_data',
-				['type' => 'int', 'id_member' => 'int', 'value' => 'int'],
-				[2, $member_id, $value],
-				['id']
-			);
+	$member_id = (int) TPUtil::filter('memberid', 'post', 'int');
+	$value = TPUtil::filter('tpwysiwyg', 'post', 'string');
+
+	// This is a personal setting: only the member and administrators can change it.
+	if ($context['user']['is_guest'] || $member_id < 1
+		|| ($member_id !== (int) $context['user']['id'] && !allowedTo('admin_forum'))) {
+		fatal_lang_error('no_access', false);
+	}
+
+	if (in_array($value, ['0', '1', '2'], true)) {
+		// Look the record up by member. A posted record ID could belong to someone else.
+		$params = ['val' => (int) $value, 'member' => $member_id, 'type' => 2];
+		$request = $smcFunc['db_query']('', '
+			SELECT id FROM {db_prefix}tp_data
+			WHERE id_member = {int:member} AND type = {int:type} LIMIT 1',
+			$params
+		);
+
+		if ($request !== false) {
+			$exists = $smcFunc['db_num_rows']($request) > 0;
+			$smcFunc['db_free_result']($request);
+
+			if ($exists) {
+				$smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_data
+					SET value = {int:val}
+					WHERE id_member = {int:member} AND type = {int:type}',
+					$params
+				);
+			}
+			else {
+				$smcFunc['db_insert'](
+					'INSERT',
+					'{db_prefix}tp_data',
+					['type' => 'int', 'id_member' => 'int', 'value' => 'int'],
+					[2, $member_id, (int) $value],
+					['id']
+				);
+			}
 		}
 	}
 
