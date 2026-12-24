@@ -879,6 +879,30 @@ function tp_hidepanel2($id, $id2, $alt)
 	return $what;
 }
 
+/**
+ * Execute related database writes as a single transaction.
+ */
+function tp_run_in_transaction(callable $queries): bool
+{
+	global $smcFunc;
+
+	if (!$smcFunc['db_transaction']('begin')) {
+		return false;
+	}
+
+	try {
+		if ($queries() === false || !$smcFunc['db_transaction']('commit')) {
+			throw new RuntimeException('TinyPortal transaction failed');
+		}
+	}
+	catch (Throwable $error) {
+		$smcFunc['db_transaction']('rollback');
+		return false;
+	}
+
+	return true;
+}
+
 function TP_fetchprofile_areas()
 {
 	global $smcFunc;
