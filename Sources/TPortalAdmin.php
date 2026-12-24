@@ -102,9 +102,6 @@ function TPortalAdmin()
 	// a switch to make it clear what is "forum" and not
 	$context['TPortal']['not_forum'] = true;
 
-	// get all member groups
-	tp_groups();
-
 	// get the layout schemes
 	get_catlayouts();
 
@@ -370,7 +367,7 @@ function do_subaction($tpsub)
 	elseif (in_array($tpsub, ['menubox', 'addmenu']) && (allowedTo('tp_blocks'))) {
 		do_menus();
 	}
-	elseif (in_array($tpsub, ['frontpage', 'overview', 'credits', 'permissions']) && (allowedTo('tp_settings'))) {
+	elseif (in_array($tpsub, ['frontpage', 'overview', 'credits']) && (allowedTo('tp_settings'))) {
 		do_admin($tpsub);
 	}
 	elseif ($tpsub == 'settings' && (allowedTo('tp_settings'))) {
@@ -1078,8 +1075,8 @@ function do_articles()
 					'',
 					'
 					SELECT * FROM {db_prefix}tp_variables
-					WHERE id = {int:varid} LIMIT 1',
-					['varid' => $ccat]
+					WHERE id = {int:varid} AND type = {string:type} LIMIT 1',
+					['varid' => $ccat, 'type' => 'category']
 				);
 				if ($smcFunc['db_num_rows']($request) > 0) {
 					$row = $smcFunc['db_fetch_assoc']($request);
@@ -1098,6 +1095,10 @@ function do_articles()
 						}
 					}
 					$context['TPortal']['editcategory'] = $row;
+				}
+				else {
+					$smcFunc['db_free_result']($request);
+					redirectexit('action=tpadmin;sa=categories');
 				}
 				// fetch all categories and subcategories
 				$request = $smcFunc['db_query'](
@@ -1688,11 +1689,6 @@ function do_admin($tpsub = 'overview')
 			fatal_error($txt['tp-noadmin'], false);
 		}
 	}
-	elseif ($tpsub == 'permissions') {
-		TPadd_linktree($scripturl . '?action=tpadmin;sa=permissions', $txt['tp-permissions']);
-		$context['TPortal']['perm_all_groups'] = get_grps(true, true);
-		$context['TPortal']['perm_groups'] = tp_fetchpermissions($context['TPortal']['modulepermissions']);
-	}
 	else {
 		if ($tpsub == 'settings') {
 			TPadd_linktree($scripturl . '?action=tpadmin;sa=settings', $txt['tp-settings']);
@@ -1782,6 +1778,11 @@ function do_postchecks()
 				if (substr($what, 5, 7) == 'tpblock') {
 					// get the id
 					$bid = substr($what, 12);
+					if (!ctype_digit($bid) || (int) $bid < 1 || !is_string($value)
+						|| ($value !== 'control' && !preg_match('/\A(?:-1|[0-9]+)\z/', $value))) {
+						continue;
+					}
+					$bid = (int) $bid;
 					if (!isset($block[$bid])) {
 						$block[$bid] = [];
 					}
@@ -1792,27 +1793,11 @@ function do_postchecks()
 				}
 			}
 			foreach ($block as $bl => $blo) {
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT access, type FROM {db_prefix}tp_blocks
-					WHERE id = {int:blockid}',
-					['blockid' => $bl]
+				$smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_blocks
+					SET access = {string:access} WHERE id = {int:blockid}',
+					['access' => implode(',', $blo), 'blockid' => $bl]
 				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_assoc']($request);
-					$smcFunc['db_free_result']($request);
-					$request = $smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_blocks
-						SET access = {string:access} WHERE id = {int:blockid}',
-						[
-							'access' => implode(',', $blo),
-							'blockid' => $bl,
-						]
-					);
-				}
 			}
 			require_once SOURCEDIR . '/TPBlock.php';
 			$tab = $_POST['block_tab'] ?? null;
@@ -2246,8 +2231,8 @@ function do_postchecks()
 				'
 				UPDATE {db_prefix}tp_variables
 				SET value3 = {string:val3}, value7 = {string:val7}
-				WHERE id = {int:varid}',
-				['val3' => implode(',', $groups), 'val7' => implode('|', $options), 'varid' => $where]
+				WHERE id = {int:varid} AND type = {string:type}',
+				['val3' => implode(',', $groups), 'val7' => implode('|', $options), 'varid' => $where, 'type' => 'category']
 			);
 			$from = 'categories;cu=' . $where;
 			return $from;
@@ -2563,12 +2548,8 @@ function do_postchecks()
 					$request = $smcFunc['db_insert'](
 						'INSERT',
 						'{db_prefix}tp_variables',
-						[
-							'value1' => 'string',
-							'value2' => 'string',
-							'type' => 'string',
-						],
-						[$straynewcat, '0', 'category'],
+						['value1' => 'string', 'value2' => 'string', 'value3' => 'string', 'type' => 'string', 'value4' => 'string', 'subtype' => 'string', 'value7' => 'string', 'value8' => 'string', 'value9' => 'string'],
+						[strip_tags($straynewcat), '0', '', 'category', '', '', 'sort=date|sortorder=desc|articlecount=10|layout=1|catlayout=1|showchild=1|leftpanel=1|rightpanel=1|toppanel=1|centerpanel=1|lowerpanel=1|bottompanel=1', strip_tags($straynewcat), ''],
 						['id']
 					);
 					$newcategory = $smcFunc['db_insert_id']('{db_prefix}tp_variables', 'id');
