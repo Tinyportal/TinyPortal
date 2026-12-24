@@ -19,7 +19,7 @@
 
 define('TP_MINIMUM_PHP_VERSION', '7.3.0');
 
-global $smcFunc, $db_prefix, $modSettings, $existing_tables, $boardurl, $db_type, $boarddir, $render, $context;
+global $smcFunc, $db_prefix, $modSettings, $existing_tables, $boardurl, $db_type, $boarddir, $render, $context, $scripturl;
 $manual = false;
 $render = '';
 
@@ -57,8 +57,8 @@ $existing_tables = $smcFunc['db_list_tables'](false, '%tp%');
 // are we using UTF8 or not?
 $utf8 = (bool)($db_type == 'mysql' && !empty($modSettings['global_character_set']) && $modSettings['global_character_set'] === 'UTF-8');
 
-// why $db_prefix has the database name prepended in it I don't know. Stripping off the stuff we don't need.
-$smf_prefix = trim(strstr($db_prefix, '.'), '.');
+// Direct installation may include the database name in the prefix, but db_list_tables returns unqualified names.
+$smf_prefix = strpos($db_prefix, '.') === false ? $db_prefix : ltrim(strstr($db_prefix, '.'), '.');
 
 if ($manual) {
 	$render .= '
@@ -290,7 +290,7 @@ $tables = [
 ];
 
 foreach ($tables as $table => $col) {
-	if (in_array($db_prefix . $table, $existing_tables)) {
+	if (in_array($smf_prefix . $table, $existing_tables, true)) {
 		// updating the tables if they already exist
 		$render .= '
             <li>' . $table . ' already exists. Updating table if necessary.</li>';
@@ -303,48 +303,6 @@ foreach ($tables as $table => $col) {
 					if (in_array($column['name'], ['pub_yearly_start', 'pub_yearly_end', 'pub_recurrence'], true)) {
 						$smcFunc['db_add_column']('{db_prefix}tp_articles', $column);
 					}
-				}
-			}
-			db_extend('extra');
-			if ($db_type == 'mysql' && version_compare($smcFunc['db_get_version'](), '5.6', '>=')) {
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search ON
-                            {db_prefix}tp_articles (subject, body)'
-					);
-				}
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search_subject\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search_subject ON
-                            {db_prefix}tp_articles (subject)'
-					);
-				}
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search_body\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search_body ON
-                            {db_prefix}tp_articles (body)'
-					);
 				}
 			}
 		}
@@ -431,6 +389,9 @@ foreach ($tables as $table => $col) {
 	}
 	checkTextColumnNull($table);
 }
+
+// Both new installations and upgrades need the search indexes.
+addFulltextIndexes();
 
 updateDownloadIcons();
 
@@ -1014,6 +975,29 @@ function articleChanges()
 	}
 }
 
+function addFulltextIndexes()
+{
+	global $smcFunc, $db_type;
+
+	if ($db_type != 'mysql') {
+		return;
+	}
+
+	db_extend('extra');
+	if (!version_compare($smcFunc['db_get_version'](), '5.6', '>=')) {
+		return;
+	}
+
+	// Use the index names to avoid trying to recreate an existing index.
+	$existing = $smcFunc['db_list_indexes']('{db_prefix}tp_articles');
+	foreach (['search' => 'subject, body', 'search_subject' => 'subject', 'search_body' => 'body'] as $name => $columns) {
+		if (!in_array($name, $existing, true)) {
+			$smcFunc['db_query']('', 'CREATE FULLTEXT INDEX {raw:name} ON {db_prefix}tp_articles ({raw:columns})',
+				['name' => $name, 'columns' => $columns]);
+		}
+	}
+}
+
 function articleUpdates()
 {
 	global $smcFunc, $render;
@@ -1038,9 +1022,9 @@ function articleUpdates()
 		'',
 		'
 		UPDATE {db_prefix}tp_articles
-		SET type = {string:type}
+		SET type = {string:type}, useintro = {int:useintro}
 		WHERE useintro = -3',
-		['type' => 'import']
+		['type' => 'import', 'useintro' => 0]
 	);
 
 	// make sure featured is updated
@@ -1260,7 +1244,8 @@ function updateBlocks()
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			if (array_key_exists($row['type'], $settingUpdates)) {
 				$type = $row['type'];
-				$original = json_decode($row['settings'], true);
+				$original = json_decode((string) $row['settings'], true) ?? [];
+				$original = is_array($original) ? $original : [];
 				$updated = [];
 				foreach ($original as $k => $v) {
 					if (array_key_exists($k, $settingUpdates[$type])) {
