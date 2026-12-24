@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 2.0.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -14,7 +14,7 @@
  * Copyright (C) - The TinyPortal Team
  *
  */
-use Tinyportal\Integrate as TPIntegrate;
+use TinyPortal\Integrate as TPIntegrate;
 
 global $boarddir;
 

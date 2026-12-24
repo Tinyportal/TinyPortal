@@ -1,6 +1,6 @@
 <?php
 
-// Version: 3.1.0; TParticle
+// Version: 3.1.1; TParticle
 
 global $scripturl;
 
@@ -12,6 +12,7 @@ $txt['tp-nocomments2'] = 'There are no comments to show.';
 $txt['tp-commentnew'] = 'Recent article comments';
 $txt['tp-nocomments3'] = 'No new article comments found since your last visit';
 $txt['tp-article-comment-edit-not-allowed'] = 'You are not allowed to edit this comment.';
+$txt['tp-article-rating-not-allowed'] = 'You are not allowed to rate this article, or the rating is not valid.';
 
 $txt['tp_article_type_invalid'] = 'Choose HTML, BBC, PHP, or an external article.';
 $txt['tp_article_import_invalid'] = 'Choose a readable .html or .htm file in tp-files/tp-articles/imported.';

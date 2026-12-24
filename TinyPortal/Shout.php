@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 2.2.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -61,10 +61,10 @@ class Shout extends Base
 
 	public function getShouts($shoutbox_id = null)
 	{
-		$shout = [];
+		$shouts = [];
 
 		if (!is_null($shoutbox_id)) {
-			$where = '{int:shoutbox_id}';
+			$where = 'shoutbox_id = {int:shoutbox_id}';
 			$where_array = ['shoutbox_id' => $shoutbox_id];
 		}
 		else {
@@ -82,13 +82,13 @@ class Shout extends Base
 
 		if ($this->dB->db_num_rows($request) > 0) {
 			while ($shout = $this->dB->db_fetch_assoc($request)) {
-				$shout[] = $shout;
+				$shouts[] = $shout;
 			}
 		}
 
 		$this->dB->db_free_result($request);
 
-		return $shout;
+		return $shouts;
 	}
 
 	public function getShout($shout_id)

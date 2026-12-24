@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -63,57 +63,24 @@ function TPdlmanager()
 	if (isset($context['TPortal']['dlsub'])) {
 		TPdlmanager_init();
 	}
-	elseif ($tpsub == 'rate_dlitem' && isset($_POST['tp_dlitem_rating_submit']) && $_POST['tp_dlitem_type'] == 'dlitem_rating') {
-		// check the session
+	elseif ($tpsub == 'rate_dlitem' && isset($_POST['tp_dlitem_rating_submit']) && ($_POST['tp_dlitem_type'] ?? '') === 'dlitem_rating') {
 		checkSession('post');
-		$commenter = $context['user']['id'];
-		$dl = $_POST['tp_dlitem_id'];
-		// check if the download indeed exists
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT rating, voters FROM {db_prefix}tp_dlmanager
-			WHERE id = {int:dlid}',
-			['dlid' => $dl]
-		);
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			$row = $smcFunc['db_fetch_row']($request);
-			$smcFunc['db_free_result']($request);
-			$voters = [];
-			$ratings = [];
-			$voters = explode(',', $row[1]);
-			$ratings = explode(',', $row[0]);
-			// check if we haven't rated anyway
-			if (!in_array($context['user']['id'], $voters)) {
-				if ($row[0] != '') {
-					$new_voters = $row[1] . ',' . $context['user']['id'];
-					$new_ratings = $row[0] . ',' . $_POST['tp_dlitem_rating'];
-				}
-				else {
-					$new_voters = $context['user']['id'];
-					$new_ratings = $_POST['tp_dlitem_rating'];
-				}
-				// update ratings and raters
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_dlmanager
-					SET rating = {string:rate}
-					WHERE id = {int:dlid}',
-					['rate' => $new_ratings, 'dlid' => $dl]
-				);
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_dlmanager
-					SET voters = {string:vote}
-					WHERE id = {int:dlid}',
-					['vote' => $new_voters, 'dlid' => $dl]
-				);
-			}
-			// go back to the download
-			redirectexit('action=tportal;sa=download;dl=item' . $dl);
+		require_once SOURCEDIR . '/TPSubs.php';
+		if (loadLanguage('TPdlmanager') == false) {
+			loadLanguage('TPdlmanager', 'english');
 		}
+
+		$dl = (int) TPUtil::filter('tp_dlitem_id', 'post', 'int');
+		$rating = tp_submitted_rating($_POST['tp_dlitem_rating'] ?? null);
+
+		// Only members can rate, and only downloads that they can open.
+		if ($context['user']['is_guest'] || $rating === null || empty($context['TPortal']['show_download'])
+			|| $dl < 1 || TPdlAccessibleItem($dl) === null) {
+			fatal_error($txt['tp-dl-rating-not-allowed'], false);
+		}
+
+		tp_add_rating('tp_dlmanager', $dl, (int) $context['user']['id'], $rating);
+		redirectexit('action=tportal;sa=download;dl=item' . $dl);
 	}
 	elseif ($tpsub == 'dlsubmitsuccess') {
 		if (loadLanguage('TPdlmanager') == false) {
@@ -126,6 +93,39 @@ function TPdlmanager()
 	else {
 		redirectexit('action=tportal;sa=download;dl');
 	}
+}
+
+/**
+ * Find an approved main download the current member can access.
+ * Attached files redirect to their main download and cannot be rated separately.
+ */
+function TPdlAccessibleItem(int $id): ?array
+{
+	global $smcFunc;
+
+	if ($id < 1) {
+		return null;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT dl.id, dl.category, cat.access
+		FROM {db_prefix}tp_dlmanager AS dl
+		INNER JOIN {db_prefix}tp_dlmanager AS cat ON (cat.id = dl.category AND cat.type = {string:category_type})
+		WHERE dl.id = {int:id}
+			AND dl.type = {string:item_type}
+			AND dl.category > 0
+			AND dl.subitem = 0
+		LIMIT 1',
+		['id' => $id, 'item_type' => 'dlitem', 'category_type' => 'dlcat']
+	);
+	if ($request === false) {
+		return null;
+	}
+
+	$item = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	return $item && get_perm((string) $item['access'], 'tp_dlmanager') ? $item : null;
 }
 
 function TPdlmanager_init()
@@ -168,6 +168,118 @@ function TPdlmanager_init()
 	}
 }
 
+// Download visibility also covers additional files, which inherit their main item's category.
+function TPdlViewableItem(int $id): ?array
+{
+	global $smcFunc;
+
+	if ($id < 1) {
+		return null;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT dl.*, cat.access AS category_access
+		FROM {db_prefix}tp_dlmanager AS dl
+		LEFT JOIN {db_prefix}tp_dlmanager AS main ON (main.id = dl.subitem AND main.type = {string:item} AND main.subitem = 0)
+		LEFT JOIN {db_prefix}tp_dlmanager AS cat ON (cat.type = {string:category}
+			AND cat.id = CASE WHEN dl.subitem > 0 THEN main.category ELSE dl.category END)
+		WHERE dl.id = {int:id} AND dl.type = {string:item}
+		LIMIT 1',
+		['id' => $id, 'item' => 'dlitem', 'category' => 'dlcat']
+	);
+	if ($request === false) {
+		return null;
+	}
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	if (!$row || allowedTo('tp_dlmanager')) {
+		return $row ?: null;
+	}
+
+	return $row['category'] >= 0 && $row['category_access'] !== null && get_perm((string) $row['category_access'], 'tp_dlmanager') ? $row : null;
+}
+
+// Walk each ancestor only once, even when old data contains a cycle or missing parent.
+function TPdlCategoryParents($category, array $categories, int $exclude = 0): array
+{
+	$parents = [];
+	$category = (int) $category;
+	while ($category > 0 && $category !== $exclude && isset($categories[$category]) && !isset($parents[$category])) {
+		$parents[$category] = [
+			'id' => $category,
+			'name' => $categories[$category]['name'],
+			'parent' => (int) $categories[$category]['parent'],
+		];
+		$category = (int) $categories[$category]['parent'];
+	}
+
+	return array_reverse($parents);
+}
+
+function TPdlCategoryTree(): array
+{
+	global $smcFunc;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id, name, parent FROM {db_prefix}tp_dlmanager
+		WHERE type = {string:type}',
+		['type' => 'dlcat']
+	);
+	$categories = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$categories[$row['id']] = $row;
+	}
+	$smcFunc['db_free_result']($request);
+
+	return $categories;
+}
+
+/**
+ * Increment a download item's weekly view or download count.
+ */
+function TPdlCountWeekly(int $item, string $column): void
+{
+	global $smcFunc;
+
+	if ($item < 1 || !in_array($column, ['views', 'downloads'], true)) {
+		return;
+	}
+
+	// ISO weeks belong to the ISO year, which differs from the calendar year around New Year.
+	$now = time();
+	$params = ['year' => (int) date('o', $now), 'week' => (int) date('W', $now), 'item' => $item];
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_dldata
+		WHERE year = {int:year} AND week = {int:week} AND item = {int:item}
+		LIMIT 1',
+		$params
+	);
+	if ($request === false) {
+		return;
+	}
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	if ($row) {
+		$smcFunc['db_query']('', '
+			UPDATE {db_prefix}tp_dldata
+			SET ' . $column . ' = ' . $column . ' + 1
+			WHERE id = {int:id}',
+			['id' => $row['id']]
+		);
+		return;
+	}
+
+	$smcFunc['db_insert'](
+		'INSERT',
+		'{db_prefix}tp_dldata',
+		['week' => 'int', 'year' => 'int', 'item' => 'int', 'views' => 'int', 'downloads' => 'int'],
+		[$params['week'], $params['year'], $item, $column === 'views' ? 1 : 0, $column === 'downloads' ? 1 : 0],
+		['id']
+	);
+}
+
 /**
  * Resolve an existing regular file within a configured storage directory.
  */
@@ -193,6 +305,21 @@ function TPdlLocalFile($directory, $name)
 	return $path !== false && strpos($path, $prefix) === 0 && is_file($path)
 		? $candidate
 		: null;
+}
+
+/**
+ * Return the size of an eligible server import file, or false when excluded.
+ * A zero-byte file is valid.
+ */
+function TPdlServerFileSize($directory, $name)
+{
+	if (!is_string($name) || strpbrk($name, '/\\') !== false
+		|| in_array(strtolower($name), ['.', '..', '.htaccess', 'icons'], true)) {
+		return false;
+	}
+
+	$path = TPdlLocalFile($directory, $name);
+	return $path === null ? false : @filesize($path);
 }
 
 /**
@@ -492,9 +619,10 @@ function TPdlPrepareUpload(array $categories)
 		case 'ftp':
 			isAllowedTo('tp_dlmanager');
 			$name = $draft['tp-dlupload_ftpstray'] ?? '';
-			$path = strpbrk($name, '/\\') === false ? TPdlLocalFile($context['TPortal']['download_upload_path'], $name) : null;
-			if ($path === null) {
+			$size = TPdlServerFileSize($context['TPortal']['download_upload_path'], $name);
+			if ($size === false) {
 				$errors['source'] = $txt['tp-dlfileerror'];
+				$size = 0;
 			}
 			break;
 		case 'empty':
@@ -536,7 +664,7 @@ function TPdlPrepareUpload(array $categories)
 
 function TPortalDLManager()
 {
-	global $txt, $scripturl, $boarddir, $boardurl, $context, $settings, $smcFunc, $sourcedir, $modSettings;
+	global $txt, $scripturl, $boarddir, $boardurl, $context, $settings, $smcFunc, $sourcedir;
 
 	// assume its the frontpage initially
 	$context['TPortal']['dlaction'] = 'main';
@@ -615,15 +743,15 @@ function TPortalDLManager()
 
 			// if all uploads needs to be approved: set category to -category , but not for dl admins
 			if ($context['TPortal']['dl_approve'] == '1' && !allowedTo('tp_dlmanager')) {
-				$category = $category - $category - $category;
+				$category = -$category;
 			}
 
 			// get the category access
 			$request = $smcFunc['db_query'](
 				'',
 				'
-				SELECT access FROM {db_prefix}tp_dlmanager WHERE id = {int:cat}',
-				['cat' => $category]
+				SELECT access FROM {db_prefix}tp_dlmanager WHERE id = {int:cat} AND type = {string:type}',
+				['cat' => abs($category), 'type' => 'dlcat']
 			);
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				$row = $smcFunc['db_fetch_assoc']($request);
@@ -632,6 +760,7 @@ function TPortalDLManager()
 			else {
 				$acc = '';
 			}
+			$smcFunc['db_free_result']($request);
 
 			$request = $smcFunc['db_insert'](
 				'INSERT',
@@ -656,10 +785,10 @@ function TPortalDLManager()
 				$announce = false;
 				$icon = 'xx';
 				// sticky and announce?
-				if (isset($draft['create_topic_sticky']) && !empty($modSettings['enableStickyTopics']) && allowedTo('make_sticky')) {
+				if (isset($draft['create_topic_sticky']) && allowedTo('make_sticky', (int) $draft['create_topic_board'])) {
 					$sticky = true;
 				}
-				if (isset($draft['create_topic_announce']) && allowedTo('admin_forum') && allowedTo('announce_topic')) {
+				if (isset($draft['create_topic_announce']) && allowedTo('admin_forum')) {
 					$announce = true;
 				}
 				$brd = (int) $draft['create_topic_board'];
@@ -737,15 +866,20 @@ function TPortalDLManager()
 				$request = $smcFunc['db_query'](
 					'',
 					'
-						SELECT category, subitem
+						SELECT category, subitem, author_id
 						FROM {db_prefix}tp_dlmanager
 						WHERE id = {int:dl} AND type = {string:type} LIMIT 1',
 					['dl' => $item, 'type' => 'dlitem']
 				);
 				if ($smcFunc['db_num_rows']($request) > 0) {
 					$row = $smcFunc['db_fetch_assoc']($request);
-					$context['TPortal']['dlcat'] = $row['category'];
+					$context['TPortal']['dlcat'] = abs((int) $row['category']);
 					$smcFunc['db_free_result']($request);
+					// Members can preview their own pending upload; everyone else needs ordinary access.
+					$ownPending = $row['category'] < 0 && $context['user']['is_logged'] && $row['author_id'] == $context['user']['id'];
+					if (!$ownPending && TPdlViewableItem((int) $item) === null) {
+						redirectexit($context['user']['is_guest'] ? 'action=login' : 'action=tportal;sa=download;dl');
+					}
 					// check that it is indeed a main item, if not: redirect to the main one.
 					if ($row['subitem'] > 0) {
 						redirectexit('action=tportal;sa=download;dl=item' . $row['subitem']);
@@ -785,7 +919,8 @@ function TPortalDLManager()
 			}
 		}
 		elseif ($isUploadPage) {
-			$context['TPortal']['dlitem'] = substr($context['TPortal']['dlsub'], 6);
+			$requestedCategory = filter_var(substr($context['TPortal']['dlsub'], 6), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+			$context['TPortal']['dlitem'] = in_array($requestedCategory, $uploadCategories, true) ? $requestedCategory : 0;
 			$context['TPortal']['dlaction'] = 'upload';
 			$draft = $context['TPortal']['dl_upload_draft'] ?? [];
 			$ftp = $draft['tp-dlupload_ftpstray'] ?? $_GET['ftp'] ?? '';
@@ -813,8 +948,8 @@ function TPortalDLManager()
 				'',
 				'
 				SELECT id FROM {db_prefix}tp_dlmanager
-				WHERE link = {string:link} LIMIT 1',
-				['link' => $what]
+				WHERE link = {string:link} AND type = {string:type} LIMIT 1',
+				['link' => $what, 'type' => 'dlcat']
 			);
 			if (isset($request) && $smcFunc['db_num_rows']($request) > 0) {
 				$row = $smcFunc['db_fetch_assoc']($request);
@@ -845,7 +980,7 @@ function TPortalDLManager()
 		$mycats = [];
 		dl_getcats();
 		foreach ($context['TPortal']['dl_allowed_cats'] as $ca) {
-			$mycats[] = $ca['id'];
+			$mycats[] = (int) $ca['id'];
 		}
 
 		// empty?
@@ -869,16 +1004,7 @@ function TPortalDLManager()
 
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				while ($row = $smcFunc['db_fetch_assoc']($request)) {
-					$fs = '';
-					if ($context['TPortal']['dl_fileprefix'] == 'K') {
-						$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-						$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-						$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-					}
+					$fs = tp_format_filesize($row['filesize']);
 
 					$ico = '';
 					$thumb = '';
@@ -916,7 +1042,7 @@ function TPortalDLManager()
 				'',
 				'
 				SELECT dlm.id, dlm.name, dlm.icon, dlm.category, dlm.file, dlm.downloads, dlm.views,
-					dlm.author_id as author_id, dlm.created, dlm.filesize, dlcat.name AS catname,
+					dlm.author_id as author_id, dlm.created, dlm.screenshot, dlm.filesize, dlcat.name AS catname,
 					mem.real_name as real_name
 				FROM {db_prefix}tp_dlmanager AS dlm
 				LEFT JOIN {db_prefix}members AS mem
@@ -924,23 +1050,15 @@ function TPortalDLManager()
 				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
 					ON dlcat.id = dlm.category
 				WHERE dlm.type = {string:type}
-				AND dlm.category IN ({array_string:cat})
-				ORDER BY dlm.downloads DESC LIMIT 6',
+				AND dlm.category IN ({array_int:cat})
+				AND dlm.downloads > 0
+				ORDER BY dlm.downloads DESC, dlm.id DESC LIMIT 6',
 				['type' => 'dlitem', 'cat' => $mycats]
 			);
 
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				while ($row = $smcFunc['db_fetch_assoc']($request)) {
-					$fs = '';
-					if ($context['TPortal']['dl_fileprefix'] == 'K') {
-						$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-						$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-						$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-					}
+					$fs = tp_format_filesize($row['filesize']);
 
 					if ($context['TPortal']['dl_usescreenshot'] == 1) {
 						if (!empty($row['screenshot'])) {
@@ -977,7 +1095,7 @@ function TPortalDLManager()
 			// fetch most downloaded this week
 			$now = time();
 			$week = (int) date('W', $now);
-			$year = (int) date('Y', $now);
+			$year = (int) date('o', $now);
 			$request = $smcFunc['db_query'](
 				'',
 				'
@@ -985,18 +1103,19 @@ function TPortalDLManager()
 					dlm.author_id as author_id, dlm.created, dlm.screenshot, dlm.filesize,
 					dlcat.name AS catname, mem.real_name as real_name
 				FROM {db_prefix}tp_dlmanager AS dlm
-				LEFT JOIN {db_prefix}tp_dldata AS data
-					ON data.item = dlm.id
+				INNER JOIN (
+					SELECT item, SUM(downloads) AS downloads
+					FROM {db_prefix}tp_dldata
+					WHERE year = {int:yr} AND week = {int:week} AND downloads > 0
+					GROUP BY item
+				) AS data ON data.item = dlm.id
 				LEFT JOIN {db_prefix}members AS mem
 					ON dlm.author_id = mem.id_member
 				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
 					ON dlcat.id = dlm.category
 				WHERE dlm.type = {string:type}
-				AND dlm.category IN ({array_string:cat})
-				AND data.year = {int:yr}
-				AND data.week = {int:week}
-				AND dlm.author_id = mem.id_member
-				ORDER BY data.downloads DESC LIMIT 6',
+				AND dlm.category IN ({array_int:cat})
+				ORDER BY data.downloads DESC, dlm.id DESC LIMIT 6',
 				['type' => 'dlitem', 'cat' => $mycats, 'yr' => $year, 'week' => $week]
 			);
 
@@ -1014,16 +1133,7 @@ function TPortalDLManager()
 						$ico = '';
 					}
 
-					$fs = '';
-					if ($context['TPortal']['dl_fileprefix'] == 'K') {
-						$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-						$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-						$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-					}
+					$fs = tp_format_filesize($row['filesize']);
 
 					$context['TPortal']['dl_week_downloaded'][] = [
 						'id' => $row['id'],
@@ -1119,15 +1229,7 @@ function TPortalDLManager()
 			);
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				$row = $smcFunc['db_fetch_assoc']($request);
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				$rating = tp_rating_summary($row['rating'] ?? null);
 
@@ -1140,7 +1242,7 @@ function TPortalDLManager()
 				}
 
 				if ($context['user']['is_logged']) {
-					$can_rate = in_array($context['user']['id'], explode(',', $row['voters'])) ? false : true;
+					$can_rate = $row['category'] > 0 && !in_array($context['user']['id'], explode(',', (string) $row['voters']));
 				}
 				else {
 					$can_rate = false;
@@ -1191,7 +1293,12 @@ function TPortalDLManager()
 			$context['TPortal']['dlsort_way'] = $dlsort_way = 'desc';
 		}
 
-		$currentcat = $context['TPortal']['dlcat'];
+		$currentcat = (int) $context['TPortal']['dlcat'];
+		if ($currentcat > 0 && isset($context['TPortal']['cats'][$currentcat])) {
+			$context['TPortal']['dl_upload_category'] = $currentcat;
+		}
+		$catparent = 0;
+		$currentname = '';
 		//fetch all  categories and its childs
 		$context['TPortal']['dlcats'] = [];
 		$context['TPortal']['dlcatchilds'] = [];
@@ -1200,24 +1307,26 @@ function TPortalDLManager()
 		// fetch most downloaded this week
 		$now = time();
 		$week = (int) date('W', $now);
-		$year = (int) date('Y', $now);
+		$year = (int) date('o', $now);
 		$request = $smcFunc['db_query'](
 			'',
 			'
-			SELECT dlm.id, dlm.name, dlm.icon, dlm.category, dlm.file, dlm.downloads, dlm.views, dlm.author_id AS author_id, dlm.created, dlm.screenshot, dlm.filesize,
+			SELECT dlm.id, dlm.name, dlm.icon, dlm.category, dlm.file, data.downloads, dlm.views, dlm.author_id AS author_id, dlm.created, dlm.screenshot, dlm.filesize,
 			dlcat.name AS catname, mem.real_name as real_name
 			FROM {db_prefix}tp_dlmanager AS dlm
-			LEFT JOIN {db_prefix}tp_dldata AS data
-				ON data.item = dlm.id
+			INNER JOIN (
+				SELECT item, SUM(downloads) AS downloads
+				FROM {db_prefix}tp_dldata
+				WHERE year = {int:year} AND week = {int:week} AND downloads > 0
+				GROUP BY item
+			) AS data ON data.item = dlm.id
 			LEFT JOIN {db_prefix}members AS mem
 				ON dlm.author_id = mem.id_member
 			LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
 				ON dlcat.id = dlm.category
 			WHERE dlm.type = {string:type}
 			AND (dlm.category = {int:cat} OR dlm.parent = {int:cat})
-			AND data.year = {int:year}
-			AND data.week = {int:week}
-			ORDER BY dlm.downloads DESC LIMIT 6',
+			ORDER BY data.downloads DESC, dlm.id DESC LIMIT 6',
 			['type' => 'dlitem', 'cat' => $currentcat, 'year' => $year, 'week' => $week]
 		);
 
@@ -1235,16 +1344,7 @@ function TPortalDLManager()
 					$ico = '';
 				}
 
-				$fs = '';
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				$context['TPortal']['dl_week_downloaded'][] = [
 					'id' => $row['id'],
@@ -1269,7 +1369,9 @@ function TPortalDLManager()
 
 		// add x most recent and feature the last one
 		$context['TPortal']['dl_last_added'] = dl_recentitems(5, 'date', 'array', $context['TPortal']['dlcat']);
-		$context['TPortal']['dl_most_downloaded'] = dl_recentitems(5, 'downloads', 'array', $context['TPortal']['dlcat']);
+		$context['TPortal']['dl_most_downloaded'] = array_values(array_filter(dl_recentitems(5, 'downloads', 'array', $context['TPortal']['dlcat']) ?? [], static function ($row) {
+			return (int) $row['downloads'] > 0;
+		}));
 
 		// do we have access then?
 		$request = $smcFunc['db_query'](
@@ -1277,8 +1379,8 @@ function TPortalDLManager()
 			'
 			SELECT parent, access, name
 			FROM {db_prefix}tp_dlmanager
-			WHERE id = {int:cat}',
-			['cat' => $currentcat]
+			WHERE id = {int:cat} AND type = {string:type}',
+			['cat' => $currentcat, 'type' => 'dlcat']
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
@@ -1352,13 +1454,6 @@ function TPortalDLManager()
 
 		// get any items in the category
 		$context['TPortal']['dlitem'] = [];
-		$start = 0;
-		if (isset($_GET['p']) && !is_numeric($_GET['p'])) {
-			fatal_error($txt['tp-dlnoninteger'],false);
-		}
-		elseif (isset($_GET['p']) && is_numeric($_GET['p'])) {
-			$start = $_GET['p'];
-		}
 		$downloads_per_page = 10;
 
 		// get total count
@@ -1372,7 +1467,14 @@ function TPortalDLManager()
 			['type' => 'dlitem', 'cat' => $currentcat, 'sub' => 0]
 		);
 		$row = $smcFunc['db_fetch_row']($request);
-		$rows2 = $row[0];
+		$rows2 = (int) $row[0];
+		$smcFunc['db_free_result']($request);
+
+		// Correct the offset before it is passed to the database.
+		$start = max(0, (int) ($context['TPortal']['mystart'] ?? 0));
+		$currsorting = ';dlsort=' . $dlsort . ';' . $dlsort_way;
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=download;dl=cat' . $currentcat . $currsorting, $start, $rows2, $downloads_per_page);
+		$context['TPortal']['mystart'] = $start;
 
 		$request = $smcFunc['db_query'](
 			'',
@@ -1417,15 +1519,7 @@ function TPortalDLManager()
 					$decideshot = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
 				}
 
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				if ($context['TPortal']['dl_usescreenshot'] == 1) {
 					if (!empty($row['screenshot'])) {
@@ -1464,49 +1558,10 @@ function TPortalDLManager()
 			}
 			$smcFunc['db_free_result']($request);
 		}
-		if (isset($context['TPortal']['mystart'])) {
-			$mystart = $context['TPortal']['mystart'];
-		}
-
-		$currsorting = '';
-		if (!empty($dlsort)) {
-			$currsorting .= ';dlsort=' . $dlsort;
-		}
-		if (!empty($dlsort_way)) {
-			$currsorting .= ';' . $dlsort_way;
-		}
-
-		// construct a pageindex
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=download;dl=cat' . $currentcat . $currsorting, $mystart, $rows2, $downloads_per_page);
-
-		// check backwards for parents
-		$done = 0;
-		$context['TPortal']['parents'] = [];
-		while ($catparent > 0 || $done < 2) {
-			if (!empty($context['TPortal']['cats'][$catparent])) {
-				$context['TPortal']['parents'][] = [
-					'id' => $catparent,
-					'name' => $context['TPortal']['cats'][$catparent]['name'],
-					'parent' => $context['TPortal']['cats'][$catparent]['parent']
-				];
-				$catparent = $context['TPortal']['cats'][$catparent]['parent'];
-			}
-			else {
-				$catparent = 0;
-			}
-
-			if ($catparent == 0) {
-				$done++;
-			}
-		}
-
-		// make the linktree
-		if (sizeof($context['TPortal']['parents']) > 0) {
-			$parts = array_reverse($context['TPortal']['parents']);
-			// add to the linktree
-			foreach ($parts as $par) {
-				TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $par['id'], $par['name']);
-			}
+		// Add any parents to the linktree, excluding the current category if it is in a cycle.
+		$context['TPortal']['parents'] = TPdlCategoryParents($catparent, $context['TPortal']['cats'], (int) $currentcat);
+		foreach ($context['TPortal']['parents'] as $par) {
+			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $par['id'], $par['name']);
 		}
 		// add to the linktree
 		TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $currentcat, $currentname);
@@ -1515,10 +1570,11 @@ function TPortalDLManager()
 	// DLmanager item page
 	elseif ($context['TPortal']['dlaction'] == 'item') {
 		//fetch the category
-		$cat = $context['TPortal']['dlcat'];
+		$cat = abs((int) $context['TPortal']['dlcat']);
 		$context['TPortal']['dlcats'] = [];
 		$catname = '';
 		$catdesc = '';
+		$catparent = 0;
 
 		$request = $smcFunc['db_query'](
 			'',
@@ -1531,10 +1587,8 @@ function TPortalDLManager()
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$catshortname = $row['link'];
 				$catname = $row['name'];
 				$catparent = $row['parent'];
-				$firstparent = $row['parent'];
 
 				// check if you are allowed in here
 				$show = get_perm($row['access'], 'tp_dlmanager');
@@ -1548,43 +1602,14 @@ function TPortalDLManager()
 		// set the title
 		$context['TPortal']['dl_title'] = $catname;
 
-		$context['TPortal']['parents'] = [];
-		// check backwards for parents
-		$done = 0;
-		while ($catparent > 0 || $done < 2) {
-			if (!empty($context['TPortal']['cats'][$catparent])) {
-				$context['TPortal']['parents'][] = [
-					'id' => $catparent,
-					'shortname' => $catshortname,
-					'name' => $context['TPortal']['cats'][$catparent]['name'],
-					'parent' => $context['TPortal']['cats'][$catparent]['parent']
-				];
-				$catparent = $context['TPortal']['cats'][$catparent]['parent'];
-			}
-			else {
-				$catparent = 0;
-			}
-			if ($catparent == 0) {
-				$done++;
-			}
-		}
-
-		// make the linktree
-		if (sizeof($context['TPortal']['parents']) > 0) {
-			$parts = array_reverse($context['TPortal']['parents'], true);
-			// add to the linktree
-			foreach ($parts as $parent) {
-				if (!empty($parent['shortname'])) {
-					TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=' . $parent['shortname'], $parent['name']);
-				}
-				else {
-					TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $parent['id'], $parent['name']);
-				}
-			}
+		// Add each parent once, using its own category ID.
+		$context['TPortal']['parents'] = TPdlCategoryParents($catparent, $context['TPortal']['cats'], $cat);
+		foreach ($context['TPortal']['parents'] as $parent) {
+			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $parent['id'], $parent['name']);
 		}
 
 		// fetch the item data
-		$item = $context['TPortal']['item'] = $item;
+		$item = (int) $context['TPortal']['item'];
 		$context['TPortal']['dlitem'] = [];
 		$request = $smcFunc['db_query'](
 			'',
@@ -1608,7 +1633,7 @@ function TPortalDLManager()
 					SELECT id, name, file, downloads, filesize, created, views
 					FROM {db_prefix}tp_dlmanager
 					WHERE type = {string:type}
-					AND subitem = {int:sub}
+					AND subitem = {int:sub}' . (allowedTo('tp_dlmanager') ? '' : ' AND category >= 0') . '
 					ORDER BY id DESC',
 					['type' => 'dlitem', 'sub' => $subitem]
 				);
@@ -1616,15 +1641,7 @@ function TPortalDLManager()
 				if ($smcFunc['db_num_rows']($fetch) > 0) {
 					$fdata = [];
 					while ($frow = $smcFunc['db_fetch_assoc']($fetch)) {
-						if ($context['TPortal']['dl_fileprefix'] == 'K') {
-							$ffs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-						}
-						elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-							$ffs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-						}
-						elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-							$ffs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-						}
+						$ffs = tp_format_filesize($frow['filesize']);
 
 						$fdata[] = [
 							'id' => $frow['id'],
@@ -1641,15 +1658,7 @@ function TPortalDLManager()
 					$smcFunc['db_free_result']($fetch);
 				}
 
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				$rating = tp_rating_summary($row['rating'] ?? null);
 
@@ -1660,7 +1669,7 @@ function TPortalDLManager()
 				}
 
 				if ($context['user']['is_logged']) {
-					$can_rate = in_array($context['user']['id'], explode(',', $row['voters'])) ? false : true;
+					$can_rate = $row['category'] > 0 && !in_array($context['user']['id'], explode(',', (string) $row['voters']));
 				}
 				else {
 					$can_rate = false;
@@ -1691,8 +1700,7 @@ function TPortalDLManager()
 					'can_rate' => $can_rate,
 				];
 				$author = $row['author_id'];
-				$parent_cat = $row['category'];
-				$views = $row['views'];
+				$parent_cat = abs((int) $row['category']);
 				$itemname = htmlspecialchars((string) $row['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 				$itemid = $row['id'];
 				$context['page_title'] = $itemname;
@@ -1700,60 +1708,25 @@ function TPortalDLManager()
 			$smcFunc['db_free_result']($request);
 			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=cat' . $parent_cat, $catname);
 			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=item' . $itemid, $itemname);
-			// update the views and last access!
-			$views++;
-			$now = time();
-			$year = (int) date('Y', $now);
-			$week = (int) date('W', $now);
-			// update weekly views
-			$req = $smcFunc['db_query'](
-				'',
-				'
-				SELECT id FROM {db_prefix}tp_dldata
-				WHERE year = {int:year}
-				AND week = {int:week}
-				AND item = {int:item}',
-				['year' => $year, 'week' => $week, 'item' => $itemid]
-			);
-			if ($smcFunc['db_num_rows']($req) > 0) {
-				$row = $smcFunc['db_fetch_assoc']($req);
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_dldata
-					SET views = views + 1
-					WHERE id = {int:item}',
-					['item' => $row['id']]
-				);
-			}
-			else {
-				$smcFunc['db_insert'](
-					'INSERT',
-					'{db_prefix}tp_dldata',
-					[
-						'week' => 'int',
-						'year' => 'int',
-						'views' => 'int',
-						'item' => 'int',
-						'downloads' => 'int'
-					],
-					[$week, $year, 1, $itemid, 0],
-					['id']
-				);
-			}
+			// Update weekly views and the item's total.
+			TPdlCountWeekly((int) $itemid, 'views');
 
 			$smcFunc['db_query'](
 				'',
 				'
 				UPDATE {db_prefix}tp_dlmanager
-				SET views = {int:views}, last_access = {int:last}
+				SET views = views + 1, last_access = {int:last}
 				WHERE id = {int:item}',
-				['views' => $views, 'last' => $now, 'item' => $itemid]
+				['last' => time(), 'item' => $itemid]
 			);
 			$context['TPortal']['dlheader'] = $itemname;
 		}
 	}
 	elseif ($context['TPortal']['dlaction'] == 'get') {
+		// A preview of a pending upload does not grant permission to download its file.
+		if (TPdlViewableItem((int) $context['TPortal']['dlitem']) === null) {
+			redirectexit($context['user']['is_guest'] ? 'action=login' : 'action=tportal;sa=download;dl');
+		}
 		TPdownloadme();
 	}
 	elseif ($context['TPortal']['dlaction'] == 'stats') {
@@ -1780,6 +1753,43 @@ function TPDownloadSearchParams(): ?array
 	}
 
 	return ['search' => $params['search'], 'title' => !empty($params['title']), 'body' => !empty($params['body'])];
+}
+
+// Highlight visible text only; never modify HTML tags, link attributes or entities.
+function TPdlHighlightSearchHtml(string $html, string $what): string
+{
+	$what = html_entity_decode($what, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	if ($what === '') {
+		return $html;
+	}
+
+	$parts = preg_split("~(<(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>)~s", $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+	if ($parts === false) {
+		return $html;
+	}
+
+	$pattern = '/(' . preg_quote($what, '/') . ')/iu';
+	foreach ($parts as $index => &$part) {
+		if ($index % 2 !== 0 || $part === '') {
+			continue;
+		}
+
+		// Split before escaping so a match cannot break an HTML entity.
+		$plain = html_entity_decode($part, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$matches = preg_split($pattern, $plain, -1, PREG_SPLIT_DELIM_CAPTURE);
+		if ($matches === false) {
+			continue;
+		}
+
+		$part = '';
+		foreach ($matches as $matchIndex => $match) {
+			$safe = htmlspecialchars($match, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+			$part .= $matchIndex % 2 === 0 ? $safe : '<mark class="highlight">' . $safe . '</mark>';
+		}
+	}
+	unset($part);
+
+	return implode('', $parts);
 }
 
 function TPdlresults()
@@ -1811,19 +1821,20 @@ function TPdlresults()
 	$usebody = $searchParams['body'];
 	$encoded = rawurlencode(base64_encode(json_encode($searchParams)));
 
-	$pattern = '%' . str_replace(' ', '%', $what) . '%';
+	// Use an explicit LIKE escape character so literal %, _ and backslashes work in both databases.
+	$pattern = '%' . strtr($what, ['!' => '!!', '%' => '!%', '_' => '!_', ' ' => '%']) . '%';
 
 	if ($usetitle && !$usebody) {
-		$query = 'd.name LIKE {string:pattern}';
+		$query = 'd.name LIKE {string:pattern} ESCAPE {string:escape}';
 	}
 	elseif (!$usetitle && $usebody) {
-		$query = 'd.description LIKE {string:pattern}';
+		$query = 'd.description LIKE {string:pattern} ESCAPE {string:escape}';
 	}
 	elseif ($usetitle && $usebody) {
-		$query = 'd.name LIKE {string:pattern} OR d.description LIKE {string:pattern}';
+		$query = 'd.name LIKE {string:pattern} ESCAPE {string:escape} OR d.description LIKE {string:pattern} ESCAPE {string:escape}';
 	}
 	else {
-		$query = 'd.name LIKE {string:pattern}';
+		$query = 'd.name LIKE {string:pattern} ESCAPE {string:escape}';
 	}
 
 	// Use the same category permission check as a direct download.
@@ -1856,6 +1867,7 @@ function TPdlresults()
 	$params = [
 		'type' => 'dlitem',
 		'pattern' => $pattern,
+		'escape' => '!',
 		'categories' => $allowedCategories ?: [0],
 	];
 
@@ -1891,9 +1903,14 @@ function TPdlresults()
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			TPUtil::shortenString($row['body'], 400);
 
-			$row['body'] = strip_tags($row['body']);
-			$row['name'] = preg_replace('/' . preg_quote($what, '/') . '/iu', '<mark class="highlight">$0</mark>', $row['name']);
-			$row['body'] = preg_replace('/' . preg_quote($what, '/') . '/iu', '<mark class="highlight">$0</mark>', $row['body']);
+			// Render BBC first so highlighting cannot corrupt BBC links. The title and plain-text body
+			// are escaped before adding the only HTML we generate: the highlight marks.
+			$body = strip_tags((string) $row['body']);
+			$body = $context['TPortal']['dl_wysiwyg'] == 'bbc'
+				? parse_bbc($body)
+				: htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+			$row['name'] = TPdlHighlightSearchHtml(htmlspecialchars((string) $row['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), $what);
+			$row['body'] = TPdlHighlightSearchHtml($body, $what);
 
 			$context['TPortal']['dlsearchresults'][] = [
 				'id' => $row['id'],
@@ -2011,7 +2028,7 @@ function TPdlstats()
 // download a file
 function TPdownloadme()
 {
-	global $smcFunc, $modSettings, $context, $boarddir, $txt;
+	global $smcFunc, $context, $boarddir, $txt;
 
 	$item = $context['TPortal']['dlitem'];
 	$request = $smcFunc['db_query'](
@@ -2082,41 +2099,7 @@ function TPdownloadme()
 
 	// can we actually download?
 	if ($show == 1 || allowedTo('tp_dlmanager')) {
-		$now = time();
-		$year = (int) date('Y', $now);
-		$week = (int) date('W', $now);
-
-		// update weekly views
-		$req = $smcFunc['db_query'](
-			'',
-			'
-			SELECT id FROM {db_prefix}tp_dldata
-			WHERE year = {int:year}
-			AND week = {int:week}
-			AND item = {int:item}',
-			['year' => $year, 'week' => $week, 'item' => $item]
-		);
-
-		if ($smcFunc['db_num_rows']($req) > 0) {
-			$row = $smcFunc['db_fetch_assoc']($req);
-			$smcFunc['db_query'](
-				'',
-				'
-				UPDATE {db_prefix}tp_dldata
-				SET downloads = downloads + 1
-				WHERE id = {int:dlitem}',
-				['dlitem' => $row['id']]
-			);
-		}
-		else {
-			$smcFunc['db_insert'](
-				'INSERT',
-				'{db_prefix}tp_dldata',
-				['week' => 'int', 'year' => 'int', 'downloads' => 'int', 'item' => 'int'],
-				[$week, $year, 1, $item],
-				['id']
-			);
-		}
+		TPdlCountWeekly((int) $item, 'downloads');
 
 		$smcFunc['db_query'](
 			'',
@@ -2135,25 +2118,29 @@ function TPdownloadme()
 		else {
 			//does it still exist?
 			if (file_exists($filename)) {
-				if (!empty($modSettings['enableCompressedOutput']) && @version_compare(PHP_VERSION, '4.2.0') >= 0 && @filesize($filename) <= 4194304) {
-					@ob_start('ob_gzhandler');
-				}
-				else {
-					ob_start();
-					header('Content-Encoding: none');
+				$stream = @fopen($filename, 'rb');
+				if ($stream === false) {
+					redirectexit('action=tportal;sa=download;dl');
 				}
 
-//				if (!empty($_SERVER['HTTP_IF_MODIFIED_SINCE']) && strtotime(array_shift(explode(';', $_SERVER['HTTP_IF_MODIFIED_SINCE']))) >= filemtime($filename)) {
-//					ob_end_clean();
-//					header('HTTP/1.1 304 Not Modified');
-//					exit;
-//				}
+				$stat = fstat($stream);
+				if ($stat === false) {
+					fclose($stream);
+					redirectexit('action=tportal;sa=download;dl');
+				}
+				$fileSize = (int) $stat['size'];
+
+				// Serve the original bytes without output compression or stray buffered output.
+				while (ob_get_level() > 0 && @ob_end_clean()) {
+				}
+				@ini_set('zlib.output_compression', 'Off');
+				header_remove('Content-Encoding');
 
 				// If it hasn't been modified since the last time this attachement was retrieved, there's no need to display it again.
 				if (!empty($_SERVER['HTTP_IF_MODIFIED_SINCE'])) {
 					list($modified_since) = explode(';', $_SERVER['HTTP_IF_MODIFIED_SINCE']);
 					if (strtotime($modified_since) >= filemtime($filename)) {
-						ob_end_clean();
+						fclose($stream);
 						// Answer the question - no, it hasn't been modified ;).
 						header('HTTP/1.1 304 Not Modified');
 						exit;
@@ -2170,73 +2157,34 @@ function TPdownloadme()
 				}
 				header('Expires: ' . gmdate('D, d M Y H:i:s', time() + 525600 * 60) . ' GMT');
 				header('Last-Modified: ' . gmdate('D, d M Y H:i:s', filemtime($filename)) . ' GMT');
-				header('Accept-Ranges: bytes');
 				header('Set-Cookie:');
 				header('Connection: close');
 				header('Content-Disposition: attachment; filename="' . $newname . '"');
 				header('Content-Type: application/octet-stream');
 
-				if (filesize($filename) != 0) {
+				if ($fileSize > 0) {
 					$size = @getimagesize($filename);
 					if (!empty($size) && $size[2] > 0 && $size[2] < 4) {
 						header('Content-Type: image/' . ($size[2] != 1 ? ($size[2] != 2 ? 'png' : 'jpeg') : 'gif'));
 					}
 				}
 
-				if (empty($modSettings['enableCompressedOutput']) || filesize($filename) > 4194304) {
-					header('Content-Length: ' . filesize($filename));
-				}
+				header('Content-Length: ' . $fileSize);
 
 				@set_time_limit(0);
 
-				if (in_array(substr($real_filename, -4), ['.txt', '.css', '.htm', '.php', '.xml'])) {
-					if (strpos($_SERVER['HTTP_USER_AGENT'], 'Windows') !== false) {
-						$callback = function ($buffer) {
-							return preg_replace('~[\r]?\n~', "\r\n", $buffer);
-						};
+				// Stream every file in binary mode. Never change its line endings.
+				$remaining = $fileSize;
+				while ($remaining > 0 && !feof($stream) && !connection_aborted()) {
+					$data = fread($stream, min(65536, $remaining));
+					if ($data === false || $data === '') {
+						break;
 					}
-					elseif (strpos($_SERVER['HTTP_USER_AGENT'], 'Mac') !== false) {
-						$callback = function ($buffer) {
-							return preg_replace('~[\r]?\n~', "\r", $buffer);
-						};
-					}
-					else {
-						$callback = function ($buffer) {
-							return preg_replace('~\r~', "\r\n", $buffer);
-						};
-					}
+					$remaining -= strlen($data);
+					echo $data;
+					flush();
 				}
-
-				// Since we don't do output compression for files this large...
-				if (filesize($filename) > 4194304) {
-					// Forcibly end any output buffering going on.
-					if (function_exists('ob_get_level')) {
-						while (@ob_get_level() > 0) {
-							@ob_end_clean();
-						}
-					}
-					else {
-						@ob_end_clean();
-						@ob_end_clean();
-						@ob_end_clean();
-					}
-
-					$fp = fopen($filename, 'rb');
-					while (!feof($fp)) {
-						if (isset($callback)) {
-							echo $callback(fread($fp, 8192));
-						}
-						else {
-							echo fread($fp, 8192);
-						}
-						flush();
-					}
-					fclose($fp);
-				}
-				// On some of the less-bright hosts, readfile() is disabled.  It's just a faster, more byte safe, version of what's in the if.
-				elseif (isset($callback) || @readfile($filename) == null) {
-					echo isset($callback) ? $callback(file_get_contents($filename)) : file_get_contents($filename);
-				}
+				fclose($stream);
 			}
 			else {
 				$error = '<div class="errorbox">' . $txt['tp-dlfileerror'] . '.</div><br>' . $txt['tp-dlerrorfile'] . ': <span class="tp-strong">' . $real_filename . '</span>';
@@ -2350,6 +2298,28 @@ function TPdlReplaceScreenshot($id)
 	}
 }
 
+// Remove related rows and detach additional files when downloads are deleted.
+function TPdlDeleteItemRecords(array $ids): bool
+{
+	global $smcFunc;
+
+	if (!$ids) {
+		return true;
+	}
+
+	$params = ['ids' => $ids, 'type' => 'dlitem', 'submission' => 'dl_not_approved'];
+
+	return $smcFunc['db_query']('', '
+			UPDATE {db_prefix}tp_dlmanager SET subitem = 0
+			WHERE subitem IN ({array_int:ids}) AND type = {string:type}', $params) !== false
+		&& $smcFunc['db_query']('', '
+			DELETE FROM {db_prefix}tp_dldata
+			WHERE item IN ({array_int:ids})', $params) !== false
+		&& $smcFunc['db_query']('', '
+			DELETE FROM {db_prefix}tp_variables
+			WHERE type = {string:submission} AND value5 IN ({array_int:ids})', $params) !== false;
+}
+
 function TPdlCleanupUnreferencedScreenshot($filename)
 {
 	global $context, $smcFunc;
@@ -2377,6 +2347,65 @@ function TPdlCleanupUnreferencedScreenshot($filename)
 			TPdlRemoveScreenshotFiles($context['TPortal']['image_upload_path'] . 'dlmanager', $filename);
 		}
 	}
+}
+
+function TPdlDeleteItem(int $id): ?int
+{
+	global $context, $smcFunc, $txt;
+
+	isAllowedTo('tp_dlmanager');
+	if ($id < 1) {
+		return null;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT category, file, screenshot
+		FROM {db_prefix}tp_dlmanager
+		WHERE id = {int:item} AND type = {string:type}',
+		['item' => $id, 'type' => 'dlitem']
+	);
+	$item = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+	if (!$item) {
+		return null;
+	}
+
+	// Delete exactly the record whose files we are about to clean up, and roll back on a database failure.
+	$screenshot = (string) $item['screenshot'];
+	$filename = (string) $item['file'];
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $id, $item, $screenshot, $filename) {
+		$result = $smcFunc['db_query']('', '
+			DELETE FROM {db_prefix}tp_dlmanager
+			WHERE id = {int:item} AND type = {string:type} AND category = {int:category}
+				AND COALESCE(screenshot, {string:empty}) = {string:screenshot}
+				AND COALESCE(file, {string:empty}) = {string:file}',
+			['item' => $id, 'type' => 'dlitem', 'category' => (int) $item['category'],
+				'screenshot' => $screenshot, 'file' => $filename, 'empty' => '']
+		);
+		return $result !== false && $smcFunc['db_affected_rows']() === 1 && TPdlDeleteItemRecords([$id]);
+	});
+	if (!$deleted) {
+		fatal_error($txt['tp-dl-delete-failed'], false);
+	}
+
+	TPdlCleanupUnreferencedScreenshot($screenshot);
+
+	// Another download can use the same file. Do not delete it if references remain.
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_dlmanager
+		WHERE type = {string:type} AND file = {string:file} LIMIT 1',
+		['type' => 'dlitem', 'file' => $filename]
+	);
+	if ($request !== false) {
+		$shared = $smcFunc['db_num_rows']($request) > 0;
+		$smcFunc['db_free_result']($request);
+		$file = $shared ? null : TPdlLocalFile($context['TPortal']['download_upload_path'], $filename);
+		if ($file !== null && !unlink($file)) {
+			fatal_error($txt['tp-dlfilenotdel'] . ' (' . $filename . ')');
+		}
+	}
+
+	return (int) $item['category'];
 }
 
 // DLmanager admin page
@@ -2587,10 +2616,13 @@ function TPortalDLAdmin()
 		// now go through each file and put it into the table.
 		foreach ($_POST as $what => $value) {
 			if (substr($what, 0, 19) == 'assign-ftp-checkbox') {
+				$fsize = TPdlServerFileSize($context['TPortal']['download_upload_path'], $value);
+				if ($fsize === false) {
+					continue;
+				}
 				$name = $value;
 				$icon = basename($_POST['tp_newdladmin_icon']);
 				$now = time();
-				$fsize = filesize($context['TPortal']['download_upload_path'] . $value);
 				$smcFunc['db_insert'](
 					'INSERT',
 					'{db_prefix}tp_dlmanager',
@@ -2930,108 +2962,32 @@ function TPortalDLAdmin()
 					['desc' => $value, 'item' => $id]
 				);
 			}
-			elseif (substr($what, 0, 14) == 'dladmin_delete') {
-				$id = substr($what, 14);
-				$request = $smcFunc['db_query']('', '
-					SELECT category, file, screenshot
-					FROM {db_prefix}tp_dlmanager
-					WHERE id = {int:item} AND type = {string:type}',
-					['item' => $id, 'type' => 'dlitem']
-				);
-				$item = $smcFunc['db_fetch_assoc']($request);
-				$smcFunc['db_free_result']($request);
-				if (!$item) {
+			elseif (substr($what, 0, 14) == 'dladmin_delete' && $value === 'ON') {
+				$id = (int) substr($what, 14);
+				$category = TPdlDeleteItem($id);
+				if ($category === null) {
 					redirectexit('action=tportal;sa=download;dl=admin');
 				}
-
-				// Delete the same record whose files we are about to clean up.
-				$screenshot = (string) $item['screenshot'];
-				$deleted = $smcFunc['db_query']('', '
-					DELETE FROM {db_prefix}tp_dlmanager
-					WHERE id = {int:item} AND type = {string:type} AND screenshot = {string:screenshot}',
-					['item' => $id, 'type' => 'dlitem', 'screenshot' => $screenshot]
-				);
-				if ($deleted === false || $smcFunc['db_affected_rows']() !== 1) {
-					fatal_error($txt['tp-dl-delete-failed'], false);
+				redirectexit('action=tportal;sa=download;dl=admincat' . abs($category));
+			}
+			elseif (preg_match('/\A(?:dladmin|dl_admin)_approve-?([0-9]+)\z/', $what, $approve) && $value === 'ON') {
+				$id = (int) $approve[1];
+				if ($id < 1) {
+					continue;
 				}
-
-				TPdlCleanupUnreferencedScreenshot($screenshot);
-				$category = $item['category'];
-				if ($category > 0) {
+				// Only approve a pending download, never a category or other row.
+				$result = $smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_dlmanager
+					SET category = 0 - category
+					WHERE id = {int:item} AND type = {string:type} AND category < 0',
+					['item' => $id, 'type' => 'dlitem']
+				);
+				if ($result !== false && $smcFunc['db_affected_rows']() === 1) {
 					$smcFunc['db_query']('', '
-						UPDATE {db_prefix}tp_dlmanager
-						SET downloads = downloads - 1
-						WHERE id = {int:cat} LIMIT 1',
-						['cat' => $category]
-					);
-				}
-
-				$file = TPdlLocalFile($context['TPortal']['download_upload_path'], $item['file']);
-				if ($file !== null && !unlink($file)) {
-					fatal_error($txt['tp-dlfilenotdel'] . ' (' . $item['file'] . ')');
-				}
-				redirectexit('action=tportal;sa=download;dl=admincat' . $category);
-			}
-			elseif (substr($what, 0, 15) == 'dladmin_approve' && $value == 'ON') {
-				$id = abs(substr($what, 15));
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT category FROM {db_prefix}tp_dlmanager
-					WHERE id = {int:item}',
-					['item' => $id]
-				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_row']($request);
-					$newcat = abs($row[0]);
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_dlmanager
-						SET category = {int:cat}
-						WHERE id = {int:item}',
-						['cat' => $newcat, 'item' => $id]
-					);
-					$smcFunc['db_query'](
-						'',
-						'
 						DELETE FROM {db_prefix}tp_variables
-						WHERE type = {string:type}
-						AND value5 = {int:val5}',
+						WHERE type = {string:type} AND value5 = {int:val5}',
 						['type' => 'dl_not_approved', 'val5' => $id]
 					);
-					$smcFunc['db_free_result']($request);
-				}
-			}
-			elseif (substr($what, 0, 16) == 'dl_admin_approve' && $value == 'ON') {
-				$id = abs(substr($what, 16));
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT category FROM {db_prefix}tp_dlmanager
-					WHERE id = {int:item}',
-					['item' => $id]
-				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_row']($request);
-					$newcat = abs($row[0]);
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_dlmanager
-						SET category = {int:cat}
-						WHERE id = {int:item}',
-						['cat' => $newcat, 'item' => $id]
-					);
-					$smcFunc['db_query'](
-						'',
-						'
-						DELETE FROM {db_prefix}tp_variables
-						WHERE type = {string:type}
-						AND value5 = {int:val5}',
-						['type' => 'dl_not_approved', 'val5' => $id]
-					);
-					$smcFunc['db_free_result']($request);
 				}
 			}
 			elseif (substr($what, 0, 16) == 'dladmin_category') {
@@ -3049,14 +3005,26 @@ function TPortalDLAdmin()
 				}
 			}
 			elseif (substr($what, 0, 14) == 'dladmin_parent') {
-				$id = substr($what, 14);
+				$id = (int) substr($what, 14);
+				if (!is_string($value) || !ctype_digit($value)) {
+					continue;
+				}
+				$parent = (int) $value;
+				$categories = TPdlCategoryTree();
+				// Never attach a category to itself, a descendant, a missing parent or an existing cycle.
+				$parents = TPdlCategoryParents($parent, $categories);
+				if (!isset($categories[$id]) || ($parent > 0 && (!isset($categories[$parent])
+					|| !$parents || $parents[0]['parent'] !== 0
+					|| in_array($id, array_column($parents, 'id'), true)))) {
+					continue;
+				}
 				$smcFunc['db_query'](
 					'',
 					'
 					UPDATE {db_prefix}tp_dlmanager
 					SET parent = {int:parent}
-					WHERE id = {int:item}',
-					['parent' => $value, 'item' => $id]
+					WHERE id = {int:item} AND type = {string:type}',
+					['parent' => $parent, 'item' => $id, 'type' => 'dlcat']
 				);
 			}
 			elseif (substr($what, 0, 15) == 'dladmin_subitem') {
@@ -3213,9 +3181,6 @@ function TPortalDLAdmin()
 			redirectexit('action=tportal;sa=download;dl=useredit' . $_POST['dl_useredit']);
 		}
 
-		if (!empty($newgo)) {
-			$go = $newgo;
-		}
 		// guess not, admin screen then
 		if ($go == 1) {
 			if (!empty($_POST['dlsettings']) && isset($_POST['tp_dl_open_sections']) && is_string($_POST['tp_dl_open_sections'])) {
@@ -3266,8 +3231,9 @@ function TPortalDLAdmin()
 	$count = 1;
 	if ($handle = opendir($context['TPortal']['download_upload_path'])) {
 		while (false !== ($file = readdir($handle))) {
-			if ($file != '.' && $file != '..' && $file != '.htaccess' && $file != 'icons') {
-				$size = (floor(filesize($context['TPortal']['download_upload_path'] . $file) / 102.4) / 10);
+			$fileSize = TPdlServerFileSize($context['TPortal']['download_upload_path'], $file);
+			if ($fileSize !== false) {
+				$size = (floor($fileSize / 102.4) / 10);
 				$context['TPortal']['tp-downloads'][$count] = [
 					'id' => $count,
 					'file' => $file,
@@ -3407,7 +3373,7 @@ function TPortalDLAdmin()
 		}
 	}
 	elseif (substr($admsub, 0, 3) == 'cat') {
-		$cat = substr($admsub, 3);
+		$cat = (int) substr($admsub, 3);
 		[$dlsort, $dlsort_way] = tp_prepare_download_admin_sort('admincat' . $cat);
 		// get the parent first
 		$request = $smcFunc['db_query'](
@@ -3419,14 +3385,15 @@ function TPortalDLAdmin()
 			AND id = {int:item}',
 			['type' => 'dlcat', 'item' => $cat]
 		);
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			$row = $smcFunc['db_fetch_assoc']($request);
-			$catparent = abs($row['parent']);
-			$catname = $row['name'];
-			$catshortname = $row['link'];
-			$context['TPortal']['dl_admin_category_name'] = $catname;
-			$smcFunc['db_free_result']($request);
+		$row = $smcFunc['db_fetch_assoc']($request);
+		$smcFunc['db_free_result']($request);
+		if (!$row) {
+			redirectexit('action=tportal;sa=download;dl=admin');
 		}
+		$catparent = abs((int) $row['parent']);
+		$catname = $row['name'];
+		$context['TPortal']['dl_admin_category_name'] = $catname;
+		$uploadCategory = $cat;
 		// Fetch files in the chosen order, using the ID to break ties.
 		$request = $smcFunc['db_query'](
 			'',
@@ -3510,26 +3477,10 @@ function TPortalDLAdmin()
 			}
 			$smcFunc['db_free_result']($request);
 		}
-		// check to see if its child
-		$parents = [];
-		while ($catparent > 0) {
-			$parents[$catparent] = [
-				'id' => $catparent,
-				'name' => $context['TPortal']['linkcats'][$catparent]['name'],
-				'parent' => $context['TPortal']['linkcats'][$catparent]['parent']
-			];
-			$catparent = $context['TPortal']['linkcats'][$catparent]['parent'];
-		}
-
-		// make the linktree
+		// Make the linktree without walking a cyclic or missing parent forever.
 		TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admin', $txt['tp-dladmin']);
-
-		if (isset($parents)) {
-			$parts = array_reverse($parents, true);
-			// add to the linktree
-			foreach ($parts as $parent) {
-				TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $parent['id'], $parent['name']);
-			}
+		foreach (TPdlCategoryParents($catparent, $context['TPortal']['linkcats'], $cat) as $parent) {
+			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $parent['id'], $parent['name']);
 		}
 		// add to the linktree
 		TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $cat, $catname);
@@ -3633,22 +3584,7 @@ function TPortalDLAdmin()
 		checkSession('get');
 		$context['TPortal']['dl_title'] = '<a href="' . $scripturl . '?action=tportal;sa=download;dl=admin">' . $txt['tp-dladmin'] . '</a>';
 		$cat = substr($admsub, 6);
-		// delete category and all item it's in
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			DELETE FROM {db_prefix}tp_dlmanager
-			WHERE type = {string:type}
-			AND category = {int:cat}',
-			['type' => 'dlitem', 'cat' => $cat]
-		);
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			DELETE FROM {db_prefix}tp_dlmanager
-			WHERE id = {int:cat} LIMIT 1',
-			['cat' => $cat]
-		);
+		TPdlDeleteCategory((int) $cat);
 		redirectexit('action=tportal;sa=download;dl=admin');
 	}
 	elseif (substr($admsub, 0, 8) == 'settings') {
@@ -3716,15 +3652,7 @@ function TPortalDLAdmin()
 
 			if ($smcFunc['db_num_rows']($fetch) > 0) {
 				while ($frow = $smcFunc['db_fetch_assoc']($fetch)) {
-					if ($context['TPortal']['dl_fileprefix'] == 'K') {
-						$ffs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-						$ffs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-					}
-					elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-						$ffs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-					}
+					$ffs = tp_format_filesize($frow['filesize']);
 
 					$fdata[] = [
 						'id' => $frow['id'],
@@ -3792,25 +3720,10 @@ function TPortalDLAdmin()
 			else {
 				$context['TPortal']['admcurrent']['member'] = '-' . $txt['guest_title'] . '-';
 			}
-			// check to see if its child
-			$parents = [];
-			while ($catparent > 0) {
-				$parents[$catparent] = [
-					'id' => $catparent,
-					'name' => $context['TPortal']['linkcats'][$catparent]['name'],
-					'parent' => $context['TPortal']['linkcats'][$catparent]['parent']
-				];
-				$catparent = $context['TPortal']['linkcats'][$catparent]['parent'];
-			}
-			// make the linktree
+			// Make the linktree, including the category of a pending item.
 			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admin', $txt['tp-downloads']);
-
-			if (isset($parents)) {
-				$parts = array_reverse($parents, true);
-				// add to the linktree
-				foreach ($parts as $parent) {
-					TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $parent['id'], $parent['name']);
-				}
+			foreach (TPdlCategoryParents(abs((int) $catparent), $context['TPortal']['linkcats']) as $parent) {
+				TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=admincat' . $parent['id'], $parent['name']);
 			}
 			// add to the linktree
 			TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=adminitem' . $item, $itemname);
@@ -3854,7 +3767,7 @@ function TPortalDLAdmin()
 			],
 			'upload' => [
 				'text' => 'tp-upload',
-				'url' => $scripturl . '?action=tportal;sa=download;dl=upload',
+				'url' => $scripturl . '?action=tportal;sa=download;dl=upload' . ($uploadCategory ?? ''),
 				'active' => $context['TPortal']['dlsub'] == 'upload',
 			],
 			'ftp' => [
@@ -3931,15 +3844,7 @@ function TPortalDLUser($item)
 
 		if ($smcFunc['db_num_rows']($fetch) > 0) {
 			while ($frow = $smcFunc['db_fetch_assoc']($fetch)) {
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$ffs = ceil($row['filesize'] / 1024) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$ffs = (ceil($row['filesize'] / 1000) / 1024) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$ffs = (ceil($row['filesize'] / 1000000) / 1024) . $txt['tp-gb'];
-				}
+				$ffs = tp_format_filesize($frow['filesize']);
 
 				$fdata[] = [
 					'id' => $frow['id'],
@@ -4016,6 +3921,126 @@ function TPortalDLUser($item)
 	}
 	else {
 		redirectexit('action=tportal;sa=download;dl');
+	}
+}
+
+// Remove a local managed download only when no surviving item references it.
+function TPdlCleanupUnreferencedDownload($filename): void
+{
+	global $context, $smcFunc, $txt;
+
+	// External URLs and non-managed paths must never be unlinked.
+	if ($filename === '' || strpbrk($filename, '/\\:') !== false) {
+		return;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_dlmanager
+		WHERE type = {string:type} AND file = {string:file} LIMIT 1',
+		['type' => 'dlitem', 'file' => $filename]
+	);
+	if ($request === false) {
+		return;
+	}
+	$shared = $smcFunc['db_num_rows']($request) > 0;
+	$smcFunc['db_free_result']($request);
+	$file = $shared ? null : TPdlLocalFile($context['TPortal']['download_upload_path'], $filename);
+	if ($file !== null && !@unlink($file) && is_file($file)) {
+		log_error($txt['tp-dlfilenotdel'] . ' (' . $filename . ')');
+	}
+}
+
+function TPdlDeleteCategory(int $category): void
+{
+	global $smcFunc, $txt;
+
+	isAllowedTo('tp_dlmanager');
+	if ($category < 1) {
+		return;
+	}
+
+	// Collect the files while the item rows are locked, but do not unlink
+	// anything until all database changes have committed successfully.
+	$files = [];
+	$screenshots = [];
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $category, &$files, &$screenshots) {
+		$request = $smcFunc['db_query']('', '
+			SELECT parent FROM {db_prefix}tp_dlmanager
+			WHERE id = {int:category} AND type = {string:type} LIMIT 1 FOR UPDATE',
+			['category' => $category, 'type' => 'dlcat']
+		);
+		if ($request === false) {
+			return false;
+		}
+		$row = $smcFunc['db_fetch_assoc']($request);
+		$smcFunc['db_free_result']($request);
+		if (!$row) {
+			return true;
+		}
+
+		// A negative category means that the download waits for approval.
+		$request = $smcFunc['db_query']('', '
+			SELECT id, file, screenshot FROM {db_prefix}tp_dlmanager
+			WHERE type = {string:type} AND category IN ({array_int:categories}) FOR UPDATE',
+			['type' => 'dlitem', 'categories' => [$category, -$category]]
+		);
+		if ($request === false) {
+			return false;
+		}
+		$items = [];
+		while ($item = $smcFunc['db_fetch_assoc']($request)) {
+			$items[] = (int) $item['id'];
+			$files[] = (string) $item['file'];
+			$screenshots[] = (string) $item['screenshot'];
+		}
+		$smcFunc['db_free_result']($request);
+
+		$parent = (int) $row['parent'] === $category ? 0 : (int) $row['parent'];
+		// A corrupt direct parent-child cycle must not leave a child pointing at itself.
+		if ($parent > 0) {
+			$request = $smcFunc['db_query']('', '
+				SELECT parent FROM {db_prefix}tp_dlmanager
+				WHERE id = {int:parent} AND type = {string:type} LIMIT 1',
+				['parent' => $parent, 'type' => 'dlcat']
+			);
+			if ($request === false) {
+				return false;
+			}
+			$parentRow = $smcFunc['db_fetch_assoc']($request);
+			$smcFunc['db_free_result']($request);
+			if (!$parentRow || (int) $parentRow['parent'] === $category) {
+				$parent = 0;
+			}
+		}
+
+		return (!$items || ($smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_dlmanager
+				WHERE id IN ({array_int:items}) AND type = {string:type}
+					AND category IN ({array_int:categories})',
+				['items' => $items, 'type' => 'dlitem', 'categories' => [$category, -$category]]) !== false
+				&& $smcFunc['db_affected_rows']() === count($items) && TPdlDeleteItemRecords($items)))
+			&& $smcFunc['db_query']('', '
+				UPDATE {db_prefix}tp_dlmanager SET parent = {int:parent}
+				WHERE parent = {int:category} AND type = {string:type}',
+				['parent' => $parent, 'category' => $category, 'type' => 'dlcat']) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_dlmanager
+				WHERE id = {int:category} AND type = {string:type}',
+				['category' => $category, 'type' => 'dlcat']) !== false;
+	});
+
+	if (!$deleted) {
+		fatal_error($txt['tp-dl-delete-failed'], false);
+		return;
+	}
+
+	// Check surviving references after commit; the existing screenshot
+	// helper also removes any managed thumb and listing variants.
+	foreach (array_unique($screenshots) as $screenshot) {
+		TPdlCleanupUnreferencedScreenshot($screenshot);
+	}
+	foreach (array_unique($files) as $filename) {
+		TPdlCleanupUnreferencedDownload($filename);
 	}
 }
 
@@ -4097,8 +4122,9 @@ function TP_dlftpfiles()
 	$sorted = [];
 	if ($handle = opendir($context['TPortal']['download_upload_path'])) {
 		while (false !== ($file = readdir($handle))) {
-			if ($file != '.' && $file != '..' && $file != '.htaccess' && $file != 'icons') {
-				$size = (floor(filesize($context['TPortal']['download_upload_path'] . $file) / 102.4) / 10);
+			$fileSize = TPdlServerFileSize($context['TPortal']['download_upload_path'], $file);
+			if ($fileSize !== false) {
+				$size = (floor($fileSize / 102.4) / 10);
 				$sorted[$count] = [
 					'id' => $count,
 					'file' => $file,

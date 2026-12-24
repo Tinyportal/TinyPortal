@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -265,49 +265,10 @@ function TP_article_categories($use_sorted = false)
 				'lowerpanel' => '0',
 				'bottompanel' => '0',
 			];
-			$opts = explode('|', $row['value7']);
-			foreach ($opts as $op => $val) {
-				if (substr($val, 0, 7) == 'layout=') {
-					$options['layout'] = substr($val, 7);
-				}
-				elseif (substr($val, 0, 6) == 'width=') {
-					$options['width'] = substr($val, 6);
-				}
-				elseif (substr($val, 0, 5) == 'cols=') {
-					$options['cols'] = substr($val, 5);
-				}
-				elseif (substr($val, 0, 5) == 'sort=') {
-					$options['sort'] = substr($val, 5);
-				}
-				elseif (substr($val, 0, 10) == 'sortorder=') {
-					$options['sortorder'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 10) == 'showchild=') {
-					$options['showchild'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 13) == 'articlecount=') {
-					$options['articlecount'] = substr($val, 13);
-				}
-				elseif (substr($val, 0, 10) == 'catlayout=') {
-					$options['catlayout'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 10) == 'leftpanel=') {
-					$options['leftpanel'] = substr($val, 10);
-				}
-				elseif (substr($val, 0, 11) == 'rightpanel=') {
-					$options['rightpanel'] = substr($val, 11);
-				}
-				elseif (substr($val, 0, 9) == 'toppanel=') {
-					$options['toppanel'] = substr($val, 9);
-				}
-				elseif (substr($val, 0, 12) == 'bottompanel=') {
-					$options['bottompanel'] = substr($val, 12);
-				}
-				elseif (substr($val, 0, 11) == 'centerpanel=') {
-					$options['centerpanel'] = substr($val, 11);
-				}
-				elseif (substr($val, 0, 11) == 'lowerpanel=') {
-					$options['lowerpanel'] = substr($val, 11);
+			foreach (explode('|', (string) $row['value7']) as $val) {
+				[$option, $optionValue] = explode('=', $val, 2) + [1 => null];
+				if ($optionValue !== null && isset($options[$option])) {
+					$options[$option] = $optionValue;
 				}
 			}
 
@@ -325,24 +286,9 @@ function TP_article_categories($use_sorted = false)
 					'parent' => $row['value2'],
 					'access' => $row['value3'],
 					'icon' => $row['value4'],
-					'totalfiles' => !empty($total[$row['id']][0]) ? $total[$row['id']][0] : 0,
-					'children' => !empty($total2[$row['id']][0]) ? $total2[$row['id']][0] : 0,
-					'options' => [
-						'layout' => $options['layout'],
-						'catlayout' => $options['catlayout'],
-						'width' => $options['width'],
-						'cols' => $options['cols'],
-						'sort' => $options['sort'],
-						'sortorder' => $options['sortorder'],
-						'showchild' => $options['showchild'],
-						'articlecount' => $options['articlecount'],
-						'leftpanel' => $options['leftpanel'],
-						'rightpanel' => $options['rightpanel'],
-						'toppanel' => $options['toppanel'],
-						'bottompanel' => $options['bottompanel'],
-						'centerpanel' => $options['centerpanel'],
-						'lowerpanel' => $options['lowerpanel'],
-					],
+					'totalfiles' => (int) ($total[$row['id']] ?? 0),
+					'children' => (int) ($total2[$row['id']] ?? 0),
+					'options' => $options,
 				];
 				$context['TPortal']['catnames'][$row['id']] = $row['value1'];
 				$context['TPortal']['categories_shortname'][$row['id']] = !empty($row['value8']) ? $row['value8'] : $row['id'];
@@ -473,7 +419,7 @@ function TP_setThemeLayer($layer, $template, $subtemplate, $admin = false)
 		}
 
 		if (loadLanguage('TPortalAdmin') == false) {
-			loadlangauge('TPortalAdmin', 'english');
+			loadLanguage('TPortalAdmin', 'english');
 		}
 		if (loadLanguage($template) == false) {
 			loadLanguage($template, 'english');
@@ -879,6 +825,30 @@ function tp_hidepanel2($id, $id2, $alt)
 	return $what;
 }
 
+/**
+ * Execute related database writes as a single transaction.
+ */
+function tp_run_in_transaction(callable $queries): bool
+{
+	global $smcFunc;
+
+	if (!$smcFunc['db_transaction']('begin')) {
+		return false;
+	}
+
+	try {
+		if ($queries() === false || !$smcFunc['db_transaction']('commit')) {
+			throw new RuntimeException('TinyPortal transaction failed');
+		}
+	}
+	catch (Throwable $error) {
+		$smcFunc['db_transaction']('rollback');
+		return false;
+	}
+
+	return true;
+}
+
 function TP_fetchprofile_areas()
 {
 	global $smcFunc;
@@ -916,29 +886,59 @@ function TP_fetchprofile_areas2($member_id)
 	}
 }
 
+/**
+ * Validate a submitted rating against the configured star range.
+ */
+function tp_submitted_rating($value): ?int
+{
+	global $context;
+
+	$rating = is_string($value) || is_int($value)
+		? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => max(1, (int) ($context['TPortal']['maxstars'] ?? 5))]])
+		: false;
+
+	return $rating === false ? null : $rating;
+}
+
+/**
+ * Append both values in one query, only if this member has not already voted.
+ */
+function tp_add_rating(string $table, int $id, int $member, int $rating): void
+{
+	global $smcFunc;
+
+	if ($id < 1 || $member < 1 || !in_array($table, ['tp_articles', 'tp_dlmanager'], true)) {
+		return;
+	}
+
+	// Match a complete comma-delimited member ID on both MySQL and PostgreSQL.
+	$smcFunc['db_query']('', '
+		UPDATE {db_prefix}' . $table . '
+		SET rating = CASE WHEN COALESCE(rating, {string:empty}) = {string:empty} THEN {string:rating} ELSE CONCAT(rating, {string:comma}, {string:rating}) END,
+			voters = CASE WHEN COALESCE(voters, {string:empty}) = {string:empty} THEN {string:member} ELSE CONCAT(voters, {string:comma}, {string:member}) END
+		WHERE id = {int:id}
+			AND POSITION(CONCAT({string:comma}, {string:member}, {string:comma}) IN CONCAT({string:comma}, COALESCE(voters, {string:empty}), {string:comma})) = 0',
+		['empty' => '', 'comma' => ',', 'rating' => (string) $rating, 'member' => (string) $member, 'id' => $id]
+	);
+}
+
 function get_perm($perm, $moderate = '')
 {
 	global $context, $user_info;
 
-	$show = false;
-	$acc = explode(',', $perm);
-	foreach ($acc as $grp => $val) {
-		if (in_array($val, $user_info['groups']) && $val > -2) {
-			$show = true;
+	// admin sees all
+	if ($context['user']['is_admin']) {
+		return true;
+	}
+
+	foreach (explode(',', (string) $perm) as $val) {
+		if ($val > -2 && in_array($val, $user_info['groups'])) {
+			return true;
 		}
 	}
 
-	// admin sees all
-	if ($context['user']['is_admin']) {
-		$show = true;
-	}
-
 	// permission holds true? allow them as well!
-	if ($moderate != '' && allowedTo($moderate)) {
-		$show = true;
-	}
-
-	return $show;
+	return $moderate != '' && allowedTo($moderate);
 }
 
 /**
@@ -964,6 +964,21 @@ function tp_searchable_article_categories()
 
 	// No real article category has this ID. Keep the SQL array non-empty.
 	return $categories ?: [0];
+}
+
+function tp_format_filesize($bytes): string
+{
+	global $context, $txt;
+
+	$bytes = max(0, (int) $bytes);
+	switch ($context['TPortal']['dl_fileprefix'] ?? 'K') {
+		case 'M':
+			return round($bytes / 1048576, 2) . $txt['tp-mb'];
+		case 'G':
+			return round($bytes / 1073741824, 2) . $txt['tp-gb'];
+		default:
+			return ceil($bytes / 1024) . $txt['tp-kb'];
+	}
 }
 
 function tp_rating_summary($ratings): array
@@ -1403,51 +1418,97 @@ function category_col2($render = true)
 	return category_col('col2', false, $render);
 }
 
+// Feed sources and article links must be absolute HTTP(S) URLs.
+function tp_feed_url(string $url): string
+{
+	$url = trim($url);
+	return preg_match('~^https?://~i', $url) && filter_var($url, FILTER_VALIDATE_URL) ? $url : '';
+}
+
 function TPparseRSS($override = '', $encoding = 0)
 {
-	global $context, $smcFunc, $sourcedir;
+	global $context, $modSettings;
 
-	// Initialise the number of RSS Feeds to show
-	$numShown = 0;
-
-	$backend = isset($context['TPortal']['rss']) ? $context['TPortal']['rss'] : '';
-	if ($override != '') {
-		$backend = $override;
+	$limit = (int) ($context['TPortal']['rssmaxshown'] ?? 20);
+	$source = $override !== '' ? $override : ($context['TPortal']['rss'] ?? '');
+	$url = is_string($source) ? tp_feed_url($source) : '';
+	if ($limit < 1 || $url === '' || !function_exists('simplexml_load_string')) {
+		return;
 	}
 
-	require_once $sourcedir . '/Subs-Package.php';
-	$data = fetch_web_data($backend);
-	$xml = simplexml_load_string($data);
+	// Cache the feed, not the output. Blocks sharing a feed can have different limits.
+	$cache = !empty($modSettings['cache_enable']);
+	$key = 'tpRSS_' . md5($url);
+	$data = $cache ? cache_get_data($key, 900) : null;
+	$fetch = !is_string($data);
+	if ($fetch) {
+		$data = (string) fetch_web_data($url);
+	}
 
-	if ($xml !== false) {
-		switch (strtolower($xml->getName())) {
-			case 'rss':
-				foreach ($xml->channel->item as $v) {
-					if ($numShown++ >= $context['TPortal']['rssmaxshown']) {
-						break;
-					}
-
-					printf("<div class=\"tp_rss_title%s\"><a target='_blank' href='%s'>%s</a></div>", $context['TPortal']['rss_notitles'] ? '_normal' : '', trim($v->link), $smcFunc['htmlspecialchars'](trim($v->title), ENT_QUOTES));
-
-					if (!$context['TPortal']['rss_notitles']) {
-						printf('<div class="tp_rss_date">%s</div><div class="tp_rss_body">%s</div>', $v->pubDate, $v->description);
-					}
-				}
-				break;
-			case 'feed':
-				foreach ($xml->entry as $v) {
-					if ($numShown++ >= $context['TPortal']['rssmaxshown']) {
-						break;
-					}
-
-					printf("<div class=\"tp_rss_title%s\"><a target='_blank' href='%s'>%s</a></div>", $context['TPortal']['rss_notitles'] ? '_normal' : '', trim($v->link['href']), $smcFunc['htmlspecialchars'](trim($v->title), ENT_QUOTES));
-
-					if (!$context['TPortal']['rss_notitles']) {
-						printf('<div class="tp_rss_date">%s</div><div class="tp_rss_body">%s</div>', isset($v->issued) ? $v->issued : $v->published, $v->summary);
-					}
-				}
-				break;
+	$xml = false;
+	if ($data !== '' && stripos($data, '<!DOCTYPE') === false) {
+		$previous = libxml_use_internal_errors(true);
+		try {
+			$xml = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA);
 		}
+		finally {
+			libxml_clear_errors();
+			libxml_use_internal_errors($previous);
+		}
+	}
+
+	if ($cache && $fetch) {
+		cache_put_data($key, $xml === false ? '' : $data, $xml === false ? 120 : 900);
+	}
+	if ($xml === false) {
+		return;
+	}
+
+	$format = strtolower($xml->getName());
+	if ($format === 'rss') {
+		$entries = $xml->channel->item ?? [];
+	}
+	elseif ($format === 'feed') {
+		$entries = $xml->entry ?? [];
+	}
+	else {
+		return;
+	}
+
+	$items = [];
+	foreach ($entries as $entry) {
+		if ($format === 'rss') {
+			$link = (string) $entry->link;
+			$date = (string) $entry->pubDate;
+			$body = (string) $entry->description;
+		}
+		else {
+			$link = '';
+			foreach ($entry->link as $candidate) {
+				if (!isset($candidate['rel']) || (string) $candidate['rel'] === 'alternate') {
+					$link = (string) $candidate['href'];
+					break;
+				}
+			}
+			$date = (string) ($entry->issued ?? $entry->published ?? $entry->updated ?? '');
+			$body = (string) ($entry->summary ?? $entry->content ?? '');
+		}
+		$items[] = [
+			'title' => trim((string) $entry->title),
+			'link' => tp_feed_url($link),
+			'date' => $date,
+			'body' => trim(strip_tags($body)),
+		];
+		if (count($items) >= $limit) {
+			break;
+		}
+	}
+
+	if ($items) {
+		if (!function_exists('template_tp_rss_items')) {
+			loadTemplate('TPsubs');
+		}
+		template_tp_rss_items($items);
 	}
 }
 
@@ -1782,14 +1843,11 @@ function art_recentitems($max = 5, $type = 'date')
 {
 	global $smcFunc;
 
-	$now = forum_time();
+	$now = time();
 	$data = [];
-	$orderby = '';
+	$orderby = 'art.date';
 
-	if ($type == 'date') {
-		$orderby = 'art.date';
-	}
-	elseif ($type == 'views') {
+	if ($type == 'views') {
 		$orderby = 'art.views';
 	}
 	elseif ($type == 'comments') {
@@ -1802,10 +1860,12 @@ function art_recentitems($max = 5, $type = 'date')
 			SELECT art.id, art.date, art.subject, art.views, art.rating, art.comments
 			FROM {db_prefix}tp_articles as art
 			WHERE art.off = {int:off} and art.approved = {int:approved}
+			AND art.category > 0
+			AND art.category IN ({array_int:categories})
 			' . TPArticle::publicationFilter('art', $now) . '
 			ORDER BY {raw:orderby} DESC LIMIT {int:limit}',
 		[
-			'off' => 0, 'approved' => 1, 'orderby' => $orderby, 'limit' => $max,
+			'off' => 0, 'approved' => 1, 'orderby' => $orderby, 'limit' => $max, 'categories' => tp_searchable_article_categories(),
 		]
 	);
 
@@ -1831,93 +1891,56 @@ function art_recentitems($max = 5, $type = 'date')
 
 function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 {
-	global $txt, $boardurl, $context, $scripturl, $smcFunc;
+	global $txt, $boarddir, $boardurl, $context, $scripturl, $smcFunc;
 
-	// collect all categories to search in
+	// Only search categories the current member is allowed to access.
 	$mycats = [];
 	dl_getcats();
-	if ($cat > 0) {
-		$mycats[] = $cat;
-	}
-	else {
-		foreach ($context['TPortal']['dl_allowed_cats'] as $ca) {
-			$mycats[] = $ca['id'];
+	$cat = filter_var($cat, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+	foreach ($context['TPortal']['dl_allowed_cats'] as $ca) {
+		$allowedCat = (int) $ca['id'];
+		if ($cat === 0 || $cat === $allowedCat) {
+			$mycats[] = $allowedCat;
 		}
 	}
 
-	if ($sort == 'author_id') {
-		$sort = 'author_id';
-	}
+	$context['TPortal']['dlrecenttp'] = [];
 
 	// empty?
-	if (is_countable($mycats) && count($mycats) > 0) {
-		$context['TPortal']['dlrecenttp'] = [];
-		// decide what to sort from
-		if ($sort == 'date') {
-			$sortstring = 'ORDER BY dlm.created DESC';
-		}
-		elseif ($sort == 'views') {
-			$sortstring = 'ORDER BY dlm.views DESC';
-		}
-		elseif ($sort == 'downloads') {
-			$sortstring = 'ORDER BY dlm.downloads DESC';
-		}
-		else {
-			$sortstring = 'ORDER BY dlm.created DESC';
-		}
+	if (count($mycats) > 0) {
+		$weekly = $sort == 'weekdownloads';
+		$sortstring = 'ORDER BY ' . (['views' => 'dlm.views', 'downloads' => 'dlm.downloads', 'weekdownloads' => 'data.downloads'][$sort] ?? 'dlm.created') . ' DESC, dlm.id DESC';
+		$now = time();
 
-		if ($sort == 'weekdownloads') {
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT dlm.id, dlm.description, dlm.author_id as author_id, dlm.name, dlm.category,
-					dlm.file, dlm.downloads, dlm.views, dlm.author_id as author_id, dlm.icon,
-					dlm.created, dlm.screenshot, dlm.filesize, dlcat.name AS catname, mem.real_name as real_name
-				FROM {db_prefix}tp_dlmanager AS dlm
-                LEFT JOIN {db_prefix}members AS mem
-				    ON dlm.author_id = mem.id_member
-				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
-                    ON dlcat.id = dlm.category
-				WHERE dlm.type = {string:type}
-				AND dlm.category IN ({array_int:cat})
-				{raw:sort} LIMIT {int:limit}',
-				['type' => 'dlitem', 'cat' => $mycats, 'sort' => $sortstring, 'limit' => $number]
-			);
-		}
-		else {
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT dlm.id, dlm.description, dlm.author_id as author_id, dlm.name,
-					dlm.category, dlm.file, dlm.downloads, dlm.views, dlm.author_id, dlm.icon,
-					dlm.created, dlm.screenshot, dlm.filesize, dlcat.name AS catname, mem.real_name as real_name
-				FROM {db_prefix}tp_dlmanager AS dlm
-                LEFT JOIN {db_prefix}members AS mem
-				    ON dlm.author_id = mem.id_member
-				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
-                    ON dlcat.id = dlm.category
-				WHERE dlm.type = {string:type}
-				AND dlm.category IN ({array_int:cat})
-				{raw:sort} LIMIT {int:limit}',
-				['type' => 'dlitem', 'cat' => $mycats, 'sort' => $sortstring, 'limit' => $number]
-			);
-		}
+		$request = $smcFunc['db_query'](
+			'',
+			'
+			SELECT dlm.id, dlm.description, dlm.author_id AS author_id, dlm.name,
+				dlm.category, dlm.file, ' . ($weekly ? 'data.downloads' : 'dlm.downloads') . ', dlm.views, dlm.icon,
+				dlm.created, dlm.screenshot, dlm.filesize, dlcat.name AS catname, mem.real_name AS real_name
+			FROM {db_prefix}tp_dlmanager AS dlm' . ($weekly ? '
+			INNER JOIN (
+				SELECT item, SUM(downloads) AS downloads
+				FROM {db_prefix}tp_dldata
+				WHERE year = {int:year} AND week = {int:week} AND downloads > 0
+				GROUP BY item
+			) AS data ON data.item = dlm.id' : '') . '
+			LEFT JOIN {db_prefix}members AS mem
+				ON dlm.author_id = mem.id_member
+			LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
+				ON dlcat.id = dlm.category
+			WHERE dlm.type = {string:type}
+			AND dlm.category IN ({array_int:cat})
+			{raw:sort} LIMIT {int:limit}',
+			['type' => 'dlitem', 'cat' => $mycats, 'sort' => $sortstring, 'limit' => $number, 'year' => (int) date('o', $now), 'week' => (int) date('W', $now)]
+		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$fs = '';
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1000) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1000) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1000) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				if ($context['TPortal']['dl_usescreenshot'] == 1) {
 					if (!empty($row['screenshot'])) {
-						$ico = $boardurl . '/tp-images/dlmanager/thumb/' . $row['screenshot'];
+						$ico = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
 					}
 					else {
 						$ico = '';
@@ -1946,8 +1969,8 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 					'filesize' => $fs,
 				];
 			}
-			$smcFunc['db_free_result']($request);
 		}
+		$smcFunc['db_free_result']($request);
 		if ($type == 'array') {
 			return $context['TPortal']['dlrecenttp'];
 		}
@@ -1963,7 +1986,7 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 				elseif ($sort == 'views') {
 					echo ' <small>[' . $dl['views'] . ']</small>';
 				}
-				elseif ($sort == 'downloads') {
+				elseif ($sort == 'downloads' || $weekly) {
 					echo ' <small>[' . $dl['downloads'] . ']</small>';
 				}
 
@@ -1974,11 +1997,19 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 			</div>';
 		}
 	}
+	elseif ($type == 'array') {
+		return $context['TPortal']['dlrecenttp'];
+	}
 }
 
 function dl_getcats()
 {
 	global $context, $smcFunc;
+
+	// Several blocks can ask for this on the same page.
+	if (isset($context['TPortal']['dl_allowed_cats'])) {
+		return;
+	}
 
 	$context['TPortal']['dl_allowed_cats'] = [];
 	$request = $smcFunc['db_query'](
@@ -2199,13 +2230,17 @@ function updateTPSettings($addSettings, $check = false)
 					'',
 					'
 					INSERT INTO {db_prefix}tp_settings
-					(name,value) VALUES({string:variable},{' . ($value === false || $value === true ? 'raw' : 'string') . ':value})',
+					(name,value) VALUES({string:variable}, {string:value})',
 					[
-						'value' => $value === true ? 'value + 1' : ($value === false ? 'value - 1' : $value),
+						'value' => $value === true ? '1' : ($value === false ? '0' : $value),
 						'variable' => $variable,
 					]
 				);
+				$smcFunc['db_free_result']($request);
+				$context['TPortal'][$variable] = is_bool($value) ? (int) $value : $value;
+				continue;
 			}
+			$smcFunc['db_free_result']($request);
 			$smcFunc['db_query'](
 				'',
 				'
@@ -2490,13 +2525,27 @@ function tp_profile_download($memID)
 	}
 	$downloads_per_page = 20;
 	$max = 0;
+	// Attachments inherit the main download's category. Do not expose an
+	// attachment to other members if its parent is missing or unapproved.
+	$category = '(CASE WHEN d.subitem = 0 THEN d.category ELSE COALESCE(p.category, 0) END)';
+	$from = '
+		FROM {db_prefix}tp_dlmanager AS d
+		LEFT JOIN {db_prefix}tp_dlmanager AS p
+			ON (p.id = d.subitem AND p.type = {string:type} AND p.subitem = 0)
+		WHERE d.author_id = {int:auth} AND d.type = {string:type}';
+	$visibility = '';
+	$visibilityParams = ['auth' => $memID, 'type' => 'dlitem'];
+	if (!allowedTo('tp_dlmanager') && (int) $memID !== (int) $context['user']['id']) {
+		dl_getcats();
+		$visibility = ' AND d.category >= 0 AND ' . $category . ' > 0 AND ' . $category . ' IN ({array_int:categories})';
+		$visibilityParams['categories'] = array_map('intval', array_keys($context['TPortal']['dl_allowed_cats'])) ?: [0];
+	}
+
 	// get all uploads
 	$request = $smcFunc['db_query'](
 		'',
-		'
-		SELECT COUNT(*) FROM {db_prefix}tp_dlmanager
-		WHERE author_id = {int:auth} AND type = {string:type}',
-		['auth' => $memID, 'type' => 'dlitem']
+		'SELECT COUNT(*)' . $from . $visibility,
+		$visibilityParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
 	$max = $result[0];
@@ -2504,12 +2553,8 @@ function tp_profile_download($memID)
 	// get all not approved uploads
 	$request = $smcFunc['db_query'](
 		'',
-		'
-		SELECT COUNT(*) FROM {db_prefix}tp_dlmanager
-		WHERE author_id = {int:auth}
-		AND type = {string:type}
-		AND category < 0',
-		['auth' => $memID, 'type' => 'dlitem']
+		'SELECT COUNT(*)' . $from . $visibility . ' AND (d.category < 0 OR ' . $category . ' < 0)',
+		$visibilityParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
 	$max_approve = $result[0];
@@ -2525,14 +2570,12 @@ function tp_profile_download($memID)
 	$request = $smcFunc['db_query'](
 		'',
 		'
-		SELECT id, name, category, downloads, views, created, filesize, rating, voters
-		FROM {db_prefix}tp_dlmanager
-		WHERE author_id = {int:auth}
-		AND type = {string:type}
+		SELECT d.id, d.name, ' . $category . ' AS category, d.category AS own_category,
+			d.downloads, d.views, d.created, d.filesize, d.rating, d.voters'
+		. $from . $visibility . '
 		ORDER BY {raw:sort} {raw:sorter} LIMIT {int:limit} OFFSET {int:start}',
-		['auth' => $memID,
-			'type' => 'dlitem',
-			'sort' => $sorting,
+		$visibilityParams + [
+			'sort' => $sorting === 'category' ? 'category' : 'd.' . $sorting,
 			'sorter' => $sortAscending ? 'ASC' : 'DESC',
 			'start' => $start,
 			'limit' => $downloads_per_page]
@@ -2556,10 +2599,9 @@ function tp_profile_download($memID)
 				'views' => $row['views'],
 				'rating_votes' => $rating['votes'],
 				'rating_average' => $rating['average'],
-				'approved' => $row['category'] > 0 ? '1' : '0',
+				'approved' => $row['category'] > 0 && $row['own_category'] >= 0 ? '1' : '0',
 				'downloads' => $row['downloads'],
 				'catID' => abs($row['category']),
-				'category' => $row['category'],
 				'editlink' => $editlink,
 			];
 		}
@@ -2610,29 +2652,47 @@ if (!function_exists('is_countable')) {
 function TPSaveSettings()
 {
 	global $context, $smcFunc;
-	// check the session
+
 	checkSession('post');
-	$member_id = TPUtil::filter('memberid', 'post', 'int');
-	$item = TPUtil::filter('item', 'post', 'int');
-	$value = TPUtil::filter('tpwysiwyg', 'post', 'int');
-	if ($value !== false) {
-		if ($item > 0) {
-			$smcFunc['db_query'](
-				'',
-				'
-                UPDATE {db_prefix}tp_data
-                SET value = {int:val} WHERE id = {int:id}',
-				['val' => $value, 'id' => $item]
-			);
-		}
-		elseif ($member_id != false) {
-			$smcFunc['db_insert'](
-				'INSERT',
-				'{db_prefix}tp_data',
-				['type' => 'int', 'id_member' => 'int', 'value' => 'int'],
-				[2, $member_id, $value],
-				['id']
-			);
+	$member_id = (int) TPUtil::filter('memberid', 'post', 'int');
+	$value = TPUtil::filter('tpwysiwyg', 'post', 'string');
+
+	// This is a personal setting: only the member and administrators can change it.
+	if ($context['user']['is_guest'] || $member_id < 1
+		|| ($member_id !== (int) $context['user']['id'] && !allowedTo('admin_forum'))) {
+		fatal_lang_error('no_access', false);
+	}
+
+	if (in_array($value, ['0', '1', '2'], true)) {
+		// Look the record up by member. A posted record ID could belong to someone else.
+		$params = ['val' => (int) $value, 'member' => $member_id, 'type' => 2];
+		$request = $smcFunc['db_query']('', '
+			SELECT id FROM {db_prefix}tp_data
+			WHERE id_member = {int:member} AND type = {int:type} LIMIT 1',
+			$params
+		);
+
+		if ($request !== false) {
+			$exists = $smcFunc['db_num_rows']($request) > 0;
+			$smcFunc['db_free_result']($request);
+
+			if ($exists) {
+				$smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_data
+					SET value = {int:val}
+					WHERE id_member = {int:member} AND type = {int:type}',
+					$params
+				);
+			}
+			else {
+				$smcFunc['db_insert'](
+					'INSERT',
+					'{db_prefix}tp_data',
+					['type' => 'int', 'id_member' => 'int', 'value' => 'int'],
+					[2, $member_id, (int) $value],
+					['id']
+				);
+			}
 		}
 	}
 

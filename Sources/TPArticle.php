@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -92,14 +92,11 @@ function articleInsertComment()
 		fatal_error($txt['tp-nocomments'], false);
 	}
 
-	$title = TPUtil::filter('tp_article_comment_title', 'post', 'string');
-	$comment = substr(TPUtil::htmlspecialchars($_POST['tp_article_bodytext']), 0, 65536);
-	if (!empty($context['TPortal']['allow_links_article_comments']) == 0 && TPUtil::hasLinks($comment)) {
+	$title = tp_article_comment_title('tp_article_comment_title');
+	$comment = tp_article_comment_body('tp_article_bodytext');
+	if (empty($context['TPortal']['allow_links_article_comments']) && TPUtil::hasLinks($comment)) {
 		redirectexit('page=' . $article . '#tp-comment');
 	}
-
-	require_once SOURCEDIR . '/Subs-Post.php';
-	preparsecode($comment);
 
 	$comment_id = $tpArticle->insertArticleComment($commenter, $article, $comment, $title);
 	if ($comment_id > 0) {
@@ -118,6 +115,32 @@ function articleInsertComment()
 
 	// go back to the article
 	redirectexit('page=' . $article . '#tp-comment');
+}
+
+function tp_article_comment_title(string $field): string
+{
+	$title = TPUtil::filter($field, 'post', 'string');
+
+	return is_string($title) ? trim($title) : '';
+}
+
+function tp_article_comment_body(string $field): string
+{
+	$comment = $_POST[$field] ?? '';
+	if (!is_string($comment) || trim($comment) === '') {
+		fatal_lang_error('error_no_message', false);
+	}
+
+	require_once SOURCEDIR . '/Subs-Post.php';
+	$comment = TPUtil::htmlspecialchars($comment, ENT_QUOTES);
+	preparsecode($comment);
+
+	// The column holds 65535 bytes. Refuse longer comments instead of cutting through an entity or character.
+	if (strlen($comment) > 65535) {
+		fatal_lang_error('error_long_message', false, [65535]);
+	}
+
+	return $comment;
 }
 
 function articleShowComments()
@@ -242,92 +265,84 @@ function articleEditComment()
 		loadLanguage('TParticle', 'english');
 	}
 
-	if (!allowedTo('tp_artcomment')) {
-		fatal_error($txt['tp-nocomments'], false);
+	$saving = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+	if ($saving) {
+		checkSession('post');
 	}
 
-	if ($context['user']['is_logged']) {
-		// check that you indeed can edit or delete
-		$comment = substr($_GET['sa'], 11);
-		if (!is_numeric($comment)) {
-			fatal_error($txt['tp-noadmincomments'], false);
-		}
+	$member = (int) $context['user']['id'];
+	$moderator = allowedTo('tp_articles');
+	$id = (int) ($saving ? TPUtil::filter('tp_editcomment_id', 'post', 'int') : TPUtil::filter('comment', 'get', 'int'));
+	if ($member < 1 || $id < 1 || (!$moderator && !allowedTo('tp_artcomment'))) {
+		fatal_error($txt['tp-noadmincomments'], false);
+	}
 
-		$tpArticle = TPArticle::getInstance();
-		$comment = $tpArticle->getArticleComment($comment);
-		if (is_array($comment)) {
-			if (allowedTo('tp_articles') || $comment['member_id'] == $context['user']['id']) {
-				$context['TPortal']['comment_edit'] = [
-					'id' => $row['id'],
-					'title' => $row['value1'],
-					'body' => $row['value2'],
-				];
-				$context['sub_template'] = 'editcomment';
-				loadTemplate('TParticle');
-			}
+	// Members can edit their own comments, article managers can edit all of them.
+	$tpArticle = TPArticle::getInstance();
+	$comment = $tpArticle->getArticleComment($id);
+	if (!$comment || (!$moderator && (int) $comment['member_id'] !== $member)) {
+		fatal_error($txt['tp-article-comment-edit-not-allowed'], false);
+	}
+
+	// The article must still be visible and open for comments.
+	$article = (int) $comment['item_id'];
+	if (!$moderator) {
+		$target = $tpArticle->getArticle([$article])[0] ?? null;
+		if ($target === null || !TPArticle::canViewListedArticle($target)
+			|| !in_array('commentallow', explode(',', (string) $target['options']), true)) {
 			fatal_error($txt['tp-article-comment-edit-not-allowed'], false);
 		}
 	}
+
+	if ($saving) {
+		$title = tp_article_comment_title('tp_editcomment_title');
+		$body = tp_article_comment_body('tp_editcomment_body');
+		if (empty($context['TPortal']['allow_links_article_comments']) && TPUtil::hasLinks($body)) {
+			fatal_error($txt['tp-nolinkcomments'], false);
+		}
+
+		$tpArticle->updateArticleComment($id, $body, $title);
+		redirectexit('page=' . $article . '#comment' . $id);
+	}
+
+	require_once SOURCEDIR . '/Subs-Post.php';
+	$context['TPortal']['comment_edit'] = [
+		'id' => $id,
+		'title' => $comment['subject'],
+		'body' => un_preparsecode($comment['comment']),
+	];
+	$context['page_title'] = $txt['tp-edit'];
+	loadTemplate('TParticle');
+	$context['sub_template'] = 'editcomment';
 }
 
 function articleRate()
 {
-	global $context, $smcFunc;
+	global $context, $txt;
 
-	// rating is underway
-	if (isset($_POST['tp_article_rating_submit']) && $_POST['tp_article_type'] == 'article_rating') {
-		// check the session
-		checkSession('post');
-
-		$commenter = $context['user']['id'];
-		$article = $_POST['tp_article_id'];
-		// check if the article indeed exists
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT rating, voters FROM {db_prefix}tp_articles
-			WHERE id = {int:artid}',
-			['artid' => $article]
-		);
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			$row = $smcFunc['db_fetch_row']($request);
-			$smcFunc['db_free_result']($request);
-
-			$voters = [];
-			$ratings = [];
-			$voters = explode(',', $row[1]);
-			$ratings = explode(',', $row[0]);
-			// check if we haven't rated anyway
-			if (!in_array($context['user']['id'], $voters)) {
-				if ($row[0] != '') {
-					$new_voters = $row[1] . ',' . $context['user']['id'];
-					$new_ratings = $row[0] . ',' . $_POST['tp_article_rating'];
-				}
-				else {
-					$new_voters = $context['user']['id'];
-					$new_ratings = $_POST['tp_article_rating'];
-				}
-				// update ratings and raters
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_articles
-					SET rating = {string:rate} WHERE id = {int:artid}',
-					['rate' => $new_ratings, 'artid' => $article]
-				);
-				$smcFunc['db_query'](
-					'',
-					'
-					UPDATE {db_prefix}tp_articles
-					SET voters = {string:vote}
-					WHERE id = {int:artid}',
-					['vote' => $new_voters, 'artid' => $article]
-				);
-			}
-			// go back to the article
-			redirectexit('page=' . $article);
-		}
+	if (!isset($_POST['tp_article_rating_submit']) || ($_POST['tp_article_type'] ?? '') !== 'article_rating') {
+		redirectexit();
 	}
+
+	checkSession('post');
+	require_once SOURCEDIR . '/TPSubs.php';
+	if (loadLanguage('TParticle') == false) {
+		loadLanguage('TParticle', 'english');
+	}
+
+	$article = (int) TPUtil::filter('tp_article_id', 'post', 'int');
+	$rating = tp_submitted_rating($_POST['tp_article_rating'] ?? null);
+	$target = $article > 0 ? (TPArticle::getInstance()->getArticle([$article])[0] ?? null) : null;
+	$options = $target === null ? [] : explode(',', (string) $target['options']);
+
+	// Only members can rate, and only articles that they can read and that allow ratings.
+	if ($context['user']['is_guest'] || $rating === null || $target === null || !TPArticle::canViewListedArticle($target)
+		|| !in_array('rating', $options, true) || !in_array('ratingallow', $options, true)) {
+		fatal_error($txt['tp-article-rating-not-allowed'], false);
+	}
+
+	tp_add_rating('tp_articles', $article, (int) $context['user']['id'], $rating);
+	redirectexit('page=' . $article);
 }
 
 function articleAttachment()
@@ -507,20 +522,26 @@ function articleEdit()
 						$article_data['id_theme'] = $value;
 						break;
 					case 'category':
+						// "None" is a valid choice, but there is no category row for it.
+						if ($value === '0') {
+							$article_data['category'] = 0;
+							break;
+						}
+
 						// for the event, get the allowed
 						$request = $smcFunc['db_query'](
 							'',
 							'
 							SELECT value3 FROM {db_prefix}tp_variables
-							WHERE id = {int:varid} LIMIT 1',
-							['varid' => is_numeric($value) ? $value : 0]
+							WHERE id = {int:varid} AND type = {string:type} LIMIT 1',
+							['varid' => is_numeric($value) ? (int) $value : 0, 'type' => 'category']
 						);
 						if ($smcFunc['db_num_rows']($request) > 0) {
 							$row = $smcFunc['db_fetch_assoc']($request);
 							$allowed = $row['value3'];
-							$smcFunc['db_free_result']($request);
-							$article_data['category'] = $value;
+							$article_data['category'] = (int) $value;
 						}
+						$smcFunc['db_free_result']($request);
 						break;
 					case 'shortname':
 						$article_data[$setting] = htmlspecialchars(str_replace(' ', '-', $value), ENT_QUOTES);
@@ -540,7 +561,7 @@ function articleEdit()
 							if ($setting == 'body') {
 								$value = $_POST['tp_article_body'] = $_REQUEST['tp_article_body'];
 							}
-							elseif ($settings == 'intro') {
+							elseif ($setting == 'intro') {
 								$value = $_POST['tp_article_intro'] = $_REQUEST['tp_article_intro'];
 							}
 						}
@@ -670,7 +691,7 @@ function articleEdit()
 			['type' => 'art_not_approved', 'val5' => $where]
 		);
 	}
-	elseif (empty($where)) {
+	elseif ($where > 0 && array_key_exists('approved', $article_data) && !in_array((int) $where, tp_unapproved_article_ids([(int) $where]), true)) {
 		$smcFunc['db_insert'](
 			'insert',
 			'{db_prefix}tp_variables',
@@ -711,6 +732,28 @@ function articleEdit()
 	else {
 		redirectexit('action=tportal;sa=submitsuccess');
 	}
+}
+
+function tp_unapproved_article_ids(array $articles): array
+{
+	global $smcFunc;
+
+	if ($articles === []) {
+		return [];
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT value5 FROM {db_prefix}tp_variables
+		WHERE type = {string:type} AND value5 IN ({array_int:articles})',
+		['type' => 'art_not_approved', 'articles' => $articles]
+	);
+	$ids = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$ids[] = (int) $row['value5'];
+	}
+	$smcFunc['db_free_result']($request);
+
+	return $ids;
 }
 
 function tp_prepare_article_publications()
@@ -1139,7 +1182,7 @@ function articleUploadImage()
 
 function articleAjax()
 {
-	global $context, $boarddir, $boardurl, $smcFunc;
+	global $smcFunc;
 
 	$tpArticle = TPArticle::getInstance();
 
@@ -1176,56 +1219,12 @@ function articleAjax()
 	}
 	elseif (isset($_GET['catdelete'])) {
 		checksession('get');
-		$what = is_numeric($_GET['catdelete']) ? $_GET['catdelete'] : '0';
-		if ($what > 0) {
-			// first get info
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT id, value2 FROM {db_prefix}tp_variables
-				WHERE id = {int:varid} LIMIT 1',
-				['varid' => $what]
-			);
-			$row = $smcFunc['db_fetch_assoc']($request);
-			$smcFunc['db_free_result']($request);
-
-			$newcat = !empty($row['value2']) ? $row['value2'] : 0;
-
-			$smcFunc['db_query'](
-				'',
-				'
-				UPDATE {db_prefix}tp_variables
-				SET value2 = {string:val2}
-				WHERE value2 = {string:varid}',
-				[
-					'val2' => $newcat, 'varid' => $what
-				]
-			);
-
-			$smcFunc['db_query'](
-				'',
-				'
-				DELETE FROM {db_prefix}tp_variables
-				WHERE id = {int:varid}',
-				['varid' => $what]
-			);
-			$smcFunc['db_query'](
-				'',
-				'
-				UPDATE {db_prefix}tp_articles
-				SET category = {int:cat}
-				WHERE category = {int:catid}',
-				['cat' => $newcat, 'catid' => $what]
-			);
-			redirectexit('action=tpadmin;sa=categories');
-		}
-		else {
-			redirectexit('action=tpadmin;sa=categories');
-		}
+		tp_delete_article_category((int) TPUtil::filter('catdelete', 'get', 'int'));
+		redirectexit('action=tpadmin;sa=categories');
 	}
 	elseif (isset($_GET['artdelete'])) {
 		checksession('get');
-		$what = is_numeric($_GET['artdelete']) ? $_GET['artdelete'] : '0';
+		$what = (int) TPUtil::filter('artdelete', 'get', 'int');
 		if (empty($cu)) {
 			$cu = isset($_GET['cu']) && is_numeric($_GET['cu']) ? $_GET['cu'] : '';
 			if ($cu == -1) {
@@ -1246,23 +1245,100 @@ function articleAjax()
 					fatal_lang_error('no_access', false);
 				}
 			}
-			$smcFunc['db_query'](
-				'',
-				'
-				DELETE FROM {db_prefix}tp_articles
-				WHERE id = {int:artid}',
-				['artid' => $what]
-			);
-			$smcFunc['db_query'](
-				'',
-				'
-				DELETE FROM {db_prefix}tp_variables
-				WHERE value5 = {int:artid}',
-				['artid' => $what]
-			);
+			tp_delete_article($what);
 		}
 		redirectexit('action=tpadmin' . (!empty($cu) ? ';sa=articles;cu=' . $cu : '') . (isset($strays) ? ';sa=strays' . $cu : ';sa=articles'));
 	}
 
 	unset($tpArticle);
+}
+
+/**
+ * Delete only article categories and move their contents to the parent category.
+ */
+function tp_delete_article_category(int $category): void
+{
+	global $smcFunc, $txt;
+
+	if ($category < 1) {
+		return;
+	}
+
+	require_once SOURCEDIR . '/TPSubs.php';
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $category) {
+		// Validate and lock the category before moving any children or articles.
+		$request = $smcFunc['db_query']('', '
+			SELECT value2 FROM {db_prefix}tp_variables
+			WHERE id = {int:category} AND type = {string:type} LIMIT 1 FOR UPDATE',
+			['category' => $category, 'type' => 'category']
+		);
+		if ($request === false) {
+			return false;
+		}
+		$row = $smcFunc['db_fetch_assoc']($request);
+		$smcFunc['db_free_result']($request);
+		if (!$row) {
+			return true;
+		}
+
+		$parent = (int) $row['value2'] === $category ? 0 : (int) $row['value2'];
+		$params = ['category' => $category, 'category_text' => (string) $category, 'parent' => $parent, 'parent_text' => (string) $parent, 'type' => 'category'];
+
+		return $smcFunc['db_query']('', '
+				UPDATE {db_prefix}tp_variables
+				SET value2 = {string:parent_text}
+				WHERE value2 = {string:category_text} AND type = {string:type}', $params) !== false
+			&& $smcFunc['db_query']('', '
+				UPDATE {db_prefix}tp_articles
+				SET category = {int:parent}
+				WHERE category = {int:category}', $params) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_variables
+				WHERE id = {int:category} AND type = {string:type}', $params) !== false;
+	});
+
+	if (!$deleted) {
+		fatal_error($txt['tp-delete-failed'], false);
+	}
+}
+
+/**
+ * Remove an article and its explicitly associated records together.
+ */
+function tp_delete_article(int $article): void
+{
+	global $smcFunc, $txt;
+
+	if ($article < 1) {
+		return;
+	}
+
+	require_once SOURCEDIR . '/TPSubs.php';
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $article) {
+		$params = [
+			'article' => $article, 'comment_type' => 'article_comment', 'read_type' => 1,
+			'submission_type' => 'art_not_approved', 'editor_type' => 'editorchoice',
+		];
+
+		return $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_articles
+				WHERE id = {int:article}', $params) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_comments
+				WHERE item_id = {int:article} AND item_type = {string:comment_type}', $params) !== false
+			// The time at which each member last read the comments.
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_data
+				WHERE value = {int:article} AND type = {int:read_type}', $params) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_variables
+				WHERE (type = {string:submission_type} AND value5 = {int:article})
+					OR (type = {string:editor_type} AND subtype2 = {int:article})', $params) !== false;
+	});
+
+	if (!$deleted) {
+		fatal_error($txt['tp-delete-failed'], false);
+	}
+
+	TPArticle::clearFrontPageTheme();
 }
