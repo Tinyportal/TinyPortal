@@ -972,6 +972,21 @@ function tp_searchable_article_categories()
 	return $categories ?: [0];
 }
 
+function tp_format_filesize($bytes): string
+{
+	global $context, $txt;
+
+	$bytes = max(0, (int) $bytes);
+	switch ($context['TPortal']['dl_fileprefix'] ?? 'K') {
+		case 'M':
+			return round($bytes / 1048576, 2) . $txt['tp-mb'];
+		case 'G':
+			return round($bytes / 1073741824, 2) . $txt['tp-gb'];
+		default:
+			return ceil($bytes / 1024) . $txt['tp-kb'];
+	}
+}
+
 function tpsort($a, $b)
 {
 	return strnatcasecmp($b['timestamp'], $a['timestamp']);
