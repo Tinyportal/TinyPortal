@@ -1774,11 +1774,14 @@ function art_recentitems($max = 5, $type = 'date')
 {
 	global $smcFunc;
 
-	$now = time();
+	$now = forum_time();
 	$data = [];
-	$orderby = 'art.date';
+	$orderby = '';
 
-	if ($type == 'views') {
+	if ($type == 'date') {
+		$orderby = 'art.date';
+	}
+	elseif ($type == 'views') {
 		$orderby = 'art.views';
 	}
 	elseif ($type == 'comments') {
@@ -1791,12 +1794,10 @@ function art_recentitems($max = 5, $type = 'date')
 			SELECT art.id, art.date, art.subject, art.views, art.rating, art.comments
 			FROM {db_prefix}tp_articles as art
 			WHERE art.off = {int:off} and art.approved = {int:approved}
-			AND art.category > 0
-			AND art.category IN ({array_int:categories})
 			' . TPArticle::publicationFilter('art', $now) . '
 			ORDER BY {raw:orderby} DESC LIMIT {int:limit}',
 		[
-			'off' => 0, 'approved' => 1, 'orderby' => $orderby, 'limit' => $max, 'categories' => tp_searchable_article_categories(),
+			'off' => 0, 'approved' => 1, 'orderby' => $orderby, 'limit' => $max,
 		]
 	);
 
