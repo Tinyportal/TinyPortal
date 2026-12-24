@@ -2174,7 +2174,7 @@ function get_grps($save = true, $noposts = true)
 		'
         SELECT id_group as id_group, group_name as group_name, min_posts as min_posts
         FROM {db_prefix}membergroups
-        WHERE ' . ($noposts ? 'min_posts = -1 AND id_group > 1' : '1') . '
+        WHERE ' . ($noposts ? 'min_posts = -1 AND id_group > 1' : '1=1') . '
         ORDER BY id_group'
 	);
 
