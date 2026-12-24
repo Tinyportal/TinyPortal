@@ -1952,10 +1952,13 @@ function tpSetupUpshrinks()
 	global $context, $settings, $smcFunc;
 
 	$context['tp_panels'] = [];
-	if (isset($_COOKIE['tp_panels'])) {
+	if (is_string($_COOKIE['tp_panels'] ?? null)) {
 		$shrinks = explode(',', $_COOKIE['tp_panels']);
 		foreach ($shrinks as $sh => $val) {
-			$context['tp_panels'][] = $val;
+			// These end up in the script below, so only accept plain panel names.
+			if (preg_match('~^[A-Za-z0-9_-]+$~D', $val)) {
+				$context['tp_panels'][] = $val;
+			}
 		}
 	}
 
@@ -2061,7 +2064,7 @@ function tpSetupUpshrinks()
 	}
 	// get the cookie for upshrinks
 	$context['TPortal']['upshrinkblocks'] = [];
-	if (isset($_COOKIE['tp-upshrinks'])) {
+	if (is_string($_COOKIE['tp-upshrinks'] ?? null)) {
 		$shrinks = explode(',', $_COOKIE['tp-upshrinks']);
 		foreach ($shrinks as $sh => $val) {
 			$context['TPortal']['upshrinkblocks'][] = $val;
