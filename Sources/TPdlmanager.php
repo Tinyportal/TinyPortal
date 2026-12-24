@@ -919,7 +919,8 @@ function TPortalDLManager()
 			}
 		}
 		elseif ($isUploadPage) {
-			$context['TPortal']['dlitem'] = substr($context['TPortal']['dlsub'], 6);
+			$requestedCategory = filter_var(substr($context['TPortal']['dlsub'], 6), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+			$context['TPortal']['dlitem'] = in_array($requestedCategory, $uploadCategories, true) ? $requestedCategory : 0;
 			$context['TPortal']['dlaction'] = 'upload';
 			$draft = $context['TPortal']['dl_upload_draft'] ?? [];
 			$ftp = $draft['tp-dlupload_ftpstray'] ?? $_GET['ftp'] ?? '';
@@ -1313,6 +1314,9 @@ function TPortalDLManager()
 		}
 
 		$currentcat = (int) $context['TPortal']['dlcat'];
+		if ($currentcat > 0 && isset($context['TPortal']['cats'][$currentcat])) {
+			$context['TPortal']['dl_upload_category'] = $currentcat;
+		}
 		$catparent = 0;
 		$currentname = '';
 		//fetch all  categories and its childs
@@ -2193,7 +2197,6 @@ function TPdownloadme()
 				}
 				header('Expires: ' . gmdate('D, d M Y H:i:s', time() + 525600 * 60) . ' GMT');
 				header('Last-Modified: ' . gmdate('D, d M Y H:i:s', filemtime($filename)) . ' GMT');
-				header('Accept-Ranges: bytes');
 				header('Set-Cookie:');
 				header('Connection: close');
 				header('Content-Disposition: attachment; filename="' . $newname . '"');
@@ -3430,6 +3433,7 @@ function TPortalDLAdmin()
 		$catparent = abs((int) $row['parent']);
 		$catname = $row['name'];
 		$context['TPortal']['dl_admin_category_name'] = $catname;
+		$uploadCategory = $cat;
 		// Fetch files in the chosen order, using the ID to break ties.
 		$request = $smcFunc['db_query'](
 			'',
@@ -3803,7 +3807,7 @@ function TPortalDLAdmin()
 			],
 			'upload' => [
 				'text' => 'tp-upload',
-				'url' => $scripturl . '?action=tportal;sa=download;dl=upload',
+				'url' => $scripturl . '?action=tportal;sa=download;dl=upload' . ($uploadCategory ?? ''),
 				'active' => $context['TPortal']['dlsub'] == 'upload',
 			],
 			'ftp' => [

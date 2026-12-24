@@ -1410,51 +1410,97 @@ function category_col2($render = true)
 	return category_col('col2', false, $render);
 }
 
+// Feed sources and article links must be absolute HTTP(S) URLs.
+function tp_feed_url(string $url): string
+{
+	$url = trim($url);
+	return preg_match('~^https?://~i', $url) && filter_var($url, FILTER_VALIDATE_URL) ? $url : '';
+}
+
 function TPparseRSS($override = '', $encoding = 0)
 {
-	global $context, $smcFunc, $sourcedir;
+	global $context, $modSettings;
 
-	// Initialise the number of RSS Feeds to show
-	$numShown = 0;
-
-	$backend = isset($context['TPortal']['rss']) ? $context['TPortal']['rss'] : '';
-	if ($override != '') {
-		$backend = $override;
+	$limit = (int) ($context['TPortal']['rssmaxshown'] ?? 20);
+	$source = $override !== '' ? $override : ($context['TPortal']['rss'] ?? '');
+	$url = is_string($source) ? tp_feed_url($source) : '';
+	if ($limit < 1 || $url === '' || !function_exists('simplexml_load_string')) {
+		return;
 	}
 
-	require_once $sourcedir . '/Subs-Package.php';
-	$data = fetch_web_data($backend);
-	$xml = simplexml_load_string($data);
+	// Cache the feed, not the output. Blocks sharing a feed can have different limits.
+	$cache = !empty($modSettings['cache_enable']);
+	$key = 'tpRSS_' . md5($url);
+	$data = $cache ? cache_get_data($key, 900) : null;
+	$fetch = !is_string($data);
+	if ($fetch) {
+		$data = (string) fetch_web_data($url);
+	}
 
-	if ($xml !== false) {
-		switch (strtolower($xml->getName())) {
-			case 'rss':
-				foreach ($xml->channel->item as $v) {
-					if ($numShown++ >= $context['TPortal']['rssmaxshown']) {
-						break;
-					}
-
-					printf("<div class=\"tp_rss_title%s\"><a target='_blank' href='%s'>%s</a></div>", $context['TPortal']['rss_notitles'] ? '_normal' : '', trim($v->link), $smcFunc['htmlspecialchars'](trim($v->title), ENT_QUOTES));
-
-					if (!$context['TPortal']['rss_notitles']) {
-						printf('<div class="tp_rss_date">%s</div><div class="tp_rss_body">%s</div>', $v->pubDate, $v->description);
-					}
-				}
-				break;
-			case 'feed':
-				foreach ($xml->entry as $v) {
-					if ($numShown++ >= $context['TPortal']['rssmaxshown']) {
-						break;
-					}
-
-					printf("<div class=\"tp_rss_title%s\"><a target='_blank' href='%s'>%s</a></div>", $context['TPortal']['rss_notitles'] ? '_normal' : '', trim($v->link['href']), $smcFunc['htmlspecialchars'](trim($v->title), ENT_QUOTES));
-
-					if (!$context['TPortal']['rss_notitles']) {
-						printf('<div class="tp_rss_date">%s</div><div class="tp_rss_body">%s</div>', isset($v->issued) ? $v->issued : $v->published, $v->summary);
-					}
-				}
-				break;
+	$xml = false;
+	if ($data !== '' && stripos($data, '<!DOCTYPE') === false) {
+		$previous = libxml_use_internal_errors(true);
+		try {
+			$xml = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA);
 		}
+		finally {
+			libxml_clear_errors();
+			libxml_use_internal_errors($previous);
+		}
+	}
+
+	if ($cache && $fetch) {
+		cache_put_data($key, $xml === false ? '' : $data, $xml === false ? 120 : 900);
+	}
+	if ($xml === false) {
+		return;
+	}
+
+	$format = strtolower($xml->getName());
+	if ($format === 'rss') {
+		$entries = $xml->channel->item ?? [];
+	}
+	elseif ($format === 'feed') {
+		$entries = $xml->entry ?? [];
+	}
+	else {
+		return;
+	}
+
+	$items = [];
+	foreach ($entries as $entry) {
+		if ($format === 'rss') {
+			$link = (string) $entry->link;
+			$date = (string) $entry->pubDate;
+			$body = (string) $entry->description;
+		}
+		else {
+			$link = '';
+			foreach ($entry->link as $candidate) {
+				if (!isset($candidate['rel']) || (string) $candidate['rel'] === 'alternate') {
+					$link = (string) $candidate['href'];
+					break;
+				}
+			}
+			$date = (string) ($entry->issued ?? $entry->published ?? $entry->updated ?? '');
+			$body = (string) ($entry->summary ?? $entry->content ?? '');
+		}
+		$items[] = [
+			'title' => trim((string) $entry->title),
+			'link' => tp_feed_url($link),
+			'date' => $date,
+			'body' => trim(strip_tags($body)),
+		];
+		if (count($items) >= $limit) {
+			break;
+		}
+	}
+
+	if ($items) {
+		if (!function_exists('template_tp_rss_items')) {
+			loadTemplate('TPsubs');
+		}
+		template_tp_rss_items($items);
 	}
 }
 

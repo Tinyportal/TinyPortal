@@ -987,7 +987,35 @@ function TPortal_rss()
 {
 	global $context;
 
-	echo '<div style="' , !empty($context['TPortal']['rsswidth']) ? 'max-width: ' . $context['TPortal']['rsswidth'] . ';' : '' , '" class="tp_rssfunction middletext">' , TPparseRSS('', $context['TPortal']['rss_utf8']) , '</div>';
+	$width = (string) ($context['TPortal']['rsswidth'] ?? '');
+	$style = $width !== '' ? 'max-width: ' . htmlspecialchars($width, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ';' : '';
+	echo '<div style="', $style, '" class="tp_rssfunction middletext">';
+	TPparseRSS('', $context['TPortal']['rss_utf8'] ?? 0);
+	echo '</div>';
+}
+
+function template_tp_rss_items(array $items)
+{
+	global $context;
+
+	$escape = static function (string $text): string {
+		return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+	};
+	$titlesOnly = !empty($context['TPortal']['rss_notitles']);
+	foreach ($items as $item) {
+		echo '<div class="tp_rss_title', $titlesOnly ? '_normal' : '', '">';
+		if ($item['link'] !== '') {
+			echo '<a target="_blank" rel="noopener noreferrer" href="', $escape($item['link']), '">', $escape($item['title']), '</a>';
+		}
+		else {
+			echo $escape($item['title']);
+		}
+		echo '</div>';
+		if (!$titlesOnly) {
+			echo '<div class="tp_rss_date">', $escape($item['date']), '</div>
+				<div class="tp_rss_body">', $escape($item['body']), '</div>';
+		}
+	}
 }
 
 // blocktype 16: sitemap

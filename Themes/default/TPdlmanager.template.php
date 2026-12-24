@@ -39,7 +39,7 @@ function template_main()
 
 	$dlbuttons = [
 		'frontdl' => ['text' => 'tp-dlfiles', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl'],
-		'upload' => ['text' => 'tp-upload', 'test' => 'can_tp_dlupload', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=upload'],
+		'upload' => ['text' => 'tp-upload', 'test' => 'can_tp_dlupload', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=upload' . ($context['TPortal']['dl_upload_category'] ?? '')],
 		'search' => ['text' => 'tp-search', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=search'],
 		'stats' => ['text' => 'tp-stats', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=stats'],
 	];
