@@ -1189,38 +1189,32 @@ class Integrate
 		}
 		// are we on frontpage? and it shows fetured article?
 		elseif (!isset($_GET['page']) && !isset($_GET['action']) && !isset($_GET['board']) && !isset($_GET['topic'])) {
-			if (($theme = cache_get_data('tpFrontTheme', 120)) == null) {
-				// fetch the custom theme if any
+			if (($theme = cache_get_data('tpFrontTheme', 120)) === null) {
+				$theme = 0;
+				// Only a frontpage showing the featured article inherits its theme.
 				$request = $dB->db_query(
 					'',
 					'
-                        SELECT COUNT(*) FROM {db_prefix}tp_settings
-                        WHERE name = {string:name}
-                        AND value = {string:value}',
+                        SELECT art.id_theme
+                        FROM {db_prefix}tp_articles AS art
+                        INNER JOIN {db_prefix}tp_settings AS front ON (front.name = {string:name} AND front.value = {string:value})
+                        WHERE art.featured = 1 AND art.off = 0 AND art.approved = 1
+                        LIMIT 1',
 					['name' => 'front_type', 'value' => 'single_page']
 				);
 				if ($dB->db_num_rows($request) > 0) {
-					$dB->db_free_result($request);
-					$request = $dB->db_query(
-						'',
-						'
-                        SELECT art.id_theme
-                        FROM {db_prefix}tp_articles AS art
-                        WHERE featured = 1'
-					);
-					if ($dB->db_num_rows($request) > 0) {
-						$theme = $dB->db_fetch_row($request)[0];
-						$dB->db_free_result($request);
-					}
+					$theme = $dB->db_fetch_row($request)[0];
 				}
+				$dB->db_free_result($request);
 				if (!empty($modSettings['cache_enable'])) {
-					cache_put_data('tpFrontTheme', $theme, 120);
+					cache_put_data('tpFrontTheme', (int) $theme ?: 'none', 120);
 				}
 			}
 		}
 		// how about dlmanager, any custom theme there?
 		elseif (($_GET['action'] ?? '') === 'tportal' && (($_GET['sa'] ?? '') === 'download' || isset($_GET['dl']))) {
-			if (($theme = cache_get_data('tpDLTheme', 120)) == null) {
+			if (($theme = cache_get_data('tpDLTheme', 120)) === null) {
+				$theme = 0;
 				// fetch the custom theme if any
 				$request = $dB->db_query(
 					'',
@@ -1231,14 +1225,15 @@ class Integrate
 				);
 				if ($dB->db_num_rows($request) > 0) {
 					$theme = $dB->db_fetch_row($request)[0];
-					$dB->db_free_result($request);
 				}
+				$dB->db_free_result($request);
 				if (!empty($modSettings['cache_enable'])) {
-					cache_put_data('tpDLTheme', $theme, 120);
+					cache_put_data('tpDLTheme', (int) $theme ?: 'none', 120);
 				}
 			}
 		}
 
+		// Convert the cached "none" sentinel to zero before applying a custom theme.
 		$theme = (int) $theme;
 		if ($theme != $id_theme && $theme > 0) {
 			$id_theme = $theme;
