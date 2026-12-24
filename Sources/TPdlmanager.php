@@ -168,6 +168,38 @@ function TPdlmanager_init()
 	}
 }
 
+// Download visibility also covers additional files, which inherit their main item's category.
+function TPdlViewableItem(int $id): ?array
+{
+	global $smcFunc;
+
+	if ($id < 1) {
+		return null;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT dl.*, cat.access AS category_access
+		FROM {db_prefix}tp_dlmanager AS dl
+		LEFT JOIN {db_prefix}tp_dlmanager AS main ON (main.id = dl.subitem AND main.type = {string:item} AND main.subitem = 0)
+		LEFT JOIN {db_prefix}tp_dlmanager AS cat ON (cat.type = {string:category}
+			AND cat.id = CASE WHEN dl.subitem > 0 THEN main.category ELSE dl.category END)
+		WHERE dl.id = {int:id} AND dl.type = {string:item}
+		LIMIT 1',
+		['id' => $id, 'item' => 'dlitem', 'category' => 'dlcat']
+	);
+	if ($request === false) {
+		return null;
+	}
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	if (!$row || allowedTo('tp_dlmanager')) {
+		return $row ?: null;
+	}
+
+	return $row['category'] >= 0 && $row['category_access'] !== null && get_perm((string) $row['category_access'], 'tp_dlmanager') ? $row : null;
+}
+
 /**
  * Resolve an existing regular file within a configured storage directory.
  */
@@ -737,15 +769,20 @@ function TPortalDLManager()
 				$request = $smcFunc['db_query'](
 					'',
 					'
-						SELECT category, subitem
+						SELECT category, subitem, author_id
 						FROM {db_prefix}tp_dlmanager
 						WHERE id = {int:dl} AND type = {string:type} LIMIT 1',
 					['dl' => $item, 'type' => 'dlitem']
 				);
 				if ($smcFunc['db_num_rows']($request) > 0) {
 					$row = $smcFunc['db_fetch_assoc']($request);
-					$context['TPortal']['dlcat'] = $row['category'];
+					$context['TPortal']['dlcat'] = abs((int) $row['category']);
 					$smcFunc['db_free_result']($request);
+					// Members can preview their own pending upload; everyone else needs ordinary access.
+					$ownPending = $row['category'] < 0 && $context['user']['is_logged'] && $row['author_id'] == $context['user']['id'];
+					if (!$ownPending && TPdlViewableItem((int) $item) === null) {
+						redirectexit($context['user']['is_guest'] ? 'action=login' : 'action=tportal;sa=download;dl');
+					}
 					// check that it is indeed a main item, if not: redirect to the main one.
 					if ($row['subitem'] > 0) {
 						redirectexit('action=tportal;sa=download;dl=item' . $row['subitem']);
@@ -813,8 +850,8 @@ function TPortalDLManager()
 				'',
 				'
 				SELECT id FROM {db_prefix}tp_dlmanager
-				WHERE link = {string:link} LIMIT 1',
-				['link' => $what]
+				WHERE link = {string:link} AND type = {string:type} LIMIT 1',
+				['link' => $what, 'type' => 'dlcat']
 			);
 			if (isset($request) && $smcFunc['db_num_rows']($request) > 0) {
 				$row = $smcFunc['db_fetch_assoc']($request);
@@ -1160,7 +1197,7 @@ function TPortalDLManager()
 				}
 
 				if ($context['user']['is_logged']) {
-					$can_rate = in_array($context['user']['id'], explode(',', $row['voters'])) ? false : true;
+					$can_rate = $row['category'] > 0 && !in_array($context['user']['id'], explode(',', (string) $row['voters']));
 				}
 				else {
 					$can_rate = false;
@@ -1539,6 +1576,7 @@ function TPortalDLManager()
 		$context['TPortal']['dlcats'] = [];
 		$catname = '';
 		$catdesc = '';
+		$catparent = 0;
 
 		$request = $smcFunc['db_query'](
 			'',
@@ -1604,7 +1642,7 @@ function TPortalDLManager()
 		}
 
 		// fetch the item data
-		$item = $context['TPortal']['item'] = $item;
+		$item = (int) $context['TPortal']['item'];
 		$context['TPortal']['dlitem'] = [];
 		$request = $smcFunc['db_query'](
 			'',
@@ -1628,7 +1666,7 @@ function TPortalDLManager()
 					SELECT id, name, file, downloads, filesize, created, views
 					FROM {db_prefix}tp_dlmanager
 					WHERE type = {string:type}
-					AND subitem = {int:sub}
+					AND subitem = {int:sub}' . (allowedTo('tp_dlmanager') ? '' : ' AND category >= 0') . '
 					ORDER BY id DESC',
 					['type' => 'dlitem', 'sub' => $subitem]
 				);
@@ -1700,7 +1738,7 @@ function TPortalDLManager()
 				}
 
 				if ($context['user']['is_logged']) {
-					$can_rate = in_array($context['user']['id'], explode(',', $row['voters'])) ? false : true;
+					$can_rate = $row['category'] > 0 && !in_array($context['user']['id'], explode(',', (string) $row['voters']));
 				}
 				else {
 					$can_rate = false;
@@ -1731,7 +1769,7 @@ function TPortalDLManager()
 					'can_rate' => $can_rate,
 				];
 				$author = $row['author_id'];
-				$parent_cat = $row['category'];
+				$parent_cat = abs((int) $row['category']);
 				$views = $row['views'];
 				$itemname = htmlspecialchars((string) $row['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 				$itemid = $row['id'];
@@ -1794,6 +1832,10 @@ function TPortalDLManager()
 		}
 	}
 	elseif ($context['TPortal']['dlaction'] == 'get') {
+		// A preview of a pending upload does not grant permission to download its file.
+		if (TPdlViewableItem((int) $context['TPortal']['dlitem']) === null) {
+			redirectexit($context['user']['is_guest'] ? 'action=login' : 'action=tportal;sa=download;dl');
+		}
 		TPdownloadme();
 	}
 	elseif ($context['TPortal']['dlaction'] == 'stats') {
