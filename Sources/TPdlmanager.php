@@ -1213,7 +1213,9 @@ function TPortalDLManager()
 			$context['TPortal']['dlsort_way'] = $dlsort_way = 'desc';
 		}
 
-		$currentcat = $context['TPortal']['dlcat'];
+		$currentcat = (int) $context['TPortal']['dlcat'];
+		$catparent = 0;
+		$currentname = '';
 		//fetch all  categories and its childs
 		$context['TPortal']['dlcats'] = [];
 		$context['TPortal']['dlcatchilds'] = [];
@@ -1290,8 +1292,8 @@ function TPortalDLManager()
 			'
 			SELECT parent, access, name
 			FROM {db_prefix}tp_dlmanager
-			WHERE id = {int:cat}',
-			['cat' => $currentcat]
+			WHERE id = {int:cat} AND type = {string:type}',
+			['cat' => $currentcat, 'type' => 'dlcat']
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
@@ -1365,13 +1367,6 @@ function TPortalDLManager()
 
 		// get any items in the category
 		$context['TPortal']['dlitem'] = [];
-		$start = 0;
-		if (isset($_GET['p']) && !is_numeric($_GET['p'])) {
-			fatal_error($txt['tp-dlnoninteger'],false);
-		}
-		elseif (isset($_GET['p']) && is_numeric($_GET['p'])) {
-			$start = $_GET['p'];
-		}
 		$downloads_per_page = 10;
 
 		// get total count
@@ -1385,7 +1380,14 @@ function TPortalDLManager()
 			['type' => 'dlitem', 'cat' => $currentcat, 'sub' => 0]
 		);
 		$row = $smcFunc['db_fetch_row']($request);
-		$rows2 = $row[0];
+		$rows2 = (int) $row[0];
+		$smcFunc['db_free_result']($request);
+
+		// Correct the offset before it is passed to the database.
+		$start = max(0, (int) ($context['TPortal']['mystart'] ?? 0));
+		$currsorting = ';dlsort=' . $dlsort . ';' . $dlsort_way;
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=download;dl=cat' . $currentcat . $currsorting, $start, $rows2, $downloads_per_page);
+		$context['TPortal']['mystart'] = $start;
 
 		$request = $smcFunc['db_query'](
 			'',
@@ -1469,21 +1471,6 @@ function TPortalDLManager()
 			}
 			$smcFunc['db_free_result']($request);
 		}
-		if (isset($context['TPortal']['mystart'])) {
-			$mystart = $context['TPortal']['mystart'];
-		}
-
-		$currsorting = '';
-		if (!empty($dlsort)) {
-			$currsorting .= ';dlsort=' . $dlsort;
-		}
-		if (!empty($dlsort_way)) {
-			$currsorting .= ';' . $dlsort_way;
-		}
-
-		// construct a pageindex
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=tportal;sa=download;dl=cat' . $currentcat . $currsorting, $mystart, $rows2, $downloads_per_page);
-
 		// check backwards for parents
 		$done = 0;
 		$context['TPortal']['parents'] = [];
