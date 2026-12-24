@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -1814,7 +1814,7 @@ function do_postchecks()
 			$w = [];
 			$ssi = [];
 			$checkboxes = [];
-			$default_image_upload_path = $boarddir . "/tp-images/";
+
 			$panelTab = null;
 			$panelFields = [];
 			$canManagePathsAndTemplates = allowedTo('admin_forum');
@@ -1915,9 +1915,12 @@ function do_postchecks()
 					continue;
 				}
 				elseif ($where === 'image_upload_path') {
-					$destination = $value === '' ? $default_image_upload_path : $value;
+					$current = $context['TPortal'][$where] ?? '';
+					if ($value !== '' && $value === $current) {
+						continue;
+					}
 					try {
-						$updateArray[$where] = TPAdmin::copyImageDirectory($boarddir, $context['TPortal'][$where], $destination);
+						$updateArray[$where] = TPAdmin::copyImageDirectory($boarddir, $current, $value);
 					}
 					catch (RuntimeException $e) {
 						fatal_lang_error('tp-imageuploadpath-failed', false);

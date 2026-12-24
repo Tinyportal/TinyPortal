@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -28,18 +28,20 @@ class Admin extends Base
 
 	public static function copyImageDirectory(string $boardDir, string $source, string $destination): string
 	{
-		if (preg_match('/[\x00-\x1f\x7f]/', $source . $destination)) {
-			throw new \RuntimeException('Invalid image directory');
+		$reset = $destination === '';
+		if ($reset) {
+			$destination = $boardDir . '/tp-images/';
 		}
-		$source = realpath($source);
+
 		$board = realpath($boardDir);
 		$destination = rtrim(str_replace('\\', '/', $destination), '/');
-		if ($source === false || $board === false || !is_dir($source)
+		if ($board === false || preg_match('/[\x00-\x1f\x7f]/', $destination)
 			|| !preg_match('~^(?:[A-Za-z]:)?/[^:]+$~D', $destination)
 			|| preg_match('~(?:^|/)(?:\.{1,2}|[^/]*[. ])(?:/|$)~', $destination)) {
 			throw new \RuntimeException('Invalid image directory');
 		}
 
+		$source = $source === '' || preg_match('/[\x00-\x1f\x7f]/', $source) ? false : @realpath($source);
 		$parent = realpath(dirname($destination));
 		if ($parent === false || !is_dir($parent)) {
 			throw new \RuntimeException('Image directory parent is unavailable');
@@ -51,13 +53,21 @@ class Admin extends Base
 			return DIRECTORY_SEPARATOR === '\\' ? strtolower($path) : $path;
 		};
 		$boardPath = rtrim($normalize($board), '/') . '/';
-		$sourcePath = $normalize($source) . '/';
+		$sourcePath = $source === false ? '' : $normalize($source) . '/';
 		$targetPath = $normalize($target) . '/';
-		if (strpos($sourcePath, $boardPath) !== 0 || $sourcePath === $boardPath
-			|| strpos($targetPath, $boardPath) !== 0 || $targetPath === $boardPath
-			|| is_link($target)) {
+		if (strpos($targetPath, $boardPath) !== 0 || $targetPath === $boardPath || is_link($target)) {
 			throw new \RuntimeException('Image directory must be inside the forum directory');
 		}
+
+		if (strpos($sourcePath, $boardPath) !== 0 || $sourcePath === $boardPath || !is_dir($source)) {
+			// A moved forum can still point to the old installation. Never copy from it.
+			if ($reset && is_dir($target) && ($resolved = realpath($target)) !== false
+				&& $normalize($resolved) . '/' === $targetPath) {
+				return str_replace('\\', '/', $destination) . '/';
+			}
+			throw new \RuntimeException('Invalid source image directory');
+		}
+
 		if ($sourcePath === $targetPath) {
 			return str_replace('\\', '/', $source) . '/';
 		}
