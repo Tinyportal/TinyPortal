@@ -924,6 +924,38 @@ function tp_menu_item_navigation(array $item): array
 	];
 }
 
+function tp_copy_category(int $category, bool $asChild): void
+{
+	global $smcFunc, $txt;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT * FROM {db_prefix}tp_variables
+		WHERE id = {int:id} AND type = {string:type} LIMIT 1',
+		['id' => $category, 'type' => 'category']
+	);
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+	if (!$row) {
+		return;
+	}
+
+	$smcFunc['db_insert'](
+		'INSERT',
+		'{db_prefix}tp_variables',
+		[
+			'value1' => 'string', 'value2' => 'string', 'value3' => 'string', 'type' => 'string', 'value4' => 'string', 'value5' => 'int',
+			'subtype' => 'string', 'value7' => 'string', 'value8' => 'string', 'subtype2' => 'int', 'value9' => 'string',
+		],
+		[
+			$row['value1'] . $txt['tp-copystring'], (string) ($asChild ? $category : (int) $row['value2']), (string) $row['value3'], 'category',
+			(string) $row['value4'], (int) $row['value5'], (string) $row['subtype'], (string) $row['value7'],
+			// A short name is part of the address. A copy must have its own unique address.
+			'', (int) $row['subtype2'], (string) $row['value9'],
+		],
+		['id']
+	);
+}
+
 function do_articles()
 {
 	global $context, $txt, $settings, $boardurl, $scripturl, $smcFunc;
@@ -1025,94 +1057,9 @@ function do_articles()
 		// first check if we simply want to copy or set as child
 		if (isset($_GET['cu']) && is_numeric($_GET['cu'])) {
 			$ccat = $_GET['cu'];
-			if (isset($_GET['copy'])) {
+			if (isset($_GET['copy']) || isset($_GET['child'])) {
 				checkSession('get');
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT * FROM {db_prefix}tp_variables
-					WHERE id = {int:varid}',
-					['varid' => $ccat]
-				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_assoc']($request);
-					$row['value1'] .= $txt['tp-copystring'];
-					$smcFunc['db_free_result']($request);
-					$smcFunc['db_insert'](
-						'insert',
-						'{db_prefix}tp_variables',
-						[
-							'value1' => 'string',
-							'value2' => 'string',
-							'value3' => 'string',
-							'type' => 'string',
-							'value4' => 'string',
-							'value5' => 'int',
-							'subtype' => 'string',
-							'value7' => 'string',
-							'value8' => 'string',
-							'subtype2' => 'int'
-						],
-						[
-							(isset($row['value1']) ? $row['value1'] : ''),
-							(isset($row['id']) ? $row['id'] : ''),
-							(isset($row['value3']) ? $row['value3'] : ''),
-							(isset($row['type']) ? $row['type'] : ''),
-							(isset($row['value4']) ? $row['value4'] : ''),
-							(isset($row['value5']) ? $row['value5'] : ''),
-							(isset($row['subtype']) ? $row['subtype'] : ''),
-							(isset($row['value7']) ? $row['value7'] : ''),
-							(isset($row['value8']) ? $row['value8'] : ''),
-							(isset($row['subtype2']) ? $row['subtype2'] : '')
-						],
-						['id']
-					);
-				}
-				redirectexit('action=tpadmin;sa=categories');
-			}
-			elseif (isset($_GET['child'])) {
-				checkSession('get');
-				$request = $smcFunc['db_query'](
-					'',
-					'
-					SELECT * FROM {db_prefix}tp_variables
-					WHERE id = {int:varid}',
-					['varid' => $ccat]
-				);
-				if ($smcFunc['db_num_rows']($request) > 0) {
-					$row = $smcFunc['db_fetch_assoc']($request);
-					$row['value1'] .= $txt['tp-copystring'];
-					$smcFunc['db_free_result']($request);
-					$smcFunc['db_insert'](
-						'INSERT',
-						'{db_prefix}tp_variables',
-						[
-							'value1' => 'string',
-							'value2' => 'string',
-							'value3' => 'string',
-							'type' => 'string',
-							'value4' => 'string',
-							'value5' => 'int',
-							'subtype' => 'string',
-							'value7' => 'string',
-							'value8' => 'string',
-							'subtype2' => 'int'
-						],
-						[
-							(isset($row['value1']) ? $row['value1'] : ''),
-							(isset($row['id']) ? $row['id'] : ''),
-							(isset($row['value3']) ? $row['value3'] : ''),
-							(isset($row['type']) ? $row['type'] : ''),
-							(isset($row['value4']) ? $row['value4'] : ''),
-							(isset($row['value5']) ? $row['value5'] : ''),
-							(isset($row['subtype']) ? $row['subtype'] : ''),
-							(isset($row['value7']) ? $row['value7'] : ''),
-							(isset($row['value8']) ? $row['value8'] : ''),
-							(isset($row['subtype2']) ? $row['subtype2'] : '')
-						],
-						['id']
-					);
-				}
+				tp_copy_category((int) $ccat, isset($_GET['child']));
 				redirectexit('action=tpadmin;sa=categories');
 			}
 			// guess we only want the category then
