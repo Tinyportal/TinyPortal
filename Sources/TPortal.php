@@ -1071,6 +1071,8 @@ function doTPfrontpage()
 					$row = TPArticle::withDisplayTitle($row);
 					// expand the vislaoptions
 					$row['visual_options'] = explode(',', $row['options']);
+					// Add the rating together for render_rating(), which calculates the average.
+					$row['rating'] = empty($row['rating']) ? 0 : array_sum(explode(',', $row['rating']));
 
 					$row['avatar'] = set_avatar_data(
 						[
@@ -1097,6 +1099,23 @@ function doTPfrontpage()
 			}
 		break;
 	case 'single_page':
+		// Allow uncategorised single-page articles, but require category access otherwise.
+		$artgroups = '';
+		$params = ['category_type' => 'category'];
+		if (!$context['user']['is_admin']) {
+			$groups = [];
+			foreach (array_values($user_info['groups'] ?? []) as $key => $group) {
+				$param = 'single_page_group_' . $key;
+				$params[$param] = (string) $group;
+				$groups[] = TP_PGSQL
+					? '{string:' . $param . '} = ANY (string_to_array(var.value3, {string:group_separator}))'
+					: 'FIND_IN_SET({string:' . $param . '}, var.value3)';
+			}
+			if (TP_PGSQL && $groups) {
+				$params['group_separator'] = ',';
+			}
+			$artgroups = 'AND (art.category = 0' . ($groups ? ' OR (var.id IS NOT NULL AND (' . implode(' OR ', $groups) . '))' : '') . ')';
+		}
 		$request = $smcFunc['db_query'](
 			'',
 			'
@@ -1108,14 +1127,16 @@ function doTPfrontpage()
 				COALESCE(mem.real_name, art.author) as real_name, mem.avatar, mem.posts, mem.date_registered as date_registered,mem.last_login as last_login,
 				COALESCE(a.id_attach, 0) AS id_attach, a.filename, a.attachment_type as attachment_type, mem.email_address AS email_address
 			FROM {db_prefix}tp_articles AS art
-			LEFT JOIN {db_prefix}tp_variables AS var ON(var.id = art.category)
+			LEFT JOIN {db_prefix}tp_variables AS var ON (var.id = art.category AND var.type = {string:category_type})
 			LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
 			LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type!=3)
 			WHERE art.off = 0
+			' . $artgroups . '
 			' . TPArticle::publicationFilter('art', $now) . '
 			AND art.featured = 1
 			AND art.approved = 1
-			LIMIT 1'
+			LIMIT 1',
+			$params
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			$context['TPortal']['category'] = [
@@ -1132,6 +1153,8 @@ function doTPfrontpage()
 			$row = TPArticle::withDisplayTitle($row);
 			// expand the vislaoptions
 			$row['visual_options'] = explode(',', $row['options']);
+			// Add the rating together for render_rating(), which calculates the average.
+			$row['rating'] = empty($row['rating']) ? 0 : array_sum(explode(',', $row['rating']));
 
 			$row['avatar'] = set_avatar_data(
 				[
@@ -1151,49 +1174,40 @@ function doTPfrontpage()
 	case 'forum_only':
 	// Promoted topics only
 	case 'forum_selected':
-		$totalmax = 200;
-
 		loadLanguage('Stats');
 
-		// Find the post ids.
+		// Only fetch the posts for this page. Loading and parsing them is the expensive part.
 		if ($context['TPortal']['front_type'] == 'forum_only') {
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT t.id_first_msg AS id_first_message
-				FROM {db_prefix}topics AS t
-                INNER JOIN {db_prefix}boards AS b
-                    ON t.id_board = b.id_board
-				WHERE t.id_board IN ({array_int:boards})
-				' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '') . '
-				ORDER BY t.id_first_msg DESC
-			    LIMIT {int:max} OFFSET {int:offset}',
-				[
-					'boards' => TPUtil::positiveIds($context['TPortal']['SSI_board']) ?: [0],
-					'max' => $totalmax,
-					'offset' => $start,
-				]
-			);
+			$where = 't.id_board IN ({array_int:ids})';
+			$ids = TPUtil::positiveIds($context['TPortal']['SSI_board']);
 		}
 		else {
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT t.id_first_msg AS id_first_message
-				FROM {db_prefix}topics AS t
-                INNER JOIN {db_prefix}boards AS b
-                    ON t.id_board = b.id_board
-				WHERE t.id_topic IN ({array_int:topics})
-				' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '') . '
-				ORDER BY t.id_first_msg DESC
-			    LIMIT {int:max} OFFSET {int:offset}',
-				[
-					'topics' => TPUtil::positiveIds($context['TPortal']['frontpage_topics']) ?: [0],
-					'max' => $totalmax,
-					'offset' => $start,
-				]
-			);
+			$where = 't.id_topic IN ({array_int:ids})';
+			$ids = TPUtil::positiveIds($context['TPortal']['frontpage_topics']);
 		}
+		$query = '
+			FROM {db_prefix}topics AS t
+			INNER JOIN {db_prefix}boards AS b
+				ON t.id_board = b.id_board
+			WHERE ' . $where . '
+			AND t.approved = 1
+			' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '');
+
+		$request = $smcFunc['db_query']('', 'SELECT COUNT(*)' . $query, ['ids' => $ids ?: [0]]);
+		$postsTotal = (int) $smcFunc['db_fetch_row']($request)[0];
+		$smcFunc['db_free_result']($request);
+
+		// make the pageindex! This also corrects the start value.
+		$max = max(1, (int) $max);
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, $postsTotal, $max);
+
+		$request = $smcFunc['db_query'](
+			'',
+			'SELECT t.id_first_msg AS id_first_message' . $query . '
+			ORDER BY t.id_first_msg DESC
+			LIMIT {int:max} OFFSET {int:offset}',
+			['ids' => $ids ?: [0], 'max' => $max, 'offset' => $start]
+		);
 
 		$posts = [];
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
@@ -1201,15 +1215,8 @@ function doTPfrontpage()
 		}
 		$smcFunc['db_free_result']($request);
 
-		if (empty($posts)) {
-			return [];
-		}
-
 		$tpArticle = TPArticle::getInstance();
 		$posts = $tpArticle->getForumPosts($posts);
-
-		// make the pageindex!
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, $start + count($posts), $max);
 
 		if (count($posts) > 0) {
 			$total = min(count($posts), $max);
@@ -1292,6 +1299,7 @@ function doTPfrontpage()
                 INNER JOIN {db_prefix}messages AS m
 					ON t.id_first_msg = m.id_msg
 				WHERE t.id_board IN ({array_int:boards})
+				AND t.approved = 1
 				' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '') . '
 				ORDER BY date DESC
 				LIMIT {int:max}',
@@ -1311,6 +1319,7 @@ function doTPfrontpage()
                 INNER JOIN {db_prefix}messages AS m
 					ON t.id_first_msg = m.id_msg
 				WHERE t.id_topic IN ({array_int:topics})
+				AND t.approved = 1
 				' . ($context['TPortal']['allow_guestnews'] == 0 ? 'AND {query_see_board}' : '') . '
 				ORDER BY date DESC',
 				['topics' => TPUtil::positiveIds($context['TPortal']['frontpage_topics']) ?: [0]]
