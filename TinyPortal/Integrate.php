@@ -806,8 +806,8 @@ class Integrate
 					'function' => 'tp_download',
 					'icon' => 'menu_tpdownload',
 					'permission' => [
-						'own' => 'profile_view_own' && !empty($context['TPortal']['show_download']),
-						'any' => 'profile_view_any' && !empty($context['TPortal']['show_download']),
+						'own' => 'profile_view_own',
+						'any' => 'profile_view_any',
 					],
 				];
 			}
