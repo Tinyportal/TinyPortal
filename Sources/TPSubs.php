@@ -1861,15 +1861,14 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 {
 	global $txt, $boarddir, $boardurl, $context, $scripturl, $smcFunc;
 
-	// collect all categories to search in
+	// Only search categories the current member is allowed to access.
 	$mycats = [];
 	dl_getcats();
-	if ($cat > 0) {
-		$mycats[] = $cat;
-	}
-	else {
-		foreach ($context['TPortal']['dl_allowed_cats'] as $ca) {
-			$mycats[] = $ca['id'];
+	$cat = filter_var($cat, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+	foreach ($context['TPortal']['dl_allowed_cats'] as $ca) {
+		$allowedCat = (int) $ca['id'];
+		if ($cat === 0 || $cat === $allowedCat) {
+			$mycats[] = $allowedCat;
 		}
 	}
 
