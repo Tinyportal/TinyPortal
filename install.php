@@ -1038,9 +1038,9 @@ function articleUpdates()
 		'',
 		'
 		UPDATE {db_prefix}tp_articles
-		SET type = {string:type}
+		SET type = {string:type}, useintro = {int:useintro}
 		WHERE useintro = -3',
-		['type' => 'import']
+		['type' => 'import', 'useintro' => 0]
 	);
 
 	// make sure featured is updated
@@ -1260,7 +1260,8 @@ function updateBlocks()
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			if (array_key_exists($row['type'], $settingUpdates)) {
 				$type = $row['type'];
-				$original = json_decode($row['settings'], true);
+				$original = json_decode((string) $row['settings'], true) ?? [];
+				$original = is_array($original) ? $original : [];
 				$updated = [];
 				foreach ($original as $k => $v) {
 					if (array_key_exists($k, $settingUpdates[$type])) {
