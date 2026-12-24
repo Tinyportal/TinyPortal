@@ -871,7 +871,7 @@ function articleShow()
 		'
         SELECT id, subject, date, locked, approved, off FROM {db_prefix}tp_articles
         WHERE author_id = {int:author}
-        ORDER BY {raw:sort} {raw:sorter} LIMIT {int:start}, {int:limit}',
+        ORDER BY {raw:sort} {raw:sorter} LIMIT {int:limit} OFFSET {int:start}',
 		['author' => $context['user']['id'],
 			'sort' => $sort,
 			'sorter' => $sortAscending ? 'ASC' : 'DESC',
