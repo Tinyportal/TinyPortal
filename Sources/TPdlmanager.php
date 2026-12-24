@@ -3138,9 +3138,6 @@ function TPortalDLAdmin()
 			redirectexit('action=tportal;sa=download;dl=useredit' . $_POST['dl_useredit']);
 		}
 
-		if (!empty($newgo)) {
-			$go = $newgo;
-		}
 		// guess not, admin screen then
 		if ($go == 1) {
 			if (!empty($_POST['dlsettings']) && isset($_POST['tp_dl_open_sections']) && is_string($_POST['tp_dl_open_sections'])) {

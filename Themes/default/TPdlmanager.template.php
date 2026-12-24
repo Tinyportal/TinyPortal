@@ -639,7 +639,7 @@ function template_main()
 						<img title="' . $txt['tp-approve'] . '" src="' . $settings['tp_images_url'] . '/TPexclamation.png" alt="' . $txt['tp-dlapprove'] . '"  />
 					</dt>
 					<dd>
-						<span class="tp-strong">' . $txt['tp-dlnotapprovedyet'] . '</class>
+						<span class="tp-strong">' . $txt['tp-dlnotapprovedyet'] . '</span>
 					</dd>
 				</dl>' : '' , ' ';
 		}
