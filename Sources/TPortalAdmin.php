@@ -2012,45 +2012,9 @@ function do_postchecks()
 				if (substr($what, 0, 3) == 'tp_') {
 					// for frontpage, do some extra
 					if ($from == 'categories') {
-						if (substr($what, 0, 19) == 'tp_category_value2_') {
-							$where = substr($what, 19);
-							//make sure parent are not its own parent
-							$request = $smcFunc['db_query'](
-								'',
-								'
-								SELECT value2 FROM {db_prefix}tp_variables
-								WHERE id = {string:varid} LIMIT 1',
-								[
-									'varid' => $value
-								]
-							);
-							$row = $smcFunc['db_fetch_assoc']($request);
-							$smcFunc['db_free_result']($request);
-							if ($row['value2'] == $where) {
-								$smcFunc['db_query'](
-									'',
-									'
-									UPDATE {db_prefix}tp_variables
-									SET value2 = {string:val2}
-									WHERE id = {string:varid}',
-									[
-										'val2' => '0',
-										'varid' => $value,
-									]
-								);
-							}
-
-							$smcFunc['db_query'](
-								'',
-								'
-								UPDATE {db_prefix}tp_variables
-								SET value2 = {string:val2}
-								WHERE id = {string:varid}',
-								[
-									'val2' => $value,
-									'varid' => $where,
-								]
-							);
+						if (substr($what, 0, 19) == 'tp_category_value2_' && ctype_digit(substr($what, 19))
+							&& is_string($value) && ctype_digit($value)) {
+							tp_set_category_parent((int) substr($what, 19), (int) $value);
 						}
 					}
 				}
@@ -2245,7 +2209,17 @@ function do_postchecks()
 			// Add boolean options from the category edit form here.
 			$options = ['showchild=' . (TPUtil::checkboxChecked('tp_category_showchild') ? 1 : 0)];
 			$groups = [];
-			$where = $_POST['tpadmin_form_id'];
+			$where = (int) filter_var($_POST['tpadmin_form_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+			$request = $smcFunc['db_query']('', '
+				SELECT id FROM {db_prefix}tp_variables
+				WHERE id = {int:id} AND type = {string:type} LIMIT 1',
+				['id' => $where, 'type' => 'category']
+			);
+			$exists = $smcFunc['db_num_rows']($request) > 0;
+			$smcFunc['db_free_result']($request);
+			if (!$exists) {
+				redirectexit('action=tpadmin;sa=categories');
+			}
 			$canManageTemplate = allowedTo('admin_forum');
 			$layoutSubmitted = false;
 			foreach ($_POST as $what => $value) {
@@ -2269,36 +2243,8 @@ function do_postchecks()
 						);
 					}
 					// parents needs some checking..
-					elseif ($param == 'value2') {
-						//make sure parent are not its own parent
-						$request = $smcFunc['db_query'](
-							'',
-							'
-							SELECT value2 FROM {db_prefix}tp_variables
-							WHERE id = {int:varid} LIMIT 1',
-							['varid' => $value]
-						);
-						$row = $smcFunc['db_fetch_assoc']($request);
-						$smcFunc['db_free_result']($request);
-						if (isset($row['value2']) && ($row['value2'] == $where)) {
-							$smcFunc['db_query'](
-								'',
-								'
-								UPDATE {db_prefix}tp_variables
-								SET value2 = {string:val2}
-								WHERE id = {int:varid}',
-								['val2' => '0', 'varid' => $value]
-							);
-						}
-
-						$smcFunc['db_query'](
-							'',
-							'
-							UPDATE {db_prefix}tp_variables
-							SET value2 = {string:val2}
-							WHERE id = {int:varid}',
-							['val2' => $value, 'varid' => $where]
-						);
+					elseif ($param == 'value2' && ctype_digit($value)) {
+						tp_set_category_parent($where, (int) $value);
 					}
 					elseif ($param == 'value1') {
 						$smcFunc['db_query'](
@@ -3244,6 +3190,67 @@ function do_postchecks()
 	}
 	else {
 		return;
+	}
+}
+
+function tp_set_category_parent(int $category, int $parent): void
+{
+	global $smcFunc, $txt;
+
+	// Lock the category tree while changing parent links, so two edits cannot create a cycle.
+	$saved = tp_run_in_transaction(static function () use ($smcFunc, $category, $parent) {
+		$request = $smcFunc['db_query']('', '
+			SELECT id, value2 FROM {db_prefix}tp_variables
+			WHERE type = {string:type} FOR UPDATE',
+			['type' => 'category']
+		);
+		if ($request === false) {
+			return false;
+		}
+		$parents = [];
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$parents[(int) $row['id']] = (int) $row['value2'];
+		}
+		$smcFunc['db_free_result']($request);
+
+		if (!isset($parents[$category])) {
+			return true;
+		}
+		if ($parent === $category || !isset($parents[$parent])) {
+			$parent = 0;
+		}
+
+		$changes = [$category => $parent];
+		$visited = [];
+		for ($current = $parent; $current > 0; $current = $parents[$current] ?? 0) {
+			// Do not join an existing corrupt or orphaned branch.
+			if (isset($visited[$current]) || !isset($parents[$current])) {
+				$changes = [$category => 0];
+				break;
+			}
+			$visited[$current] = true;
+			// The new parent is inside this category. Move that branch to the top first.
+			if ($parents[$current] === $category) {
+				$changes = [$current => 0] + $changes;
+				break;
+			}
+		}
+
+		foreach ($changes as $id => $newParent) {
+			if ($smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_variables
+					SET value2 = {string:parent}
+					WHERE id = {int:id} AND type = {string:type}',
+					['parent' => (string) $newParent, 'id' => $id, 'type' => 'category']
+				) === false) {
+				return false;
+			}
+		}
+		return true;
+	});
+
+	if (!$saved) {
+		fatal_error($txt['tp-error'], false);
 	}
 }
 
