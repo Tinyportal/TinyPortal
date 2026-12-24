@@ -29,9 +29,9 @@ class Integrate
 
 		$paths = [
 			// Downloads
-			'~^action=tpmod;dl=item([0-9]+)[\/]?$~' => '%1$s/index.php?action=tportal&amp;sa=download;dl=item%2$s',
-			'~^action=tpmod;dl=cat([0-9]+)[\/]?$~' => '%1$s/index.php?action=tportal&amp;sa=download;dl=cat%2$s',
-			'~^action=tpmod;dl=get([0-9]+)[\/]?$~' => '%1$s/index.php?action=tportal&amp;sa=download;dl=get%2$s',
+			'~^action=tpmod;dl=item([0-9]+)[\/]?$~' => '%1$s/index.php?action=tportal;sa=download;dl=item%2$s',
+			'~^action=tpmod;dl=cat([0-9]+)[\/]?$~' => '%1$s/index.php?action=tportal;sa=download;dl=cat%2$s',
+			'~^action=tpmod;dl=get([0-9]+)[\/]?$~' => '%1$s/index.php?action=tportal;sa=download;dl=get%2$s',
 		];
 
 		if (is_array($_SERVER) && isset($_SERVER['QUERY_STRING'])) {
@@ -47,12 +47,12 @@ class Integrate
 			}
 		}
 
-		// We need to load our autoloader outside of the main function
+		// Set up TinyPortal independently of other mods using the SMF compatibility flag.
 		if (!defined('SMF_BACKWARDS_COMPAT')) {
 			define('SMF_BACKWARDS_COMPAT', true);
-			self::setup_smf_backwards_compat();
-			spl_autoload_register('TinyPortal\Integrate::TPortalAutoLoadClass');
 		}
+		self::setup_smf_backwards_compat();
+		self::registerAutoloader();
 
 		$hooks = [
 			'SSI' => '$sourcedir/TPSSI.php|ssi_TPIntegrate',
@@ -124,16 +124,23 @@ class Integrate
 		add_integration_function($hook, $call, $perm);
 	}
 
+	private static function registerAutoloader()
+	{
+		static $registered = false;
+
+		if (!$registered) {
+			$registered = spl_autoload_register(self::class . '::TPortalAutoLoadClass');
+		}
+	}
+
 	public static function TPortalAutoLoadClass($className)
 	{
-		$classPrefix = mb_substr($className, 0, 10);
-
-		if ('TinyPortal' !== $classPrefix) {
+		if (strncmp($className, 'TinyPortal\\', 11) !== 0) {
 			return;
 		}
 
-		$className = str_replace('\\', '/', $className);
-		$classFile = BOARDDIR . '/' . $className . '.php';
+		// This file is in the same directory as the classes.
+		$classFile = __DIR__ . '/' . str_replace('\\', '/', substr($className, 11)) . '.php';
 
 		if (file_exists($classFile)) {
 			require_once $classFile;
@@ -144,30 +151,22 @@ class Integrate
 	{
 		global $boarddir, $cachedir, $sourcedir, $db_type, $languagesdir;
 
-		if (defined('SMF_FULL_VERSION')) {
-			// SMF 2.1 or SMF 3.0
-			if (substr(SMF_FULL_VERSION, 0, 7) === 'SMF 3.0') {
-				define('TP_SMF21', false);
-			}
-			else {
-				define('TP_SMF21', true);
-			}
-		}
-		else {
-			// We must be on SMF 2.0
-			define('TP_SMF21', false);
-		}
+		// SMF 2.1 is the only supported version that has SMF_FULL_VERSION and isn't SMF 3.0.
+		$constants = [
+			'TP_SMF21' => defined('SMF_FULL_VERSION') && substr(SMF_FULL_VERSION, 0, 7) !== 'SMF 3.0',
+			'BOARDDIR' => $boarddir,
+			'CACHEDIR' => $cachedir,
+			'SOURCEDIR' => $sourcedir,
+			'TPLANGUAGEDIR' => $languagesdir ?? $boarddir . '/Themes/default/languages',
+			'TPVERSION' => 'v310',
+			'TP_PGSQL' => $db_type == 'postgresql',
+		];
 
-		define('BOARDDIR', $boarddir);
-		define('CACHEDIR', $cachedir);
-		define('SOURCEDIR', $sourcedir);
-		define('TPLANGUAGEDIR', $languagesdir ?? $boarddir . '/Themes/default/languages');
-		define('TPVERSION', 'v310');
-		if ($db_type == 'postgresql') {
-			define('TP_PGSQL', true);
-		}
-		else {
-			define('TP_PGSQL', false);
+		// Some of these names are generic enough to be in use already.
+		foreach ($constants as $name => $value) {
+			if (!defined($name)) {
+				define($name, $value);
+			}
 		}
 	}
 
@@ -243,16 +242,18 @@ class Integrate
 
 		// apply user membergroup colors ony when set in TP settings.
 		if (!empty($context['TPortal']['use_groupcolor'])) {
-			$user_match = '~href="' . preg_quote($scripturl) . '\?action=profile;u=(\d+)"~';
+			$user_match = '~href="' . preg_quote($scripturl, '~') . '\?action=profile;u=(\d+)"~';
 			if (preg_match_all($user_match, $buffer, $matches)) {
-				$user_ids = array_values(array_unique($matches[1]));
-				$user_colour = TPGetMemberColour($user_ids);
-				foreach ($user_ids as $id) {
-					if (array_key_exists($id, $user_colour) && !empty($user_colour[$id])) {
-						$user_replace = '~href="' . preg_quote($scripturl) . '\?action=profile;u=' . $id . '"~';
-						$buffer = preg_replace($user_replace, ' style="color:' . $user_colour[$id] . ';" $0', $buffer);
-					}
-				}
+				$user_colour = TPGetMemberColour(array_values(array_unique($matches[1])));
+				// Replace matching links in one pass.
+				$coloured = preg_replace_callback(
+					$user_match,
+					static function ($match) use ($user_colour) {
+						return empty($user_colour[$match[1]]) ? $match[0] : ' style="color:' . htmlspecialchars($user_colour[$match[1]], ENT_QUOTES, 'UTF-8') . ';" ' . $match[0];
+					},
+					$buffer
+				);
+				$buffer = $coloured ?? $buffer;
 			}
 		}
 
@@ -327,11 +328,6 @@ class Integrate
 			'class="copywrite" style="line-height: 1;"',
 		];
 
-		if (!in_array($context['current_action'], ['post', 'post2'])) {
-			$finds[] = '[cutoff]';
-			$replaces[] = '';
-		}
-
 		$buffer = str_replace($find, $replace, $buffer);
 
 		$tmpurl = parse_url($boardurl, PHP_URL_HOST);
@@ -371,9 +367,6 @@ class Integrate
 			}
 		}
 
-		if (!empty($context['TPortal']['copyrightremoval']) && (sha1('TinyPortal' . $tmpurl) == $context['TPortal']['copyrightremoval'])) {
-			return $buffer;
-		}
 		return $buffer;
 	}
 
@@ -1161,9 +1154,11 @@ class Integrate
 
 		// are we on a article? check it for custom theme
 		if (isset($_GET['page']) && !isset($_GET['action'])) {
-			if (($theme = cache_get_data('tpArticleTheme', 120)) == null) {
-				// fetch the custom theme if any
-				$pag = Util::filter('page', 'get', 'string');
+			// Each article needs its own theme cache entry.
+			$pag = (string) Util::filter('page', 'get', 'string');
+			$cacheKey = 'tpArticleTheme_' . md5($pag);
+			if (($theme = cache_get_data($cacheKey, 120)) === null) {
+				$theme = 0;
 				if (is_numeric($pag)) {
 					$request = $dB->db_query(
 						'',
@@ -1184,11 +1179,11 @@ class Integrate
 				}
 				if ($dB->db_num_rows($request) > 0) {
 					$theme = $dB->db_fetch_row($request)[0];
-					$dB->db_free_result($request);
 				}
+				$dB->db_free_result($request);
 
 				if (!empty($modSettings['cache_enable'])) {
-					cache_put_data('tpArticleTheme', $theme, 120);
+					cache_put_data($cacheKey, (int) $theme ?: 'none', 120);
 				}
 			}
 		}
@@ -1238,7 +1233,7 @@ class Integrate
 			}
 		}
 
-		// Cache the absence of a custom theme as "none" rather than a missing zero.
+		// Convert the cached "none" sentinel to zero before applying a custom theme.
 		$theme = (int) $theme;
 		if ($theme != $id_theme && $theme > 0) {
 			$id_theme = $theme;
