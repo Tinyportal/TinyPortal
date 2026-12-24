@@ -1159,7 +1159,7 @@ function articleUploadImage()
 
 function articleAjax()
 {
-	global $context, $boarddir, $boardurl, $smcFunc;
+	global $smcFunc;
 
 	$tpArticle = TPArticle::getInstance();
 
@@ -1201,7 +1201,7 @@ function articleAjax()
 	}
 	elseif (isset($_GET['artdelete'])) {
 		checksession('get');
-		$what = is_numeric($_GET['artdelete']) ? $_GET['artdelete'] : '0';
+		$what = (int) TPUtil::filter('artdelete', 'get', 'int');
 		if (empty($cu)) {
 			$cu = isset($_GET['cu']) && is_numeric($_GET['cu']) ? $_GET['cu'] : '';
 			if ($cu == -1) {
@@ -1222,20 +1222,7 @@ function articleAjax()
 					fatal_lang_error('no_access', false);
 				}
 			}
-			$smcFunc['db_query'](
-				'',
-				'
-				DELETE FROM {db_prefix}tp_articles
-				WHERE id = {int:artid}',
-				['artid' => $what]
-			);
-			$smcFunc['db_query'](
-				'',
-				'
-				DELETE FROM {db_prefix}tp_variables
-				WHERE value5 = {int:artid}',
-				['artid' => $what]
-			);
+			tp_delete_article($what);
 		}
 		redirectexit('action=tpadmin' . (!empty($cu) ? ';sa=articles;cu=' . $cu : '') . (isset($strays) ? ';sa=strays' . $cu : ';sa=articles'));
 	}
@@ -1285,6 +1272,45 @@ function tp_delete_article_category(int $category): void
 			&& $smcFunc['db_query']('', '
 				DELETE FROM {db_prefix}tp_variables
 				WHERE id = {int:category} AND type = {string:type}', $params) !== false;
+	});
+
+	if (!$deleted) {
+		fatal_error($txt['tp-delete-failed'], false);
+	}
+}
+
+/**
+ * Remove an article and its explicitly associated records together.
+ */
+function tp_delete_article(int $article): void
+{
+	global $smcFunc, $txt;
+
+	if ($article < 1) {
+		return;
+	}
+
+	require_once SOURCEDIR . '/TPSubs.php';
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $article) {
+		$params = [
+			'article' => $article, 'comment_type' => 'article_comment', 'read_type' => 1,
+			'submission_type' => 'art_not_approved', 'editor_type' => 'editorchoice',
+		];
+
+		return $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_articles
+				WHERE id = {int:article}', $params) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_comments
+				WHERE item_id = {int:article} AND item_type = {string:comment_type}', $params) !== false
+			// The time at which each member last read the comments.
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_data
+				WHERE value = {int:article} AND type = {int:read_type}', $params) !== false
+			&& $smcFunc['db_query']('', '
+				DELETE FROM {db_prefix}tp_variables
+				WHERE (type = {string:submission_type} AND value5 = {int:article})
+					OR (type = {string:editor_type} AND subtype2 = {int:article})', $params) !== false;
 	});
 
 	if (!$deleted) {
