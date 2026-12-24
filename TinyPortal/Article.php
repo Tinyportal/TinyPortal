@@ -466,17 +466,25 @@ class Article extends Base
 		);
 	}
 
-	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null)
+	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null, bool $publishedOnly = false)
 	{
 		$where = '';
 		$num_articles = 0;
 
-		if ($off == true) {
-			$where .= ' AND off = 1 ';
+		// The public count must not include disabled or unapproved articles.
+		// Keep the existing flag behaviour for administration and profile totals.
+		if ($publishedOnly) {
+			$where .= ' AND art.off = 0 AND art.approved = 1 ';
+			$publicationTime = $publicationTime ?? time();
 		}
+		else {
+			if ($off == true) {
+				$where .= ' AND off = 1 ';
+			}
 
-		if ($approved == false) {
-			$where .= ' AND approved = 0 ';
+			if ($approved == false) {
+				$where .= ' AND approved = 0 ';
+			}
 		}
 		if ($publicationTime !== null) {
 			$where .= self::publicationFilter('art', $publicationTime);
