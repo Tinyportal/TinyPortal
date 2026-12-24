@@ -40,7 +40,7 @@ global $scripturl, $smcFunc, $txt, $days, $modSettings;
 			INNER JOIN {db_prefix}messages AS m ON (l.content_id = m.id_msg)
 			INNER JOIN {db_prefix}members AS mem ON (m.id_member = mem.id_member)
 		WHERE content_type = {literal:msg}
-			AND like_time > UNIX_TIMESTAMP(DATE_SUB(NOW(), INTERVAL {int:days} DAY))
+			AND like_time > {int:since}
 			AND m.id_member > {int:zero}
 		GROUP BY m.id_member, mem.real_name
 		ORDER BY count DESC
@@ -48,7 +48,7 @@ global $scripturl, $smcFunc, $txt, $days, $modSettings;
 		array(
 			'no_posts' => 0,
 			'zero' => 0,
-			'days' => $days,
+			'since' => time() - $days * 86400,
 			'max' => $max,
 		)
 	);
