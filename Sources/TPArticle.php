@@ -189,7 +189,7 @@ function articleShowComments()
 		'
         SELECT art.subject AS pagename, memb.real_name AS author, art.author_id, var.subject, var.comment, var.member_id,
         var.item_id, var.datetime, mem.real_name AS real_name,
-        ' . ($user_info['is_guest'] ? '1' : '(COALESCE(log.item, 0) >= var.datetime)') . ' AS isRead
+        ' . ($user_info['is_guest'] ? '1' : '(COALESCE(log.item, 0) >= var.datetime)') . ' AS is_read
         FROM {db_prefix}tp_comments AS var
         INNER JOIN {db_prefix}tp_articles AS art ON (art.id = var.item_id)
         LEFT JOIN {db_prefix}members AS memb ON (art.author_id = memb.id_member)
@@ -216,7 +216,7 @@ function articleShowComments()
 				'author' => $row['author'],
 				'author_id' => $row['author_id'],
 				'member_id' => $row['member_id'],
-				'is_read' => $row['isRead'],
+				'is_read' => $row['is_read'],
 				'replies' => $check[0],
 			];
 		}
