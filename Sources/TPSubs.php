@@ -1858,93 +1858,56 @@ function art_recentitems($max = 5, $type = 'date')
 
 function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 {
-	global $txt, $boardurl, $context, $scripturl, $smcFunc;
+	global $txt, $boarddir, $boardurl, $context, $scripturl, $smcFunc;
 
-	// collect all categories to search in
+	// Only search categories the current member is allowed to access.
 	$mycats = [];
 	dl_getcats();
-	if ($cat > 0) {
-		$mycats[] = $cat;
-	}
-	else {
-		foreach ($context['TPortal']['dl_allowed_cats'] as $ca) {
-			$mycats[] = $ca['id'];
+	$cat = filter_var($cat, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+	foreach ($context['TPortal']['dl_allowed_cats'] as $ca) {
+		$allowedCat = (int) $ca['id'];
+		if ($cat === 0 || $cat === $allowedCat) {
+			$mycats[] = $allowedCat;
 		}
 	}
 
-	if ($sort == 'author_id') {
-		$sort = 'author_id';
-	}
+	$context['TPortal']['dlrecenttp'] = [];
 
 	// empty?
-	if (is_countable($mycats) && count($mycats) > 0) {
-		$context['TPortal']['dlrecenttp'] = [];
-		// decide what to sort from
-		if ($sort == 'date') {
-			$sortstring = 'ORDER BY dlm.created DESC';
-		}
-		elseif ($sort == 'views') {
-			$sortstring = 'ORDER BY dlm.views DESC';
-		}
-		elseif ($sort == 'downloads') {
-			$sortstring = 'ORDER BY dlm.downloads DESC';
-		}
-		else {
-			$sortstring = 'ORDER BY dlm.created DESC';
-		}
+	if (count($mycats) > 0) {
+		$weekly = $sort == 'weekdownloads';
+		$sortstring = 'ORDER BY ' . (['views' => 'dlm.views', 'downloads' => 'dlm.downloads', 'weekdownloads' => 'data.downloads'][$sort] ?? 'dlm.created') . ' DESC, dlm.id DESC';
+		$now = time();
 
-		if ($sort == 'weekdownloads') {
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT dlm.id, dlm.description, dlm.author_id as author_id, dlm.name, dlm.category,
-					dlm.file, dlm.downloads, dlm.views, dlm.author_id as author_id, dlm.icon,
-					dlm.created, dlm.screenshot, dlm.filesize, dlcat.name AS catname, mem.real_name as real_name
-				FROM {db_prefix}tp_dlmanager AS dlm
-                LEFT JOIN {db_prefix}members AS mem
-				    ON dlm.author_id = mem.id_member
-				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
-                    ON dlcat.id = dlm.category
-				WHERE dlm.type = {string:type}
-				AND dlm.category IN ({array_int:cat})
-				{raw:sort} LIMIT {int:limit}',
-				['type' => 'dlitem', 'cat' => $mycats, 'sort' => $sortstring, 'limit' => $number]
-			);
-		}
-		else {
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT dlm.id, dlm.description, dlm.author_id as author_id, dlm.name,
-					dlm.category, dlm.file, dlm.downloads, dlm.views, dlm.author_id, dlm.icon,
-					dlm.created, dlm.screenshot, dlm.filesize, dlcat.name AS catname, mem.real_name as real_name
-				FROM {db_prefix}tp_dlmanager AS dlm
-                LEFT JOIN {db_prefix}members AS mem
-				    ON dlm.author_id = mem.id_member
-				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
-                    ON dlcat.id = dlm.category
-				WHERE dlm.type = {string:type}
-				AND dlm.category IN ({array_int:cat})
-				{raw:sort} LIMIT {int:limit}',
-				['type' => 'dlitem', 'cat' => $mycats, 'sort' => $sortstring, 'limit' => $number]
-			);
-		}
+		$request = $smcFunc['db_query'](
+			'',
+			'
+			SELECT dlm.id, dlm.description, dlm.author_id AS author_id, dlm.name,
+				dlm.category, dlm.file, ' . ($weekly ? 'data.downloads' : 'dlm.downloads') . ', dlm.views, dlm.icon,
+				dlm.created, dlm.screenshot, dlm.filesize, dlcat.name AS catname, mem.real_name AS real_name
+			FROM {db_prefix}tp_dlmanager AS dlm' . ($weekly ? '
+			INNER JOIN (
+				SELECT item, SUM(downloads) AS downloads
+				FROM {db_prefix}tp_dldata
+				WHERE year = {int:year} AND week = {int:week} AND downloads > 0
+				GROUP BY item
+			) AS data ON data.item = dlm.id' : '') . '
+			LEFT JOIN {db_prefix}members AS mem
+				ON dlm.author_id = mem.id_member
+			LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
+				ON dlcat.id = dlm.category
+			WHERE dlm.type = {string:type}
+			AND dlm.category IN ({array_int:cat})
+			{raw:sort} LIMIT {int:limit}',
+			['type' => 'dlitem', 'cat' => $mycats, 'sort' => $sortstring, 'limit' => $number, 'year' => (int) date('o', $now), 'week' => (int) date('W', $now)]
+		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$fs = '';
-				if ($context['TPortal']['dl_fileprefix'] == 'K') {
-					$fs = ceil($row['filesize'] / 1000) . $txt['tp-kb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'M') {
-					$fs = (ceil($row['filesize'] / 1000) / 1000) . $txt['tp-mb'];
-				}
-				elseif ($context['TPortal']['dl_fileprefix'] == 'G') {
-					$fs = (ceil($row['filesize'] / 1000000) / 1000) . $txt['tp-gb'];
-				}
+				$fs = tp_format_filesize($row['filesize']);
 
 				if ($context['TPortal']['dl_usescreenshot'] == 1) {
 					if (!empty($row['screenshot'])) {
-						$ico = $boardurl . '/tp-images/dlmanager/thumb/' . $row['screenshot'];
+						$ico = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
 					}
 					else {
 						$ico = '';
@@ -1973,8 +1936,8 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 					'filesize' => $fs,
 				];
 			}
-			$smcFunc['db_free_result']($request);
 		}
+		$smcFunc['db_free_result']($request);
 		if ($type == 'array') {
 			return $context['TPortal']['dlrecenttp'];
 		}
@@ -1990,7 +1953,7 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 				elseif ($sort == 'views') {
 					echo ' <small>[' . $dl['views'] . ']</small>';
 				}
-				elseif ($sort == 'downloads') {
+				elseif ($sort == 'downloads' || $weekly) {
 					echo ' <small>[' . $dl['downloads'] . ']</small>';
 				}
 
@@ -2001,11 +1964,19 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 			</div>';
 		}
 	}
+	elseif ($type == 'array') {
+		return $context['TPortal']['dlrecenttp'];
+	}
 }
 
 function dl_getcats()
 {
 	global $context, $smcFunc;
+
+	// Several blocks can ask for this on the same page.
+	if (isset($context['TPortal']['dl_allowed_cats'])) {
+		return;
+	}
 
 	$context['TPortal']['dl_allowed_cats'] = [];
 	$request = $smcFunc['db_query'](
