@@ -979,7 +979,7 @@ function TPortalDLManager()
 		$mycats = [];
 		dl_getcats();
 		foreach ($context['TPortal']['dl_allowed_cats'] as $ca) {
-			$mycats[] = $ca['id'];
+			$mycats[] = (int) $ca['id'];
 		}
 
 		// empty?
@@ -1041,7 +1041,7 @@ function TPortalDLManager()
 				'',
 				'
 				SELECT dlm.id, dlm.name, dlm.icon, dlm.category, dlm.file, dlm.downloads, dlm.views,
-					dlm.author_id as author_id, dlm.created, dlm.filesize, dlcat.name AS catname,
+					dlm.author_id as author_id, dlm.created, dlm.screenshot, dlm.filesize, dlcat.name AS catname,
 					mem.real_name as real_name
 				FROM {db_prefix}tp_dlmanager AS dlm
 				LEFT JOIN {db_prefix}members AS mem
@@ -1049,8 +1049,9 @@ function TPortalDLManager()
 				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
 					ON dlcat.id = dlm.category
 				WHERE dlm.type = {string:type}
-				AND dlm.category IN ({array_string:cat})
-				ORDER BY dlm.downloads DESC LIMIT 6',
+				AND dlm.category IN ({array_int:cat})
+				AND dlm.downloads > 0
+				ORDER BY dlm.downloads DESC, dlm.id DESC LIMIT 6',
 				['type' => 'dlitem', 'cat' => $mycats]
 			);
 
@@ -1101,18 +1102,19 @@ function TPortalDLManager()
 					dlm.author_id as author_id, dlm.created, dlm.screenshot, dlm.filesize,
 					dlcat.name AS catname, mem.real_name as real_name
 				FROM {db_prefix}tp_dlmanager AS dlm
-				LEFT JOIN {db_prefix}tp_dldata AS data
-					ON data.item = dlm.id
+				INNER JOIN (
+					SELECT item, SUM(downloads) AS downloads
+					FROM {db_prefix}tp_dldata
+					WHERE year = {int:yr} AND week = {int:week} AND downloads > 0
+					GROUP BY item
+				) AS data ON data.item = dlm.id
 				LEFT JOIN {db_prefix}members AS mem
 					ON dlm.author_id = mem.id_member
 				LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
 					ON dlcat.id = dlm.category
 				WHERE dlm.type = {string:type}
-				AND dlm.category IN ({array_string:cat})
-				AND data.year = {int:yr}
-				AND data.week = {int:week}
-				AND dlm.author_id = mem.id_member
-				ORDER BY data.downloads DESC LIMIT 6',
+				AND dlm.category IN ({array_int:cat})
+				ORDER BY data.downloads DESC, dlm.id DESC LIMIT 6',
 				['type' => 'dlitem', 'cat' => $mycats, 'yr' => $year, 'week' => $week]
 			);
 
@@ -1325,20 +1327,22 @@ function TPortalDLManager()
 		$request = $smcFunc['db_query'](
 			'',
 			'
-			SELECT dlm.id, dlm.name, dlm.icon, dlm.category, dlm.file, dlm.downloads, dlm.views, dlm.author_id AS author_id, dlm.created, dlm.screenshot, dlm.filesize,
+			SELECT dlm.id, dlm.name, dlm.icon, dlm.category, dlm.file, data.downloads, dlm.views, dlm.author_id AS author_id, dlm.created, dlm.screenshot, dlm.filesize,
 			dlcat.name AS catname, mem.real_name as real_name
 			FROM {db_prefix}tp_dlmanager AS dlm
-			LEFT JOIN {db_prefix}tp_dldata AS data
-				ON data.item = dlm.id
+			INNER JOIN (
+				SELECT item, SUM(downloads) AS downloads
+				FROM {db_prefix}tp_dldata
+				WHERE year = {int:year} AND week = {int:week} AND downloads > 0
+				GROUP BY item
+			) AS data ON data.item = dlm.id
 			LEFT JOIN {db_prefix}members AS mem
 				ON dlm.author_id = mem.id_member
 			LEFT JOIN {db_prefix}tp_dlmanager AS dlcat
 				ON dlcat.id = dlm.category
 			WHERE dlm.type = {string:type}
 			AND (dlm.category = {int:cat} OR dlm.parent = {int:cat})
-			AND data.year = {int:year}
-			AND data.week = {int:week}
-			ORDER BY dlm.downloads DESC LIMIT 6',
+			ORDER BY data.downloads DESC, dlm.id DESC LIMIT 6',
 			['type' => 'dlitem', 'cat' => $currentcat, 'year' => $year, 'week' => $week]
 		);
 
@@ -1381,7 +1385,9 @@ function TPortalDLManager()
 
 		// add x most recent and feature the last one
 		$context['TPortal']['dl_last_added'] = dl_recentitems(5, 'date', 'array', $context['TPortal']['dlcat']);
-		$context['TPortal']['dl_most_downloaded'] = dl_recentitems(5, 'downloads', 'array', $context['TPortal']['dlcat']);
+		$context['TPortal']['dl_most_downloaded'] = array_values(array_filter(dl_recentitems(5, 'downloads', 'array', $context['TPortal']['dlcat']) ?? [], static function ($row) {
+			return (int) $row['downloads'] > 0;
+		}));
 
 		// do we have access then?
 		$request = $smcFunc['db_query'](
