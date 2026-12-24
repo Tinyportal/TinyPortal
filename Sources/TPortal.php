@@ -1152,7 +1152,22 @@ function doTPfrontpage()
 		break;
 	case 'single_page':
 		// Allow uncategorised single-page articles, but require category access otherwise.
-		$artgroups = $context['user']['is_admin'] ? '' : 'AND (art.category = 0 OR (var.id IS NOT NULL AND ' . TPUtil::find_in_set($user_info['groups'], 'var.value3') . '))';
+		$artgroups = '';
+		$params = ['category_type' => 'category'];
+		if (!$context['user']['is_admin']) {
+			$groups = [];
+			foreach (array_values($user_info['groups'] ?? []) as $key => $group) {
+				$param = 'single_page_group_' . $key;
+				$params[$param] = (string) $group;
+				$groups[] = TP_PGSQL
+					? '{string:' . $param . '} = ANY (string_to_array(var.value3, {string:group_separator}))'
+					: 'FIND_IN_SET({string:' . $param . '}, var.value3)';
+			}
+			if (TP_PGSQL && $groups) {
+				$params['group_separator'] = ',';
+			}
+			$artgroups = 'AND (art.category = 0' . ($groups ? ' OR (var.id IS NOT NULL AND (' . implode(' OR ', $groups) . '))' : '') . ')';
+		}
 		$request = $smcFunc['db_query'](
 			'',
 			'
@@ -1173,7 +1188,7 @@ function doTPfrontpage()
 			AND art.featured = 1
 			AND art.approved = 1
 			LIMIT 1',
-			['category_type' => 'category']
+			$params
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			$context['TPortal']['category'] = [
