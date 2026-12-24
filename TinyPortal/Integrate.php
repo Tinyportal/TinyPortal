@@ -1160,9 +1160,11 @@ class Integrate
 
 		// are we on a article? check it for custom theme
 		if (isset($_GET['page']) && !isset($_GET['action'])) {
-			if (($theme = cache_get_data('tpArticleTheme', 120)) == null) {
-				// fetch the custom theme if any
-				$pag = Util::filter('page', 'get', 'string');
+			// Each article needs its own theme cache entry.
+			$pag = (string) Util::filter('page', 'get', 'string');
+			$cacheKey = 'tpArticleTheme_' . md5($pag);
+			if (($theme = cache_get_data($cacheKey, 120)) === null) {
+				$theme = 0;
 				if (is_numeric($pag)) {
 					$request = $dB->db_query(
 						'',
@@ -1183,11 +1185,11 @@ class Integrate
 				}
 				if ($dB->db_num_rows($request) > 0) {
 					$theme = $dB->db_fetch_row($request)[0];
-					$dB->db_free_result($request);
 				}
+				$dB->db_free_result($request);
 
 				if (!empty($modSettings['cache_enable'])) {
-					cache_put_data('tpArticleTheme', $theme, 120);
+					cache_put_data($cacheKey, (int) $theme ?: 'none', 120);
 				}
 			}
 		}
@@ -1243,6 +1245,7 @@ class Integrate
 			}
 		}
 
+		$theme = (int) $theme;
 		if ($theme != $id_theme && $theme > 0) {
 			$id_theme = $theme;
 		}
