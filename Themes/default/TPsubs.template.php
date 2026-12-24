@@ -712,10 +712,7 @@ function TPortal_recentbox()
 		}
 		else {
 			// leave out the recycle board, if any
-			if (isset($modSettings['recycle_board']) && $modSettings['recycle_enable'] = 1) {
-				$bb = [$modSettings['recycle_board']];
-			}
-			$exclude_boards = $bb;
+			$exclude_boards = !empty($modSettings['recycle_enable']) && !empty($modSettings['recycle_board']) ? [(int) $modSettings['recycle_board']] : null;
 		}
 
 		// include boards
@@ -1123,10 +1120,7 @@ function TPortal_promotedbox()
 		}
 		else {
 			// leave out the recycle board, if any
-			if (isset($modSettings['recycle_board']) && $modSettings['recycle_enable'] = 1) {
-				$bb = [$modSettings['recycle_board']];
-			}
-			$exclude_boards = $bb;
+			$exclude_boards = !empty($modSettings['recycle_enable']) && !empty($modSettings['recycle_board']) ? [(int) $modSettings['recycle_board']] : null;
 		}
 
 		// include boards
