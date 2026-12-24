@@ -2071,6 +2071,7 @@ function TPdownloadme()
 	global $smcFunc, $context, $boarddir, $txt;
 
 	$item = $context['TPortal']['dlitem'];
+	$show = false;
 	$request = $smcFunc['db_query'](
 		'',
 		'
