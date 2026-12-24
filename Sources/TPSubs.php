@@ -2521,22 +2521,27 @@ function tp_profile_download($memID)
 	}
 	$downloads_per_page = 20;
 	$max = 0;
-	// Other members only see approved uploads from categories that they can access.
+	// Attachments inherit the main download's category. Do not expose an
+	// attachment to other members if its parent is missing or unapproved.
+	$category = '(CASE WHEN d.subitem = 0 THEN d.category ELSE COALESCE(p.category, 0) END)';
+	$from = '
+		FROM {db_prefix}tp_dlmanager AS d
+		LEFT JOIN {db_prefix}tp_dlmanager AS p
+			ON (p.id = d.subitem AND p.type = {string:type} AND p.subitem = 0)
+		WHERE d.author_id = {int:auth} AND d.type = {string:type}';
 	$visibility = '';
-	$visibilityParams = [];
+	$visibilityParams = ['auth' => $memID, 'type' => 'dlitem'];
 	if (!allowedTo('tp_dlmanager') && (int) $memID !== (int) $context['user']['id']) {
 		dl_getcats();
-		$visibility = ' AND category > 0 AND category IN ({array_int:categories})';
+		$visibility = ' AND d.category >= 0 AND ' . $category . ' > 0 AND ' . $category . ' IN ({array_int:categories})';
 		$visibilityParams['categories'] = array_map('intval', array_keys($context['TPortal']['dl_allowed_cats'])) ?: [0];
 	}
 
 	// get all uploads
 	$request = $smcFunc['db_query'](
 		'',
-		'
-		SELECT COUNT(*) FROM {db_prefix}tp_dlmanager
-		WHERE author_id = {int:auth} AND type = {string:type}' . $visibility,
-		['auth' => $memID, 'type' => 'dlitem'] + $visibilityParams
+		'SELECT COUNT(*)' . $from . $visibility,
+		$visibilityParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
 	$max = $result[0];
@@ -2544,12 +2549,8 @@ function tp_profile_download($memID)
 	// get all not approved uploads
 	$request = $smcFunc['db_query'](
 		'',
-		'
-		SELECT COUNT(*) FROM {db_prefix}tp_dlmanager
-		WHERE author_id = {int:auth}
-		AND type = {string:type}
-		AND category < 0' . $visibility,
-		['auth' => $memID, 'type' => 'dlitem'] + $visibilityParams
+		'SELECT COUNT(*)' . $from . $visibility . ' AND (d.category < 0 OR ' . $category . ' < 0)',
+		$visibilityParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
 	$max_approve = $result[0];
@@ -2565,14 +2566,12 @@ function tp_profile_download($memID)
 	$request = $smcFunc['db_query'](
 		'',
 		'
-		SELECT id, name, category, downloads, views, created, filesize, rating, voters
-		FROM {db_prefix}tp_dlmanager
-		WHERE author_id = {int:auth}
-		AND type = {string:type}' . $visibility . '
+		SELECT d.id, d.name, ' . $category . ' AS category, d.category AS own_category,
+			d.downloads, d.views, d.created, d.filesize, d.rating, d.voters'
+		. $from . $visibility . '
 		ORDER BY {raw:sort} {raw:sorter} LIMIT {int:limit} OFFSET {int:start}',
-		$visibilityParams + ['auth' => $memID,
-			'type' => 'dlitem',
-			'sort' => $sorting,
+		$visibilityParams + [
+			'sort' => $sorting === 'category' ? 'category' : 'd.' . $sorting,
 			'sorter' => $sortAscending ? 'ASC' : 'DESC',
 			'start' => $start,
 			'limit' => $downloads_per_page]
@@ -2614,7 +2613,7 @@ function tp_profile_download($memID)
 				'views' => $row['views'],
 				'rating_votes' => $rating_votes,
 				'rating_average' => $rating_average,
-				'approved' => $row['category'] > 0 ? '1' : '0',
+				'approved' => $row['category'] > 0 && $row['own_category'] >= 0 ? '1' : '0',
 				'downloads' => $row['downloads'],
 				'catID' => abs($row['category']),
 				'editlink' => $editlink,
