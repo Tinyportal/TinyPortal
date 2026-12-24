@@ -11,7 +11,7 @@
  * author: tinoest - https://tinoest.co.uk
  * license: BSD-3-Clause
  *
- * @version 3.0.5
+ * @version 3.1.1
  *
  */
 

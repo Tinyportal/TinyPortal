@@ -1,6 +1,6 @@
 <?php
 
-// Version: 3.1.0; TParticle
+// Version: 3.1.1; TParticle
 
 global $scripturl;
 
