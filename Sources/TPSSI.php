@@ -30,6 +30,12 @@ function ssi_TPCategoryArticles($category = 0, $current = '-1', $output = 'echo'
 		return;
 	}
 
+	$category = (int) $category;
+	// SSI is a public listing: require access before fetching any article data.
+	if ($category <= 0 || !in_array($category, tp_searchable_article_categories(), true)) {
+		return $output === 'array' ? [] : null;
+	}
+
 	$articles = [];
 	$render = '';
 
@@ -38,7 +44,7 @@ function ssi_TPCategoryArticles($category = 0, $current = '-1', $output = 'echo'
 	}
 
 	$tpArticle = TPArticle::getInstance();
-	$data = $tpArticle->getArticlesInCategory((int) $category, false, true);
+	$data = $tpArticle->getArticlesInCategory($category, false, true);
 	foreach ($data as $article) {
 		$render .= '<li';
 		if ($current == $article['id'] || strtolower($current) == $article['shortname']) {
