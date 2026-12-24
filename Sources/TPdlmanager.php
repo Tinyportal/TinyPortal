@@ -4066,6 +4066,32 @@ function TPortalDLUser($item)
 	}
 }
 
+// Remove a local managed download only when no surviving item references it.
+function TPdlCleanupUnreferencedDownload($filename): void
+{
+	global $context, $smcFunc, $txt;
+
+	// External URLs and non-managed paths must never be unlinked.
+	if ($filename === '' || strpbrk($filename, '/\\:') !== false) {
+		return;
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_dlmanager
+		WHERE type = {string:type} AND file = {string:file} LIMIT 1',
+		['type' => 'dlitem', 'file' => $filename]
+	);
+	if ($request === false) {
+		return;
+	}
+	$shared = $smcFunc['db_num_rows']($request) > 0;
+	$smcFunc['db_free_result']($request);
+	$file = $shared ? null : TPdlLocalFile($context['TPortal']['download_upload_path'], $filename);
+	if ($file !== null && !@unlink($file) && is_file($file)) {
+		log_error($txt['tp-dlfilenotdel'] . ' (' . $filename . ')');
+	}
+}
+
 function TPdlDeleteCategory(int $category): void
 {
 	global $smcFunc, $txt;
@@ -4075,8 +4101,11 @@ function TPdlDeleteCategory(int $category): void
 		return;
 	}
 
-	// Keep the category, its attached records and the reparenting changes in one transaction.
-	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $category) {
+	// Collect the files while the item rows are locked, but do not unlink
+	// anything until all database changes have committed successfully.
+	$files = [];
+	$screenshots = [];
+	$deleted = tp_run_in_transaction(static function () use ($smcFunc, $category, &$files, &$screenshots) {
 		$request = $smcFunc['db_query']('', '
 			SELECT parent FROM {db_prefix}tp_dlmanager
 			WHERE id = {int:category} AND type = {string:type} LIMIT 1 FOR UPDATE',
@@ -4093,7 +4122,7 @@ function TPdlDeleteCategory(int $category): void
 
 		// A negative category means that the download waits for approval.
 		$request = $smcFunc['db_query']('', '
-			SELECT id FROM {db_prefix}tp_dlmanager
+			SELECT id, file, screenshot FROM {db_prefix}tp_dlmanager
 			WHERE type = {string:type} AND category IN ({array_int:categories}) FOR UPDATE',
 			['type' => 'dlitem', 'categories' => [$category, -$category]]
 		);
@@ -4103,6 +4132,8 @@ function TPdlDeleteCategory(int $category): void
 		$items = [];
 		while ($item = $smcFunc['db_fetch_assoc']($request)) {
 			$items[] = (int) $item['id'];
+			$files[] = (string) $item['file'];
+			$screenshots[] = (string) $item['screenshot'];
 		}
 		$smcFunc['db_free_result']($request);
 
@@ -4142,6 +4173,16 @@ function TPdlDeleteCategory(int $category): void
 
 	if (!$deleted) {
 		fatal_error($txt['tp-dl-delete-failed'], false);
+		return;
+	}
+
+	// Check surviving references after commit; the existing screenshot
+	// helper also removes any managed thumb and listing variants.
+	foreach (array_unique($screenshots) as $screenshot) {
+		TPdlCleanupUnreferencedScreenshot($screenshot);
+	}
+	foreach (array_unique($files) as $filename) {
+		TPdlCleanupUnreferencedDownload($filename);
 	}
 }
 
