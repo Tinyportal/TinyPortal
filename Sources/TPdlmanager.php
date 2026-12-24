@@ -772,7 +772,7 @@ function TPortalDLManager()
 				['id']
 			);
 
-			$newitem = $smcFunc['db_insert_id']($request);
+			$newitem = $smcFunc['db_insert_id']('{db_prefix}tp_dlmanager', 'id');
 
 			// record the event
 			if (($context['TPortal']['dl_approve'] == '1' && allowedTo('tp_dlmanager')) || $context['TPortal']['dl_approve'] == '0') {
@@ -2651,7 +2651,7 @@ function TPortalDLAdmin()
 				[$newcatname, '', $icon, 0, 'dlcat', 0, 0, '', 0, 0, 0, $newcatparent, '', '', $context['user']['id'], '', '', '', 0],
 				['id']
 			);
-			$newcatnow = $smcFunc['db_insert_id']($request);
+			$newcatnow = $smcFunc['db_insert_id']('{db_prefix}tp_dlmanager', 'id');
 		}
 		// now go through each file and put it into the table.
 		foreach ($_POST as $what => $value) {
@@ -2756,7 +2756,7 @@ function TPortalDLAdmin()
 			[$name, $text, $icon, 0, 'dlcat', $position, 0, '', 0, 0, 0, $parent, $access, $link, $context['user']['id'], '', '', '', 0],
 			['id']
 		);
-		$newcat = $smcFunc['db_insert_id']($request);
+		$newcat = $smcFunc['db_insert_id']('{db_prefix}tp_dlmanager', 'id');
 		redirectexit('action=tportal;sa=download;dl=admineditcat' . $newcat);
 	}
 
