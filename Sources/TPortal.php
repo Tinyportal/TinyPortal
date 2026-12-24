@@ -1256,8 +1256,6 @@ function doTPfrontpage()
 
 		$totalmax = 200;
 		loadLanguage('Stats');
-		$year = 10000000;
-		$year2 = 100000000;
 
 		$request = $smcFunc['db_query'](
 			'',
@@ -1277,13 +1275,7 @@ function doTPfrontpage()
 		$posts = [];
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				if ($row['sticky'] == 1) {
-					$row['date'] += $year;
-				}
-				if ($row['featured'] == 1) {
-					$row['date'] += $year2;
-				}
-				$posts[$row['date'] . '_' . sprintf('%06s', $row['id'])] = 'a_' . $row['id'];
+				$posts[TPArticle::frontpageSortKey((int) $row['date'], (int) $row['id'], $row['sticky'] == 1, $row['featured'] == 1) . 'a'] = 'a_' . $row['id'];
 			}
 			$smcFunc['db_free_result']($request);
 		}
@@ -1327,55 +1319,29 @@ function doTPfrontpage()
 
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$posts[$row['date'] . '_' . sprintf('%06s', $row['id_first_msg'])] = 'm_' . $row['id_first_msg'];
+				$posts[TPArticle::frontpageSortKey((int) $row['date'], (int) $row['id_first_msg']) . 'm'] = 'm_' . $row['id_first_msg'];
 			}
 			$smcFunc['db_free_result']($request);
 		}
 
-		// Sort the articles/posts before grabing the limit, otherwise they are out of order
-		ksort($posts, SORT_NUMERIC);
-		$posts = array_reverse($posts);
+		// Sort the articles/posts before grabbing the limit, otherwise they are out of order.
+		krsort($posts, SORT_STRING);
+
+		// make the pageindex! This also corrects the start value.
+		$max = max(1, (int) $max);
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, count($posts), $max);
 
 		// which should we select
 		$aposts = [];
 		$mposts = [];
-		$a = 0;
-		foreach ($posts as $ab => $val) {
-			if (($a == $start || $a > $start) && $a < ($start + $max)) {
-				if (substr($val, 0, 2) == 'a_') {
-					$aposts[] = substr($val, 2);
-				}
-				elseif (substr($val, 0, 2) == 'm_') {
-					$mposts[] = substr($val, 2);
-				}
+		foreach (array_slice($posts, $start, $max) as $val) {
+			if (substr($val, 0, 2) == 'a_') {
+				$aposts[] = substr($val, 2);
 			}
-			$a++;
-		}
-
-		$thumbs = [];
-		if (count($mposts) > 0) {
-			// Find the thumbs.
-			$request = $smcFunc['db_query'](
-				'',
-				'
-				SELECT id_thumb FROM {db_prefix}attachments
-				WHERE id_msg IN ({array_int:posts})
-				AND id_thumb > 0',
-				['posts' => $mposts]
-			);
-
-			if ($smcFunc['db_num_rows']($request) > 0) {
-				while ($row = $smcFunc['db_fetch_assoc']($request)) {
-					$thumbs[] = $row['id_thumb'];
-				}
-				$smcFunc['db_free_result']($request);
+			else {
+				$mposts[] = substr($val, 2);
 			}
 		}
-		// make the pageindex!
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?frontpage', $start, count($posts), $max);
-
-		// Clear request so that the check further down works correctly
-		$request = false;
 
 		$context['TPortal']['category'] = [
 			'articles' => [],
@@ -1411,15 +1377,7 @@ function doTPfrontpage()
 						'attachment_type' => $row['attachment_type'],
 					]
 				)['image'];
-				// we need some trick to put featured/sticky on top
-				$sortdate = $row['date'];
-				if ($row['sticky'] == 1) {
-					$sortdate = $row['date'] + $year;
-				}
-				if ($row['featured'] == 1) {
-					$sortdate = $row['date'] + $year2;
-				}
-				$posts[$sortdate . '0' . sprintf('%06s', $row['id'])] = $row;
+				$posts[TPArticle::frontpageSortKey((int) $row['date'], (int) $row['id'], $row['sticky'] == 1, $row['featured'] == 1) . 'a'] = $row;
 			}
 			unset($tpArticle);
 		}
@@ -1429,10 +1387,9 @@ function doTPfrontpage()
 		$counter = 0;
 
 		// divide it
-		ksort($posts, SORT_NUMERIC);
-		$all = array_reverse($posts);
+		krsort($posts, SORT_STRING);
 
-		foreach ($all as $p => $row) {
+		foreach ($posts as $row) {
 			if ($counter == 0) {
 				$context['TPortal']['category']['featured'] = $row;
 			}

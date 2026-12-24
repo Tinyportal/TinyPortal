@@ -572,6 +572,11 @@ class Article extends Base
 		return $articles;
 	}
 
+	public static function frontpageSortKey(int $date, int $id, bool $sticky = false, bool $featured = false): string
+	{
+		return sprintf('k%d%d%012d%012d', $featured, $sticky, max(0, $date), $id);
+	}
+
 	public function getForumPosts($post_ids)
 	{
 		global $context, $memberContext, $txt, $scripturl;
@@ -586,6 +591,7 @@ class Article extends Base
 		if (is_array($forumPosts) && count($forumPosts) > 0) {
 			$length = (int) ($context['TPortal']['frontpage_limit_len'] ?? 0);
 			foreach ($forumPosts as $k => $row) {
+				$messageId = (int) $row['id'];
 				$row['date'] = $row['timestamp'];
 				$row['real_name'] = $row['poster']['name'];
 				$row['author_id'] = $row['poster']['id'];
@@ -653,7 +659,7 @@ class Article extends Base
 					$row['illustration'] = $scripturl . '?action=tportal;sa=tpattach;attach=' . $row['thumb_id'] . ';image';
 				}
 
-				$posts[$row['timestamp'] . '0' . sprintf('%06s', $row['id'])] = self::withDisplayTitle($row);
+				$posts[self::frontpageSortKey((int) $row['timestamp'], $messageId) . 'm'] = self::withDisplayTitle($row);
 			}
 		}
 
