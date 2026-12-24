@@ -167,11 +167,30 @@ class Base
 		return $comment;
 	}
 
+	protected function updateComment(int $comment_id, string $item_type, string $comment, string $title)
+	{
+		return $this->dB->db_query(
+			'',
+			'
+            UPDATE {db_prefix}tp_comments
+            SET subject = {string:subject}, comment = {string:comment}
+            WHERE id = {int:id}
+            AND item_type = {string:type}',
+			[
+				'subject' => $title,
+				'comment' => $comment,
+				'id' => $comment_id,
+				'type' => $item_type,
+			]
+		);
+	}
+
 	protected function insertComment($type, $user_id, $item_id, $comment, $title)
 	{
 		$time = time();
 
 		// insert the comment
+		
 		$this->dB->db_insert(
 			'INSERT',
 			'{db_prefix}tp_comments',

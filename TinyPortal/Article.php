@@ -333,6 +333,11 @@ class Article extends Base
 		return parent::getComment($comment_id, 'article_comment');
 	}
 
+	public function updateArticleComment(int $comment_id, string $comment, string $title)
+{
+    return parent::updateComment($comment_id, 'article_comment', $comment, $title);
+}
+
 	public function insertArticleComment($user_id, $item_id, $comment, $title)
 	{
 		// check if the article indeed exists

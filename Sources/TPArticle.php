@@ -265,32 +265,55 @@ function articleEditComment()
 		loadLanguage('TParticle', 'english');
 	}
 
-	if (!allowedTo('tp_artcomment')) {
-		fatal_error($txt['tp-nocomments'], false);
+	$saving = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+	if ($saving) {
+		checkSession('post');
 	}
 
-	if ($context['user']['is_logged']) {
-		// check that you indeed can edit or delete
-		$comment = substr($_GET['sa'], 11);
-		if (!is_numeric($comment)) {
-			fatal_error($txt['tp-noadmincomments'], false);
-		}
+	$member = (int) $context['user']['id'];
+	$moderator = allowedTo('tp_articles');
+	$id = (int) ($saving ? TPUtil::filter('tp_editcomment_id', 'post', 'int') : TPUtil::filter('comment', 'get', 'int'));
+	if ($member < 1 || $id < 1 || (!$moderator && !allowedTo('tp_artcomment'))) {
+		fatal_error($txt['tp-noadmincomments'], false);
+	}
 
-		$tpArticle = TPArticle::getInstance();
-		$comment = $tpArticle->getArticleComment($comment);
-		if (is_array($comment)) {
-			if (allowedTo('tp_articles') || $comment['member_id'] == $context['user']['id']) {
-				$context['TPortal']['comment_edit'] = [
-					'id' => $row['id'],
-					'title' => $row['value1'],
-					'body' => $row['value2'],
-				];
-				$context['sub_template'] = 'editcomment';
-				loadTemplate('TParticle');
-			}
+	// Members can edit their own comments, article managers can edit all of them.
+	$tpArticle = TPArticle::getInstance();
+	$comment = $tpArticle->getArticleComment($id);
+	if (!$comment || (!$moderator && (int) $comment['member_id'] !== $member)) {
+		fatal_error($txt['tp-article-comment-edit-not-allowed'], false);
+	}
+
+	// The article must still be visible and open for comments.
+	$article = (int) $comment['item_id'];
+	if (!$moderator) {
+		$target = $tpArticle->getArticle([$article])[0] ?? null;
+		if ($target === null || !TPArticle::canViewListedArticle($target)
+			|| !in_array('commentallow', explode(',', (string) $target['options']), true)) {
 			fatal_error($txt['tp-article-comment-edit-not-allowed'], false);
 		}
 	}
+
+	if ($saving) {
+		$title = tp_article_comment_title('tp_editcomment_title');
+		$body = tp_article_comment_body('tp_editcomment_body');
+		if (empty($context['TPortal']['allow_links_article_comments']) && TPUtil::hasLinks($body)) {
+			fatal_error($txt['tp-nolinkcomments'], false);
+		}
+
+		$tpArticle->updateArticleComment($id, $body, $title);
+		redirectexit('page=' . $article . '#comment' . $id);
+	}
+
+	require_once SOURCEDIR . '/Subs-Post.php';
+	$context['TPortal']['comment_edit'] = [
+		'id' => $id,
+		'title' => $comment['subject'],
+		'body' => un_preparsecode($comment['comment']),
+	];
+	$context['page_title'] = $txt['tp-edit'];
+	loadTemplate('TParticle');
+	$context['sub_template'] = 'editcomment';
 }
 
 function articleRate()
