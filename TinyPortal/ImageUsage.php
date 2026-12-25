@@ -72,7 +72,7 @@ class ImageUsage
 				}
 			}
 
-			$committed = $smcFunc['db_transaction']('commit');
+			$committed = (bool) $smcFunc['db_transaction']('commit');
 			return $committed;
 		}
 		finally {

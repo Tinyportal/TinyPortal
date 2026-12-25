@@ -1,6 +1,6 @@
 <?php
 
-// Version: 3.1.0; TPortal
+// Version: 3.1.1; TPortal
 
 global $txt, $context, $scripturl;
 
@@ -274,6 +274,7 @@ $txt['tp-blockoverview'] = 'Block access';
 $txt['tp-cannotfetchfile'] = 'Text is unavailable.';
 $txt['tp-categories'] = 'Categories';
 $txt['tp-edit'] = 'Edit';
+$txt['tp-delete-failed'] = 'The item could not be deleted. Nothing was changed.';
 $txt['tp-expired-start'] = 'This article is not published!';
 $txt['tp-expired-start2'] = ' until ';
 $txt['tp-forum'] = 'Forum';

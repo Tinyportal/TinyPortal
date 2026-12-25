@@ -28,7 +28,7 @@ class Block extends Base
 	private $blockBar = [];
 	private $blockPanel = [];
 	private $blockDefault = [];
-	private $activeBlocks = null;
+	private static $activeBlocks = null;
 	private static $_instance = null;
 
 	public static function getInstance()
@@ -297,11 +297,30 @@ class Block extends Base
 		return $check;
 	}
 
+	// Also called by direct block writes outside this class.
+	public static function invalidateActiveBlocks(): void
+	{
+		self::$activeBlocks = null;
+	}
+
+	// Keep raw SQL for operations such as relative reordering and guarded edits.
+	public static function writeBlockQuery($identifier, $query, array $params = [])
+	{
+		global $smcFunc;
+
+		try {
+			return $smcFunc['db_query']($identifier, $query, $params);
+		}
+		finally {
+			self::invalidateActiveBlocks();
+		}
+	}
+
 	public function getActiveBlocks()
 	{
 		// Panels and the shoutbox can reuse the same list during this request.
-		if ($this->activeBlocks !== null) {
-			return $this->activeBlocks;
+		if (self::$activeBlocks !== null) {
+			return self::$activeBlocks;
 		}
 
 		$blocks = [];
@@ -323,7 +342,7 @@ class Block extends Base
 
 		$this->dB->db_free_result($request);
 
-		return $this->activeBlocks = $blocks;
+		return self::$activeBlocks = $blocks;
 	}
 
 	public function getBlocks()
@@ -370,6 +389,7 @@ class Block extends Base
 		if ($this->dB->db_num_rows($request) > 0) {
 			$block = $this->dB->db_fetch_assoc($request);
 		}
+		$this->dB->db_free_result($request);
 
 		return $block;
 	}
@@ -381,19 +401,19 @@ class Block extends Base
 
 	public function insertBlock($block_data)
 	{
-		$this->activeBlocks = null;
+		self::invalidateActiveBlocks();
 		return self::insertSQL($block_data, $this->dBStructure, 'tp_blocks');
 	}
 
 	public function updateBlock($block_id, $block_data)
 	{
-		$this->activeBlocks = null;
+		self::invalidateActiveBlocks();
 		return self::updateSQL($block_id, $block_data, $this->dBStructure, 'tp_blocks');
 	}
 
 	public function deleteBlock($block_id)
 	{
-		$this->activeBlocks = null;
+		self::invalidateActiveBlocks();
 		return self::deleteSQL($block_id, 'tp_blocks');
 	}
 

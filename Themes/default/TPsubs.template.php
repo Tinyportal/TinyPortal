@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -712,10 +712,7 @@ function TPortal_recentbox()
 		}
 		else {
 			// leave out the recycle board, if any
-			if (isset($modSettings['recycle_board']) && $modSettings['recycle_enable'] = 1) {
-				$bb = [$modSettings['recycle_board']];
-			}
-			$exclude_boards = $bb;
+			$exclude_boards = !empty($modSettings['recycle_enable']) && !empty($modSettings['recycle_board']) ? [(int) $modSettings['recycle_board']] : null;
 		}
 
 		// include boards
@@ -990,7 +987,35 @@ function TPortal_rss()
 {
 	global $context;
 
-	echo '<div style="' , !empty($context['TPortal']['rsswidth']) ? 'max-width: ' . $context['TPortal']['rsswidth'] . ';' : '' , '" class="tp_rssfunction middletext">' , TPparseRSS('', $context['TPortal']['rss_utf8']) , '</div>';
+	$width = (string) ($context['TPortal']['rsswidth'] ?? '');
+	$style = $width !== '' ? 'max-width: ' . htmlspecialchars($width, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ';' : '';
+	echo '<div style="', $style, '" class="tp_rssfunction middletext">';
+	TPparseRSS('', $context['TPortal']['rss_utf8'] ?? 0);
+	echo '</div>';
+}
+
+function template_tp_rss_items(array $items)
+{
+	global $context;
+
+	$escape = static function (string $text): string {
+		return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+	};
+	$titlesOnly = !empty($context['TPortal']['rss_notitles']);
+	foreach ($items as $item) {
+		echo '<div class="tp_rss_title', $titlesOnly ? '_normal' : '', '">';
+		if ($item['link'] !== '') {
+			echo '<a target="_blank" rel="noopener noreferrer" href="', $escape($item['link']), '">', $escape($item['title']), '</a>';
+		}
+		else {
+			echo $escape($item['title']);
+		}
+		echo '</div>';
+		if (!$titlesOnly) {
+			echo '<div class="tp_rss_date">', $escape($item['date']), '</div>
+				<div class="tp_rss_body">', $escape($item['body']), '</div>';
+		}
+	}
 }
 
 // blocktype 16: sitemap
@@ -1123,10 +1148,7 @@ function TPortal_promotedbox()
 		}
 		else {
 			// leave out the recycle board, if any
-			if (isset($modSettings['recycle_board']) && $modSettings['recycle_enable'] = 1) {
-				$bb = [$modSettings['recycle_board']];
-			}
-			$exclude_boards = $bb;
+			$exclude_boards = !empty($modSettings['recycle_enable']) && !empty($modSettings['recycle_board']) ? [(int) $modSettings['recycle_board']] : null;
 		}
 
 		// include boards
@@ -1303,7 +1325,7 @@ function template_nolayer_above()
 	<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 	<html xmlns="http://www.w3.org/1999/xhtml">
 	<head>
-		<meta http-equiv="Content-Type" content="text/html; charset=ISO-8859-1" />
+		<meta http-equiv="Content-Type" content="text/html; charset=' . htmlspecialchars((string) $context['character_set'], ENT_QUOTES, 'UTF-8') . '" />
 		<meta name="keywords" content="' . $context['meta_keywords'] . '" />
 		<title>' , $context['page_title'] , '</title>
 		' , $context['tp_html_headers'] , '
@@ -2100,10 +2122,10 @@ function article_rating($render = true)
 
 	if (in_array('rating', $context['TPortal']['article']['visual_options'])) {
 		if (!empty($context['TPortal']['article']['voters'])) {
-			$data = '<div class="article_rating">' . (render_rating($context['TPortal']['article']['rating'], count(explode(',', $context['TPortal']['article']['voters'])), $context['TPortal']['article']['id'], (isset($context['TPortal']['article']['can_rate']) ? $context['TPortal']['article']['can_rate'] : false), $render)) . '</div>';
+			$data = '<div class="article_rating">' . (render_rating($context['TPortal']['article']['rating'], count(explode(',', $context['TPortal']['article']['voters'])), $context['TPortal']['article']['id'], (isset($context['TPortal']['article']['can_rate']) ? $context['TPortal']['article']['can_rate'] : false), false)) . '</div>';
 		}
 		else {
-			$data = '<div class="article_rating">' . (render_rating($context['TPortal']['article']['rating'], 0, $context['TPortal']['article']['id'], (isset($context['TPortal']['article']['can_rate']) ? $context['TPortal']['article']['can_rate'] : false), $render)) . '</div>';
+			$data = '<div class="article_rating">' . (render_rating($context['TPortal']['article']['rating'], 0, $context['TPortal']['article']['id'], (isset($context['TPortal']['article']['can_rate']) ? $context['TPortal']['article']['can_rate'] : false), false)) . '</div>';
 		}
 	}
 
@@ -2232,8 +2254,13 @@ function article_comments($render = true)
 					<div class="tp_article_comment ' . ($context['TPortal']['article']['author_id'] != $comment['poster_id'] ? 'tp_owncomment' : 'tp_othercomment') . '">
 					<a id="comment' . $comment['id'] . '"></a>';
 				// can we edit the comment or are the owner of it?
-				if (allowedTo('tp_articles') || $comment['poster_id'] == $context['user']['id'] && !$context['user']['is_guest']) {
-					$data .= '<div class="floatright"><i><a class="active" href="' . $scripturl . '?action=tportal;sa=killcomment;comment=' . $comment['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '" onclick="javascript:return confirm(\'' . $txt['tp-confirmcommentdelete'] . '\')"><span>' . $txt['tp-delete'] . '</span></a></i></div>';
+				$ownComment = $comment['poster_id'] == $context['user']['id'] && !$context['user']['is_guest'];
+				if (allowedTo('tp_articles') || $ownComment) {
+					$data .= '<div class="floatright"><i>';
+					if (allowedTo('tp_articles') || (!empty($context['TPortal']['can_artcomment']) && in_array('commentallow', $context['TPortal']['article']['visual_options']))) {
+						$data .= '<a class="active" href="' . $scripturl . '?action=tportal;sa=editcomment;comment=' . $comment['id'] . '"><span>' . $txt['tp-edit'] . '</span></a> &nbsp; ';
+					}
+					$data .= '<a class="active" href="' . $scripturl . '?action=tportal;sa=killcomment;comment=' . $comment['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '" onclick="javascript:return confirm(\'' . $txt['tp-confirmcommentdelete'] . '\')"><span>' . $txt['tp-delete'] . '</span></a></i></div>';
 				}
 				// not a guest
 				if ($comment['poster_id'] > 0) {
@@ -2241,7 +2268,7 @@ function article_comments($render = true)
 					<span class="tp_comment_author">' . (!empty($comment['avatar']['image']) ? $comment['avatar']['image'] : '') . '</span>';
 				}
 				$data .= '
-					<span class="tp-strong">' . $counter++ . ') ' . htmlspecialchars((string) $comment['subject'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</span>
+					<span class="tp-strong">' . $counter++ . ') ' . $comment['subject'] . '</span>
 					' . (($comment['is_new'] && $context['user']['is_logged']) ? '<a href="" id="newicon" class="new_posts" >' . $txt['new'] . '</a>' : '') . '';
 				if ($comment['poster_id'] > 0) {
 					$data .= '
@@ -2270,7 +2297,7 @@ function article_comments($render = true)
 						<textarea style="width: 99%; height: 8em;" name="tp_article_bodytext"></textarea><br>';
 
 		if (!empty($context['TPortal']['allow_links_article_comments']) == 0) {
-			$data .= '<em>' . $txt['tp-nolinkcomments'] . '<em>';
+			$data .= '<em>' . $txt['tp-nolinkcomments'] . '</em>';
 		}
 
 		$data .= '
@@ -2576,10 +2603,9 @@ function category_childs()
 
 			echo '<li><a href="' , $scripturl , '?cat=' , $child['id'] , '">' , $child['value1'] ,' (' , $child['articlecount'] , ')</a></li>';
 		}
+		echo '
+		</ul>';
 	}
-
-	echo '
-	</ul>';
 
 	return;
 }

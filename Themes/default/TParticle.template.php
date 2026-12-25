@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -561,7 +561,8 @@ function template_editcomment()
                 <input type="submit" id="tp_editcomment_submit" value="' . $txt['tp-send'] . '">
                 <input type="hidden" name="tp_editcomment_type" value="article_comment">
                 <input type="hidden" name="tp_editcomment_id" value="' . $context['TPortal']['comment_edit']['id'] . '">
-            </form>
+                <input type="hidden" name="' . $context['session_var'] . '" value="' . $context['session_id'] . '">
+		   </form>
         ';
 	}
 }

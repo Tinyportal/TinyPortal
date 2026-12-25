@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -107,11 +107,14 @@ function TPSearchArticle()
 	$context['TPortal']['article_search_params'] = $searchParams;
 	$context['TPortal']['search_edit_url'] = $scripturl . '?action=tportal;sa=searcharticle;params=' . $encoded;
 
+	$highlightTerms = [$what];
 	$select = '';
 	$query = '';
 	$order_by = '';
 	if (TP_PGSQL || $context['TPortal']['fulltextsearch'] == 0) {
-		$search = TPDatabase::getInstance()->db_quote('{string:what}', ['what' => '%' . $what . '%']);
+		// Escape literal LIKE metacharacters, with an explicit portable escape character.
+		$literal = strtr($what, ['!' => '!!', '%' => '!%', '_' => '!_']);
+		$search = TPDatabase::getInstance()->db_quote('{string:what}', ['what' => '%' . $literal . '%']) . " ESCAPE '!'";
 		if ($usetitle && !$usebody) {
 			$query = 'a.subject LIKE ' . $search;
 		}
@@ -126,9 +129,10 @@ function TPSearchArticle()
 		}
 	}
 	else {
-		$splitWords = preg_split("#\s{1,}#", $what, -1);
+		$splitWords = preg_split("#\s{1,}#", $what, -1, PREG_SPLIT_NO_EMPTY);
 		if (is_array($splitWords)) {
 			$words = [];
+			$highlightTerms = [];
 			foreach ($splitWords as $word) {
 				$word = trim($word);
 				$operator = substr($word, 0, 1);
@@ -159,26 +163,34 @@ function TPSearchArticle()
 								break;
 						}
 				}
-				$word = preg_replace("#(-|\+|<|>|~|@)#s", '', $word);
-				$words[] = $operator . $word;
+				// Strip boolean syntax except the existing single operator and a trailing wildcard.
+				$word = ltrim(preg_replace('#[-+<>~@"()%]#', '', $word), '*');
+				$wildcard = substr($word, -1) === '*';
+				$word = str_replace('*', '', $word);
+				if ($word !== '') {
+					$words[] = $operator . $word . ($wildcard ? '*' : '');
+					$highlightTerms[] = $word;
+				}
 			}
-			$what = implode(' ', $words);
-			$search = TPDatabase::getInstance()->db_quote('{string:what}', ['what' => '%' . $what . '%']);
+			if (!$words) {
+				fatal_error($txt['tp-nosearchentered'], false);
+			}
+			$search = TPDatabase::getInstance()->db_quote('{string:what}', ['what' => implode(' ', $words)]);
 		}
 		if ($usetitle && !$usebody) {
-			$select = ', MATCH (subject) AGAINST (' . $search . ') AS score';
+			$select = ', MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE) AS score';
 			$query = 'MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		elseif (!$usetitle && $usebody) {
-			$select = ', MATCH (body) AGAINST (' . $search . ') AS score';
+			$select = ', MATCH (body) AGAINST (' . $search . ' IN BOOLEAN MODE) AS score';
 			$query = 'MATCH (body) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		elseif ($usetitle && $usebody) {
-			$select = ', MATCH (subject, body) AGAINST (' . $search . ') AS score';
+			$select = ', MATCH (subject, body) AGAINST (' . $search . ' IN BOOLEAN MODE) AS score';
 			$query = 'MATCH (subject, body) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		else {
-			$select = ', MATCH (subject) AGAINST (' . $search . ') AS score';
+			$select = ', MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE) AS score';
 			$query = 'MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		$order_by = 'score DESC, ';
@@ -219,12 +231,12 @@ function TPSearchArticle()
 			}
 			else {
 				TPUtil::shortenString($row['body'], 400, $articleType === 'html');
-				$row['body'] = $articleType === 'bbc' ? parse_bbc($row['body']) : strip_tags($row['body']);
+				$row['body'] = $articleType === 'bbc' ? parse_bbc($row['body']) : htmlspecialchars(strip_tags($row['body']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 			}
 
 			$row['subject'] = TPArticle::escapeDisplayTitle((string) $row['subject']);
-			$row['subject'] = preg_replace('/' . preg_quote($what, '/') . '/iu', '<mark class="highlight">$0</mark>', $row['subject']);
-			$row['body'] = preg_replace('/' . preg_quote($what, '/') . '/iu', '<mark class="highlight">$0</mark>', $row['body']);
+			$row['subject'] = TPHighlightArticleSearchHtml($row['subject'], $highlightTerms);
+			$row['body'] = TPHighlightArticleSearchHtml($row['body'], $highlightTerms);
 			$context['TPortal']['searchresults'][] = [
 				'id' => $row['id'],
 				'date' => $row['date'],
@@ -259,4 +271,44 @@ function TPSearchArticle()
 
 	// Now that we know how many results to expect we can start calculating the page numbers.
 	$context['page_index'] = constructPageIndex($scripturl . '?action=tportal;sa=searcharticle2;params=' . $encoded, $start, $num_results, $max_results, false);
+}
+
+
+// Highlight visible text without modifying attributes, HTML tags or encoded entities.
+function TPHighlightArticleSearchHtml(string $html, array $terms): string
+{
+	$terms = array_values(array_unique(array_filter($terms, static function ($term) {
+		return $term !== '';
+	})));
+	if (!$terms) {
+		return $html;
+	}
+
+	usort($terms, static function ($a, $b) {
+		return strlen($b) <=> strlen($a);
+	});
+	$pattern = '~(' . implode('|', array_map(static function ($term) {
+		return preg_quote($term, '~');
+	}, $terms)) . ')~iu';
+	$parts = preg_split("~(<!--.*?-->|<(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>)~s", $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+	if ($parts === false) {
+		return $html;
+	}
+
+	foreach ($parts as $index => $part) {
+		if ($index % 2 === 1 || $part === '') {
+			continue;
+		}
+		$decoded = html_entity_decode($part, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$matches = preg_split($pattern, $decoded, -1, PREG_SPLIT_DELIM_CAPTURE);
+		if ($matches === false || count($matches) === 1) {
+			continue;
+		}
+		foreach ($matches as $key => $match) {
+			$escaped = htmlspecialchars($match, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+			$matches[$key] = $key % 2 === 1 ? '<mark class="highlight">' . $escaped . '</mark>' : $escaped;
+		}
+		$parts[$index] = implode('', $matches);
+	}
+	return implode('', $parts);
 }

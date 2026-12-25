@@ -34,7 +34,7 @@ function TPBlockActions(&$subActions)
 
 function getBlocks()
 {
-	global $context, $scripturl, $user_info, $smcFunc, $modSettings;
+	global $context, $scripturl, $txt;
 
 	$tpBlock = TPBlock::getInstance();
 
@@ -111,15 +111,6 @@ function getBlocks()
 					continue;
 				}
 				$context['TPortal']['blockarticles'][$article['id']] = $article;
-				// setup the avatar code
-				if ($modSettings['avatar_action_too_large'] == 'option_html_resize' || $modSettings['avatar_action_too_large'] == 'option_js_resize') {
-					$avatar_width = !empty($modSettings['avatar_max_width_external']) ? ' width="' . $modSettings['avatar_max_width_external'] . '"' : '';
-					$avatar_height = !empty($modSettings['avatar_max_height_external']) ? ' height="' . $modSettings['avatar_max_height_external'] . '"' : '';
-				}
-				else {
-					$avatar_width = '';
-					$avatar_height = '';
-				}
 				$context['TPortal']['blockarticles'][$article['id']]['avatar'] = set_avatar_data(
 					[
 						'avatar' => $article['avatar'],
@@ -147,22 +138,14 @@ function getBlocks()
 		}
 		if (is_array($categories)) {
 			foreach ($categories as $row) {
-				if (empty($row['author'])) {
-					global $memberContext;
-					loadMemberData($row['author_id']);
-					loadMemberContext($row['author_id']);
-					$row['real_name'] = $memberContext[$row['author_id']]['username'];
-				}
-				else {
-					$row['real_name'] = $row['author'];
-				}
+				$author = htmlspecialchars((string) ($row['real_name'] !== '' ? $row['real_name'] : $txt['tp-guest']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 				$context['TPortal']['blockarticle_titles'][$row['category']][$row['date'] . '_' . $row['id']] = [
 					'id' => $row['id'],
 					'subject' => $row['subject'],
 					'subject_html' => TPArticle::escapeDisplayTitle((string) $row['subject']),
 					'shortname' => $row['shortname'] != '' ? $row['shortname'] : $row['id'],
 					'category' => $row['category'],
-					'poster' => '<a href="' . $scripturl . '?action=profile;u=' . $row['author_id'] . '">' . $row['real_name'] . '</a>',
+					'poster' => (int) $row['author_id'] > 0 ? '<a href="' . $scripturl . '?action=profile;u=' . (int) $row['author_id'] . '">' . $author . '</a>' : $author,
 				];
 			}
 		}
@@ -709,7 +692,7 @@ function editBlock($block_id = 0)
 
 function saveBlock($block_id = 0)
 {
-	global $settings, $context, $scripturl, $txt, $boarddir, $smcFunc;
+	global $context, $txt, $smcFunc;
 
 	checkSession('post');
 	isAllowedTo('admin_forum');
@@ -721,30 +704,30 @@ function saveBlock($block_id = 0)
 		$block_id = TPUtil::filter('id', 'get', 'int');
 	}
 
-	// save a block?
-	if (!is_numeric($block_id)) {
+	// A valid ID and both existing permissions are required to save a block.
+	$block_id = filter_var($block_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+	if ($block_id === false) {
 		fatal_error($txt['tp-notablock'], false);
 	}
+	if (!allowedTo('tp_blocks')) {
+		fatal_error($txt['tp-blocknotallowed'], false);
+	}
 
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		$row = $smcFunc['db_fetch_assoc']($request);
-		// check permission
-		if (allowedTo('tp_blocks')) {
-			$ok = true;
-		}
-		else {
-			fatal_error($txt['tp-blocknotallowed'], false);
-		}
-		$smcFunc['db_free_result']($request);
+	if (TPBlock::getInstance()->getBlock($block_id)) {
 
 		// loop through the values and save them
 		foreach ($_POST as $what => $value) {
+			// The route identifies the selected block. Do not update other blocks via submitted field names.
+			if (!is_string($value) || !preg_match('/\Ablock(?:title|body|frame|visible)([0-9]+)\z/', $what, $field)
+				|| (int) $field[1] !== $block_id) {
+				continue;
+			}
 			if (substr($what, 0, 10) == 'blocktitle') {
 				// make sure special charachters can't be done
 				$value = strip_tags($value);
 				$value = preg_replace('~&#\d+$~', '', $value);
 				$val = substr($what, 10);
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
                     UPDATE {db_prefix}tp_blocks
@@ -755,18 +738,14 @@ function saveBlock($block_id = 0)
 			}
 			elseif (substr($what, 0, 9) == 'blockbody' && substr($what, -4) != 'mode') {
 				// If we came from WYSIWYG then turn it back into BBC regardless.
-				if (!empty($_REQUEST[$what . '_mode']) && isset($_REQUEST[$what])) {
+				if (!empty($_POST[$what . '_mode'])) {
 					require_once SOURCEDIR . '/Subs-Editor.php';
-					$_REQUEST[$what] = html_to_bbc($_REQUEST[$what]);
-					// We need to unhtml it now as it gets done shortly.
-					$_REQUEST[$what] = un_htmlspecialchars($_REQUEST[$what]);
-					// We need this for everything else.
-					$value = $_POST[$what] = $_REQUEST[$what];
+					$value = un_htmlspecialchars(html_to_bbc($value));
 				}
 
 				$val = (int) substr($what, 9);
 
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
                     UPDATE {db_prefix}tp_blocks
@@ -777,7 +756,7 @@ function saveBlock($block_id = 0)
 			}
 			elseif (substr($what, 0, 10) == 'blockframe') {
 				$val = substr($what, 10);
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
                     UPDATE {db_prefix}tp_blocks
@@ -788,7 +767,7 @@ function saveBlock($block_id = 0)
 			}
 			elseif (substr($what, 0, 12) == 'blockvisible') {
 				$val = substr($what, 12);
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
                     UPDATE {db_prefix}tp_blocks
@@ -798,7 +777,7 @@ function saveBlock($block_id = 0)
 				);
 			}
 		}
-		redirectexit('action=tportal;sa=editblock' . $whatID);
+		redirectexit('action=tpadmin;sa=editblock;id=' . $block_id . ';' . $context['session_var'] . '=' . $context['session_id']);
 	}
 	else {
 		fatal_error($txt['tp-notablock'], false);
