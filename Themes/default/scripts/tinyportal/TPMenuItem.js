@@ -1,6 +1,6 @@
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author @rjen - https://www.tinyportal.net
  */
 (() => {
@@ -21,7 +21,7 @@
 	const toggleGroups = form.querySelector('[data-menu-toggle-groups]');
 	const groups = [...form.querySelectorAll('input[name="tp_menu_groups[]"]')];
 	const blockTypes = type.querySelectorAll('[data-menu-block]');
-	const options = document.getElementById('tp-menu-options');
+	const linkRows = form.querySelectorAll('[data-menu-link]');
 	const sectionDivider = form.querySelector('[data-menu-section-divider]');
 	const sections = [...form.querySelectorAll('details[data-tp-section]')];
 	const iconUpload = document.getElementById('tp-menu-icon-upload');
@@ -97,7 +97,9 @@
 		}
 		name.disabled = isSeparator;
 		name.required = !isSpacer && !isSeparator;
-		options.hidden = !hasLink;
+		for (const row of linkRows) {
+			row.hidden = !hasLink;
+		}
 		sectionDivider.hidden = sections.every(section => section.hidden);
 		form.elements.tp_menu_newlink.disabled = !hasLink;
 		for (const group of groups) {

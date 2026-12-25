@@ -1,6 +1,6 @@
 <?php
 
-// Version: 3.1.0; TPortalAdmin
+// Version: 3.1.1; TPortalAdmin
 
 // Menu
 $txt['tp-artsettings'] = 'Article settings';
@@ -589,7 +589,6 @@ $txt['tp-menu-visible-groups'] = 'Visible to membergroups';
 $txt['tp-menu-action-groups-help'] = 'For TinyPortal actions, membergroups without the required permissions cannot be selected. Members must also have the actual permissions to see these menu items.';
 $txt['tp-menu-no-allowed-groups'] = 'None of the selected membergroups is allowed to use this TinyPortal action.';
 $txt['tp-menu-visible-groups-help'] = 'Select the membergroups that can see this menu item. Leave all groups unchecked to show it to everyone who is allowed to use the destination.';
-$txt['tp-menu-optional-settings'] = 'Optional settings';
 $txt['tp-menu-new-tab'] = 'Open in a new tab';
 $txt['tp-menu-invalid-destination'] = 'Select a destination or enter a valid web address for the menu item.';
 $txt['tp-menu-icon'] = 'Menu icon';

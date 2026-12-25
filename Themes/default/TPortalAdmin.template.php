@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -2988,7 +2988,7 @@ function template_menucore(array $item = [])
 	$isSeparator = $type === 'separator';
 	$showTranslations = !empty($context['TPortal']['menu_title_languages']) && !$isSeparator && $type !== 'spac';
 	$showVisibility = $mainMenu && !$isSeparator;
-	$showOptions = !in_array($type, ['head', 'spac', 'separator'], true);
+	$hasLink = !in_array($type, ['head', 'spac', 'separator'], true);
 	$parents = [];
 	foreach ($context['menu_buttons'] ?? [] as $key => $button) {
 		if (!preg_match('/^tpbutton[0-9]+$/D', $key)) {
@@ -3129,6 +3129,40 @@ function template_menucore(array $item = [])
 
 	echo '
 			</select></dd>
+			<dt data-menu-link', $hasLink ? '' : ' hidden', '><label for="tp_menu_newlink">', $txt['tp-menu-new-tab'], '</label></dt>
+			<dd data-menu-link', $hasLink ? '' : ' hidden', '><input type="checkbox" name="tp_menu_newlink" id="tp_menu_newlink" value="1"', $hasLink ? '' : ' disabled', !empty($item['newlink']) ? ' checked' : '', '></dd>
+			<dt data-menu-scope="top"', $topLevel ? '' : ' hidden', '>
+				<a href="', $scripturl, '?action=helpadmin;help=tp-menu-icon2" onclick="return reqOverlayDiv(this.href);" aria-label="', $escape($txt['help'] . ' - ' . $txt['tp-menu-icon']), '">
+					<span class="tptooltip" title="', $escape($txt['help']), '"></span>
+				</a><label for="tp_menu_icon">', $txt['tp-menu-icon'], '</label>
+			</dt>
+			<dd data-menu-scope="top"', $topLevel ? '' : ' hidden', '>
+				<select name="tp_menu_icon" id="tp_menu_icon"', $topLevel ? '' : ' disabled', '>
+					<option value="">', $txt['tp-none'], '</option>';
+	foreach ($icons as $icon => $preview) {
+		echo '
+					<option value="', $escape($icon), '" data-preview="', $escape($preview), '"', $icon === $selectedIcon ? ' selected' : '', '>', $escape($icon), '</option>';
+	}
+	if ($selectedIcon !== '' && $selectedIcon !== '0' && !isset($icons[$selectedIcon])) {
+		echo '
+					<option value="', $escape($selectedIcon), '" selected>', $escape($selectedIcon), '</option>';
+	}
+
+	echo '
+				</select>
+				<img id="tp-menu-icon-preview" alt="" width="24" height="24"', $iconPreview !== '' ? ' src="' . $escape($iconPreview) . '"' : ' hidden', '>
+			</dd>
+			<dt data-menu-scope="top" style="padding-top: 1lh;"', $topLevel ? '' : ' hidden', '><label for="tp-menu-icon-upload">', $txt['tp-menu-icon-upload'], '</label></dt>
+			<dd data-menu-scope="top" style="padding-top: 1lh;"', $topLevel ? '' : ' hidden', '>
+				<input type="file" id="tp-menu-icon-upload" accept="image/png,image/jpeg,image/gif" disabled
+					data-upload-url="', $escape($scripturl . '?action=tpadmin;sa=uploadmenuicon'), '"
+					data-session-var="', $escape($context['session_var']), '" data-session-id="', $escape($context['session_id']), '"
+					data-max-bytes="', TP_MENU_ICON_MAX_KB * 1024, '" data-uploading="', $escape($txt['tp-menu-icon-uploading']), '"
+					data-too-large="', $escape(sprintf($txt['tp-image-too-large'], TP_MENU_ICON_MAX_KB)), '"
+					data-upload-failed="', $escape($txt['tp-menu-icon-upload-failed']), '" aria-describedby="tp-menu-icon-upload-help">
+				<div id="tp-menu-icon-upload-help" class="smalltext">', sprintf($txt['tp-menu-icon-upload-help'], TP_MENU_ICON_MAX_KB), '</div>
+				<div id="tp-menu-icon-upload-status" class="smalltext" role="status"></div>
+			</dd>
 			<dt data-menu-scope="block"', $mainMenu ? ' hidden' : '', '><label for="tp_menu_sub">', $txt['tp-menu-indent'], '</label></dt>
 			<dd data-menu-scope="block"', $mainMenu ? ' hidden' : '', '><select name="tp_menu_sub" id="tp_menu_sub"', $mainMenu ? ' disabled' : '', '>
 				<option value="0">', $txt['tp-menu-no-indent'], '</option>';
@@ -3140,7 +3174,7 @@ function template_menucore(array $item = [])
 	echo '
 			</select></dd>
 		</dl>
-		<hr data-menu-section-divider', $showTranslations || $showVisibility || $showOptions ? '' : ' hidden', '>';
+		<hr data-menu-section-divider', $showTranslations || $showVisibility ? '' : ' hidden', '>';
 	if (!empty($context['TPortal']['menu_title_languages'])) {
 		echo '
 		<details class="tp_form_section" data-tp-section="menu-item:translations" data-menu-translations', $showTranslations ? '' : ' hidden', '>
@@ -3181,45 +3215,6 @@ function template_menucore(array $item = [])
 				</div>
 				<label hidden><input type="checkbox" data-menu-toggle-groups> ', $txt['tp-checkall'], '</label>
 			</fieldset>
-		</details>
-		<details class="tp_form_section" data-tp-section="menu-item:options" id="tp-menu-options"', $showOptions ? '' : ' hidden', '>
-			<summary>', $txt['tp-menu-optional-settings'], '</summary>
-			<dl class="tp_title settings">
-				<dt data-menu-scope="top"', $topLevel ? '' : ' hidden', '>
-					<a href="', $scripturl, '?action=helpadmin;help=tp-menu-icon2" onclick="return reqOverlayDiv(this.href);" aria-label="', $escape($txt['help'] . ' - ' . $txt['tp-menu-icon']), '">
-						<span class="tptooltip" title="', $escape($txt['help']), '"></span>
-					</a><label for="tp_menu_icon">', $txt['tp-menu-icon'], '</label>
-				</dt>
-				<dd data-menu-scope="top"', $topLevel ? '' : ' hidden', '>
-					<select name="tp_menu_icon" id="tp_menu_icon"', $topLevel ? '' : ' disabled', '>
-						<option value="">', $txt['tp-none'], '</option>';
-	foreach ($icons as $icon => $preview) {
-		echo '
-						<option value="', $escape($icon), '" data-preview="', $escape($preview), '"', $icon === $selectedIcon ? ' selected' : '', '>', $escape($icon), '</option>';
-	}
-	if ($selectedIcon !== '' && $selectedIcon !== '0' && !isset($icons[$selectedIcon])) {
-		echo '
-						<option value="', $escape($selectedIcon), '" selected>', $escape($selectedIcon), '</option>';
-	}
-
-	echo '
-					</select>
-					<img id="tp-menu-icon-preview" alt="" width="24" height="24"', $iconPreview !== '' ? ' src="' . $escape($iconPreview) . '"' : ' hidden', '>
-				</dd>
-				<dt data-menu-scope="top"', $topLevel ? '' : ' hidden', '><label for="tp-menu-icon-upload">', $txt['tp-menu-icon-upload'], '</label></dt>
-				<dd data-menu-scope="top"', $topLevel ? '' : ' hidden', '>
-					<input type="file" id="tp-menu-icon-upload" accept="image/png,image/jpeg,image/gif" disabled
-						data-upload-url="', $escape($scripturl . '?action=tpadmin;sa=uploadmenuicon'), '"
-						data-session-var="', $escape($context['session_var']), '" data-session-id="', $escape($context['session_id']), '"
-						data-max-bytes="', TP_MENU_ICON_MAX_KB * 1024, '" data-uploading="', $escape($txt['tp-menu-icon-uploading']), '"
-						data-too-large="', $escape(sprintf($txt['tp-image-too-large'], TP_MENU_ICON_MAX_KB)), '"
-						data-upload-failed="', $escape($txt['tp-menu-icon-upload-failed']), '" aria-describedby="tp-menu-icon-upload-help">
-					<div id="tp-menu-icon-upload-help" class="smalltext">', sprintf($txt['tp-menu-icon-upload-help'], TP_MENU_ICON_MAX_KB), '</div>
-					<div id="tp-menu-icon-upload-status" class="smalltext" role="status"></div>
-				</dd>
-				<dt><label for="tp_menu_newlink">', $txt['tp-menu-new-tab'], '</label></dt>
-				<dd><input type="checkbox" name="tp_menu_newlink" id="tp_menu_newlink" value="1"', !empty($item['newlink']) ? ' checked' : '', '></dd>
-			</dl>
 		</details>
 			<div class="padding-div clear righttext">
 				<a class="button floatnone" href="', $scripturl, '?action=tpadmin;sa=menubox;mid=', $mid, '">', $txt['tp-cancel'], '</a>
