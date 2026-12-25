@@ -727,7 +727,7 @@ function saveBlock($block_id = 0)
 				$value = strip_tags($value);
 				$value = preg_replace('~&#\d+$~', '', $value);
 				$val = substr($what, 10);
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
                     UPDATE {db_prefix}tp_blocks
@@ -745,7 +745,7 @@ function saveBlock($block_id = 0)
 
 				$val = (int) substr($what, 9);
 
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
                     UPDATE {db_prefix}tp_blocks
@@ -756,7 +756,7 @@ function saveBlock($block_id = 0)
 			}
 			elseif (substr($what, 0, 10) == 'blockframe') {
 				$val = substr($what, 10);
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
                     UPDATE {db_prefix}tp_blocks
@@ -767,7 +767,7 @@ function saveBlock($block_id = 0)
 			}
 			elseif (substr($what, 0, 12) == 'blockvisible') {
 				$val = substr($what, 12);
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
                     UPDATE {db_prefix}tp_blocks

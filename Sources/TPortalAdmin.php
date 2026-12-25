@@ -1793,7 +1793,7 @@ function do_postchecks()
 				}
 			}
 			foreach ($block as $bl => $blo) {
-				$smcFunc['db_query']('', '
+				TPBlock::writeBlockQuery('', '
 					UPDATE {db_prefix}tp_blocks
 					SET access = {string:access} WHERE id = {int:blockid}',
 					['access' => implode(',', $blo), 'blockid' => $bl]
@@ -2619,7 +2619,7 @@ function do_postchecks()
 					if (substr($what, 0, 3) == 'pos') {
 						$where = substr($what, 3);
 						if (is_numeric($where)) {
-							$smcFunc['db_query'](
+							TPBlock::writeBlockQuery(
 								'',
 								'
 								UPDATE {db_prefix}tp_blocks
@@ -2635,7 +2635,7 @@ function do_postchecks()
 					elseif (substr($what, 0, 6) == 'addpos') {
 						$where = substr($what, 6);
 						if (is_numeric($where)) {
-							$smcFunc['db_query'](
+							TPBlock::writeBlockQuery(
 								'',
 								'
 								UPDATE {db_prefix}tp_blocks
@@ -2650,7 +2650,7 @@ function do_postchecks()
 					elseif (substr($what, 0, 6) == 'subpos') {
 						$where = substr($what, 6);
 						if (is_numeric($where)) {
-							$smcFunc['db_query'](
+							TPBlock::writeBlockQuery(
 								'',
 								'
 								UPDATE {db_prefix}tp_blocks SET pos = (pos - 11)
@@ -2663,7 +2663,7 @@ function do_postchecks()
 					}
 					elseif (substr($what, 0, 5) == 'title') {
 						$where = strip_tags(substr($what, 5));
-						$smcFunc['db_query'](
+						TPBlock::writeBlockQuery(
 							'',
 							'
 							UPDATE {db_prefix}tp_blocks
@@ -2677,7 +2677,7 @@ function do_postchecks()
 					}
 					elseif (substr($what, 0, 9) == 'blockbody') {
 						$where = substr($what, 9);
-						$smcFunc['db_query'](
+						TPBlock::writeBlockQuery(
 							'',
 							'
 							UPDATE {db_prefix}tp_blocks
@@ -2704,7 +2704,7 @@ function do_postchecks()
 							$smcFunc['db_free_result']($request);
 							if ($row['type'] != $value) {
 								$defaultSetting = TPBlock::getInstance()->getBlockDefault($value) ?? '';
-								$smcFunc['db_query'](
+								TPBlock::writeBlockQuery(
 									'',
 									'
 									UPDATE {db_prefix}tp_blocks
@@ -2842,6 +2842,7 @@ function do_postchecks()
 				);
 			}
 
+			TPBlock::invalidateActiveBlocks();
 			$where = $smcFunc['db_insert_id']('{db_prefix}tp_blocks', 'id');
 			if (!empty($where)) {
 				redirectexit('action=tpadmin;sa=editblock;id=' . $where . ';' . $context['session_var'] . '=' . $context['session_id']);
@@ -2945,7 +2946,7 @@ function do_postchecks()
 							$value = tp_convertphp($value);
 						}
 
-						$smcFunc['db_query'](
+						TPBlock::writeBlockQuery(
 							'',
 							'
 							UPDATE {db_prefix}tp_blocks
@@ -2955,7 +2956,7 @@ function do_postchecks()
 						);
 					}
 					elseif ($setting == 'title') {
-						$smcFunc['db_query'](
+						TPBlock::writeBlockQuery(
 							'',
 							'
 							UPDATE {db_prefix}tp_blocks
@@ -2968,7 +2969,7 @@ function do_postchecks()
 						$go = '';
 					}
 					elseif ($setting == 'frame' && (!$codeReadOnly || in_array($value, ['theme', 'frame', 'title', 'none'], true))) {
-						$smcFunc['db_query'](
+						TPBlock::writeBlockQuery(
 							'',
 							'
 							UPDATE {db_prefix}tp_blocks
@@ -2984,7 +2985,7 @@ function do_postchecks()
 						}
 					}
 					elseif (in_array($setting, ['off', 'visible'], true) && in_array($value, ['0', '1'], true)) {
-						$smcFunc['db_query'](
+						TPBlock::writeBlockQuery(
 							'',
 							'
 							UPDATE {db_prefix}tp_blocks
@@ -3058,7 +3059,7 @@ function do_postchecks()
 			}
 
 			// construct the access++
-			$smcFunc['db_query'](
+			TPBlock::writeBlockQuery(
 				'',
 				'
 				UPDATE {db_prefix}tp_blocks
@@ -3083,7 +3084,7 @@ function do_postchecks()
 			}
 
 			if (!$codeReadOnly && !$typechange && isset($themebox)) {
-				$smcFunc['db_query'](
+				TPBlock::writeBlockQuery(
 					'',
 					'
 					UPDATE {db_prefix}tp_blocks
