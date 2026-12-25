@@ -669,7 +669,7 @@ function template_editcategory()
 					</dt>
 					<dd>
 						<select name="tp_category_value2" id="tp_category_value2" style="max-width:100%;">
-							<option value="0"' , $mg['value2'] == 0 || $mg['value2'] == '9999' ? ' selected="selected"' : '' , '>' , $txt['tp-noname'] , '</option>';
+							<option value="0"' , $mg['value2'] == 0 ? ' selected="selected"' : '' , '>' , $txt['tp-noname'] , '</option>';
 	foreach ($context['TPortal']['editcats'] as $b => $parent) {
 		if ($parent['id'] != $mg['id']) {
 			echo '

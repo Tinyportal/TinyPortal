@@ -3,7 +3,7 @@
  * install.php
  *
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -19,7 +19,7 @@
 
 define('TP_MINIMUM_PHP_VERSION', '7.3.0');
 
-global $smcFunc, $db_prefix, $modSettings, $existing_tables, $boardurl, $db_type, $boarddir, $render, $context;
+global $smcFunc, $db_prefix, $modSettings, $existing_tables, $boardurl, $db_type, $boarddir, $render, $context, $scripturl;
 $manual = false;
 $render = '';
 
@@ -57,14 +57,14 @@ $existing_tables = $smcFunc['db_list_tables'](false, '%tp%');
 // are we using UTF8 or not?
 $utf8 = (bool)($db_type == 'mysql' && !empty($modSettings['global_character_set']) && $modSettings['global_character_set'] === 'UTF-8');
 
-// why $db_prefix has the database name prepended in it I don't know. Stripping off the stuff we don't need.
-$smf_prefix = trim(strstr($db_prefix, '.'), '.');
+// Direct installation may include the database name in the prefix, but db_list_tables returns unqualified names.
+$smf_prefix = strpos($db_prefix, '.') === false ? $db_prefix : ltrim(strstr($db_prefix, '.'), '.');
 
 if ($manual) {
 	$render .= '
 	<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 	<html xmlns="http://www.w3.org/1999/xhtml"><head>
-		<title>TinyPortal - v3.1.0 for SMF2.1 and SMF3.</title>
+		<title>TinyPortal - v3.1.1 for SMF2.1 and SMF3.</title>
 		 <link rel="stylesheet" type="text/css" href="' . $boardurl . '/Themes/default/css/index.css" />
 	</head><body>';
 }
@@ -78,7 +78,7 @@ $render .= '<div id="hidemenow" style="z-index: 200; margin-bottom: 1em; positio
     document.getElementById("hidemenow").style.overflow = "hidden";
     }
 </script>
-<div class="cat_bar" style="position:relative;"><a href="javascript:void(0)" style="position:absolute;top:5px;right:5px;font-weight:bold;color:red;" onclick="closeNav()"><img src="' . $boardurl . '/Themes/default/images/tinyportal/TPdelete2.png" alt="*" /></a><h3 class="catbg">Install/Upgrade TinyPortal v3.1.0 for SMF 2.1.x</h3></div>
+<div class="cat_bar" style="position:relative;"><a href="javascript:void(0)" style="position:absolute;top:5px;right:5px;font-weight:bold;color:red;" onclick="closeNav()"><img src="' . $boardurl . '/Themes/default/images/tinyportal/TPdelete2.png" alt="*" /></a><h3 class="catbg">Install/Upgrade TinyPortal v3.1.1 for SMF 2.1.x</h3></div>
 	<div class="windowbg" style="overflow: auto;">
 		<ul class="normallist" style="line-height: 1.7em;">';
 
@@ -290,10 +290,15 @@ $tables = [
 ];
 
 foreach ($tables as $table => $col) {
-	if (in_array($db_prefix . $table, $existing_tables)) {
+	if (in_array($smf_prefix . $table, $existing_tables, true)) {
 		// updating the tables if they already exist
 		$render .= '
             <li>' . $table . ' already exists. Updating table if necessary.</li>';
+
+		// Match the charset before changing column definitions, which may inherit the table default.
+		if ($utf8) {
+			matchTableCharset($table, true);
+		}
 
 		// change old column names to newer names
 		if ($table == 'tp_articles') {
@@ -303,48 +308,6 @@ foreach ($tables as $table => $col) {
 					if (in_array($column['name'], ['pub_yearly_start', 'pub_yearly_end', 'pub_recurrence'], true)) {
 						$smcFunc['db_add_column']('{db_prefix}tp_articles', $column);
 					}
-				}
-			}
-			db_extend('extra');
-			if ($db_type == 'mysql' && version_compare($smcFunc['db_get_version'](), '5.6', '>=')) {
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search ON
-                            {db_prefix}tp_articles (subject, body)'
-					);
-				}
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search_subject\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search_subject ON
-                            {db_prefix}tp_articles (subject)'
-					);
-				}
-				$request = $smcFunc['db_query'](
-					'',
-					'
-                        SHOW INDEX FROM {db_prefix}tp_articles WHERE Key_name = \'search_body\' AND Index_type = \'FULLTEXT\''
-				);
-				if ($smcFunc['db_num_rows']($request) === 0) {
-					$smcFunc['db_query'](
-						'',
-						'
-                            CREATE FULLTEXT INDEX search_body ON
-                            {db_prefix}tp_articles (body)'
-					);
 				}
 			}
 		}
@@ -366,33 +329,10 @@ foreach ($tables as $table => $col) {
 			updateShoutbox();
 		}
 
-		// if utf8 is set alter table to use utf8 character set.
-		if ($utf8) {
-			$smcFunc['db_query'](
-				'',
-				'
-                ALTER TABLE {db_prefix}{raw:table}
-                CONVERT TO CHARACTER SET utf8
-				COLLATE utf8mb3_general_ci',
-				['table' => $table]
-			);
-		}
 		if ($db_type == 'mysql') {
 			foreach ($col['columns'] as $column) {
 				if (!isset($column['old_name']) || !$smcFunc['db_change_column']($db_prefix . $table, $column['old_name'], $column)) {
 					$smcFunc['db_add_column']('{db_prefix}' . $table, $column);
-				}
-
-				// if utf8 is set alter column to be utf8 if text or tinytext.
-				if ($utf8 && in_array($column['type'], ['text', 'tinytext', 'longtext'])) {
-					$smcFunc['db_query'](
-						'',
-						'
-                        ALTER TABLE {db_prefix}{raw:table}
-                        CHANGE {raw:name} {raw:name} {raw:type} CHARACTER SET utf8
-                        COLLATE utf8mb3_general_ci',
-						['table' => $table, 'name' => $column['name'], 'type' => $column['type']]
-					);
 				}
 			}
 		}
@@ -402,37 +342,21 @@ foreach ($tables as $table => $col) {
 		$smcFunc['db_create_table']($db_prefix . $table, $col['columns'], $col['indexes'], [], 'ignore');
 
 		if ($utf8) {
-			$smcFunc['db_query'](
-				'',
-				'
-                    ALTER TABLE {db_prefix}{raw:table}
-                    CONVERT TO CHARACTER SET utf8
-					COLLATE utf8mb3_general_ci',
-				['table' => $table]
-			);
-
-			foreach ($col['columns'] as $column) {
-				if (!in_array($column['type'], ['text', 'tinytext'])) {
-					continue;
-				}
-
-				$smcFunc['db_query'](
-					'',
-					'
-                        ALTER TABLE {db_prefix}{raw:table}
-                        CHANGE {raw:name} {raw:name} {raw:type}
-                        CHARACTER SET utf8 COLLATE utf8mb3_general_ci',
-					['table' => $table, 'name' => $column['name'], 'type' => $column['type']]
-				);
-			}
+			matchTableCharset($table, false);
 		}
+
 		$render .= '
             <li>' . $table . ' table has been created.</li>';
 	}
 	checkTextColumnNull($table);
 }
 
+// Both new installations and upgrades need the search indexes.
+addFulltextIndexes();
+
 updateDownloadIcons();
+
+normalizeLegacyArticleCategory();
 
 // remove unused database tables
 $smcFunc['db_drop_table']('{db_prefix}tp_modules');
@@ -552,7 +476,7 @@ installDefaultSmfMenu();
 // now we process all settings
 $settings_array = [
 	// KEEP TRACK OF INTERNAL VERSION HERE
-	'version' => '3.1.0',
+	'version' => '3.1.1',
 	'frontpage_title' => '',
 	'showforumfirst' => '0',
 	'hideprofileoption' => '0',
@@ -731,7 +655,7 @@ $updates = 0;
 $bars = ['leftpanel' => 'leftbar', 'rightpanel' => 'rightbar', 'toppanel' => 'topbar', 'centerpanel' => 'centerbar', 'bottompanel' => 'bottombar', 'lowerpanel' => 'lowerbar'];
 $barskey = array_keys($bars);
 
-$updateSettings = ['userbox_options', 'blockcode_upload_path'];
+$updateSettings = ['blockcode_upload_path'];
 $updateBlockgrid = ['blockgrid_left', 'blockgrid_right', 'blockgrid_top', 'blockgrid_center', 'blockgrid_front', 'blockgrid_lower', 'blockgrid_bottom'];
 
 // check each setting if it exists, and if not add it
@@ -991,6 +915,91 @@ else {
 	echo $render;
 }
 
+/**
+ * Get the collations of the table's character columns.
+ */
+function tableCollations($table)
+{
+	global $smcFunc;
+
+	$collations = [];
+	$request = $smcFunc['db_query']('', 'SHOW FULL COLUMNS FROM {db_prefix}{raw:table}', ['table' => $table]);
+	if ($request !== false) {
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			if (!empty($row['Collation'])) {
+				$collations[$row['Field']] = $row['Collation'];
+			}
+		}
+		$smcFunc['db_free_result']($request);
+	}
+
+	return $collations;
+}
+
+/**
+ * Include the table default as well as individual columns when deciding whether conversion is needed.
+ */
+function tableDefaultCollation($table)
+{
+	global $smcFunc, $db_prefix;
+
+	$parts = explode('.', $db_prefix, 2);
+	$params = ['name' => trim(end($parts), '`') . $table];
+	$schema = 'DATABASE()';
+	if (count($parts) === 2) {
+		$schema = '{string:schema}';
+		$params['schema'] = trim($parts[0], '`');
+	}
+
+	$request = $smcFunc['db_query']('', '
+		SELECT TABLE_COLLATION
+		FROM information_schema.TABLES
+		WHERE TABLE_SCHEMA = ' . $schema . ' AND TABLE_NAME = {string:name}', $params);
+	if ($request === false) {
+		return '';
+	}
+
+	$row = $smcFunc['db_fetch_row']($request);
+	$smcFunc['db_free_result']($request);
+
+	return $row[0] ?? '';
+}
+
+/**
+ * Follow the forum's Unicode collation without downgrading an existing utf8mb4 table.
+ */
+function matchTableCharset($table, $report)
+{
+	global $smcFunc, $render;
+	static $target = null;
+
+	if ($target === null) {
+		$target = tableCollations('messages')['body'] ?? '';
+	}
+
+	$current = array_values(array_unique(tableCollations($table)));
+	$default = tableDefaultCollation($table);
+	if ($default !== '' && !in_array($default, $current, true)) {
+		$current[] = $default;
+	}
+
+	$largest = preg_grep('~^utf8mb4_~', $current);
+	$collation = strpos($target, 'utf8mb4_') !== 0 && $largest ? reset($largest) : $target;
+	if ($current === [] || $current === [$collation] || !preg_match('~^(utf8|utf8mb3|utf8mb4)_[a-z0-9_]+$~D', $collation, $match)) {
+		return;
+	}
+
+	// This converts the default and all character columns together.
+	$result = $smcFunc['db_query']('', '
+		ALTER TABLE {db_prefix}{raw:table}
+		CONVERT TO CHARACTER SET {raw:charset} COLLATE {raw:collation}',
+		['table' => $table, 'charset' => $match[1], 'collation' => $collation]
+	);
+	if ($report && $result !== false) {
+		$render .= '<li>' . $table . ' now uses the ' . $collation . ' collation.</li>';
+	}
+}
+
 function countInstallerChanges($query, $params = [])
 {
 	global $smcFunc;
@@ -1013,6 +1022,56 @@ function articleChanges()
 	if ($columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_articles', true)) {
 		$render .= 'Processed column definitions articles table<br>';
 	}
+}
+
+function addFulltextIndexes()
+{
+	global $smcFunc, $db_type;
+
+	if ($db_type != 'mysql') {
+		return;
+	}
+
+	db_extend('extra');
+	if (!version_compare($smcFunc['db_get_version'](), '5.6', '>=')) {
+		return;
+	}
+
+	// Use the index names to avoid trying to recreate an existing index.
+	$existing = $smcFunc['db_list_indexes']('{db_prefix}tp_articles');
+	foreach (['search' => 'subject, body', 'search_subject' => 'subject', 'search_body' => 'body'] as $name => $columns) {
+		if (!in_array($name, $existing, true)) {
+			$smcFunc['db_query']('', 'CREATE FULLTEXT INDEX {raw:name} ON {db_prefix}tp_articles ({raw:columns})',
+				['name' => $name, 'columns' => $columns]);
+		}
+	}
+}
+
+function normalizeLegacyArticleCategory()
+{
+	global $smcFunc;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_variables
+		WHERE id = {int:legacy} AND type = {string:type}',
+		['legacy' => 9999, 'type' => 'category']);
+	if ($request === false) {
+		return;
+	}
+	$hasCategory = $smcFunc['db_num_rows']($request) > 0;
+	$smcFunc['db_free_result']($request);
+	if ($hasCategory) {
+		return;
+	}
+
+	// Without a real 9999 category, these are old references to the virtual root.
+	$smcFunc['db_query']('', '
+		UPDATE {db_prefix}tp_articles SET category = 0
+		WHERE category = {int:legacy}', ['legacy' => 9999]);
+	$smcFunc['db_query']('', '
+		UPDATE {db_prefix}tp_variables SET value2 = {string:root}
+		WHERE type = {string:type} AND value2 = {string:legacy}',
+		['root' => '0', 'type' => 'category', 'legacy' => '9999']);
 }
 
 function articleUpdates()
@@ -1039,9 +1098,9 @@ function articleUpdates()
 		'',
 		'
 		UPDATE {db_prefix}tp_articles
-		SET type = {string:type}
+		SET type = {string:type}, useintro = {int:useintro}
 		WHERE useintro = -3',
-		['type' => 'import']
+		['type' => 'import', 'useintro' => 0]
 	);
 
 	// make sure featured is updated
@@ -1261,7 +1320,8 @@ function updateBlocks()
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			if (array_key_exists($row['type'], $settingUpdates)) {
 				$type = $row['type'];
-				$original = json_decode($row['settings'], true);
+				$original = json_decode((string) $row['settings'], true) ?? [];
+				$original = is_array($original) ? $original : [];
 				$updated = [];
 				foreach ($original as $k => $v) {
 					if (array_key_exists($k, $settingUpdates[$type])) {
@@ -1978,16 +2038,34 @@ function addDefaults()
 
 function checkTextColumnNull($table)
 {
-	global $smcFunc, $db_prefix, $db_type;
+	global $smcFunc, $db_type;
 
 	if ($db_type != 'mysql') {
 		return;
 	}
 
-	$columns = $smcFunc['db_list_columns']('{db_prefix}' . $table, true);
-	foreach ($columns as $column) {
-		if (array_key_exists('name', $column) && array_key_exists('type', $column) && in_array($column['type'], ['tinytext', 'text', 'mediumtext', 'longtext'])) {
-			$smcFunc['db_query']('', 'ALTER TABLE {db_prefix}' . $table . ' CHANGE `' . $column['name'] . '` `' . $column['name'] . '` ' . $column['type'] . ' DEFAULT NULL');
+	$request = $smcFunc['db_query']('', 'SHOW FULL COLUMNS FROM {db_prefix}{raw:table}', ['table' => $table]);
+	if ($request === false) {
+		return;
+	}
+	$columns = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		// Only change the columns that need it.
+		if ($row['Null'] === 'NO' && in_array(strtolower($row['Type']), ['tinytext', 'text', 'mediumtext', 'longtext'], true)) {
+			$columns[] = $row;
 		}
+	}
+	$smcFunc['db_free_result']($request);
+
+	foreach ($columns as $column) {
+		$collation = (string) $column['Collation'];
+		if (!preg_match('~^([a-z0-9]+)_[a-z0-9_]+$~D', $collation, $match)) {
+			continue;
+		}
+
+		// Preserve the character set and collation instead of inheriting the table default.
+		$smcFunc['db_query']('', 'ALTER TABLE {db_prefix}{raw:table} CHANGE {raw:name} {raw:name} {raw:type} CHARACTER SET {raw:charset} COLLATE {raw:collation} DEFAULT NULL',
+			['table' => $table, 'name' => '`' . str_replace('`', '``', $column['Field']) . '`', 'type' => strtolower($column['Type']), 'charset' => $match[1], 'collation' => $collation]
+		);
 	}
 }
