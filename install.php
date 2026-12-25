@@ -164,7 +164,7 @@ $tables = [
 			['name' => 'id', 'type' => 'int', 'size' => 11, 'auto' => true, ],
 			['name' => 'type', 'type' => 'smallint', 'size' => 4, 'default' => 0, ],
 			['name' => 'id_member', 'type' => 'int', 'size' => 11, 'default' => 0, 'old_name' => 'ID_MEMBER'],
-			['name' => 'value', 'type' => 'smallint', 'size' => 6, 'default' => 0, ],
+			['name' => 'value', 'type' => 'int', 'size' => 11, 'default' => 0, ],
 			['name' => 'item', 'type' => 'int', 'size' => 11, 'default' => 0, ],
 		],
 		'indexes' => [
@@ -353,6 +353,8 @@ foreach ($tables as $table => $col) {
 
 // Both new installations and upgrades need the search indexes.
 addFulltextIndexes();
+
+addTableIndexes();
 
 updateDownloadIcons();
 
@@ -1009,6 +1011,138 @@ function countInstallerChanges($query, $params = [])
 	return $result === false ? 0 : (int) $smcFunc['db_affected_rows']();
 }
 
+/**
+ * Read complete index definitions. An index with a different name can already
+ * provide the required ordered BTREE keys; custom indexes must be left alone.
+ * Null means metadata could not be read, so do not risk creating duplicates.
+ */
+function tableIndexDefinitions($table, $mysql): ?array
+{
+	global $smcFunc, $db_prefix;
+
+	if ($mysql) {
+		$request = $smcFunc['db_query']('', 'SHOW INDEX FROM {db_prefix}{raw:table}',
+			['table' => $table, 'db_error_skip' => true]);
+	}
+	else {
+		$request = $smcFunc['db_query']('', '
+			SELECT c.relname AS name, pg_get_indexdef(i.indexrelid) AS definition,
+				CASE WHEN i.indisvalid AND i.indisready AND i.indpred IS NULL AND i.indexprs IS NULL
+				THEN 1 ELSE 0 END AS usable
+			FROM pg_index AS i
+			JOIN pg_class AS c ON c.oid = i.indexrelid
+			WHERE i.indrelid = to_regclass({string:relation})',
+			['relation' => $db_prefix . $table, 'db_error_skip' => true]);
+	}
+	if ($request === false) {
+		return null;
+	}
+
+	$definitions = [];
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		if ($mysql) {
+			$name = $row['Key_name'];
+			if (!isset($definitions[$name])) {
+				$definitions[$name] = ['usable' => true, 'columns' => []];
+			}
+			$column = $row['Column_name'] ?? '';
+			// Full-text, spatial, HASH, expression, and disabled indexes are not equivalent.
+			if (strtoupper($row['Index_type']) !== 'BTREE' || $column === ''
+				|| ($row['Visible'] ?? 'YES') === 'NO' || ($row['Ignored'] ?? 'NO') === 'YES'
+				|| ($row['Collation'] ?? 'A') !== 'A') {
+				$definitions[$name]['usable'] = false;
+			}
+			$prefix = $row['Sub_part'] ?? null;
+			$definitions[$name]['columns'][(int) $row['Seq_in_index']] = strtolower($column)
+				. ($prefix === null ? '' : '(' . (int) $prefix . ')');
+		}
+		else {
+			$name = $row['name'];
+			$definitions[$name] = ['usable' => false, 'columns' => []];
+			// Only an ordinary BTREE over these exact keys qualifies. In particular,
+			// do not confuse partial, expression or non-BTREE indexes with this one.
+			if ((int) $row['usable'] === 1
+				&& preg_match('~\bUSING btree \(([^()]+)\)(?:$| (?:WITH|TABLESPACE)\b)~i', $row['definition'], $match)) {
+				$definitions[$name] = ['usable' => true, 'columns' => array_map('trim', explode(',', $match[1]))];
+			}
+		}
+	}
+	$smcFunc['db_free_result']($request);
+
+	foreach ($definitions as &$definition) {
+		ksort($definition['columns'], SORT_NUMERIC);
+		$definition['columns'] = array_values($definition['columns']);
+	}
+	unset($definition);
+	return $definitions;
+}
+
+function addTableIndexes()
+{
+	global $smcFunc, $db_type, $db_prefix, $render;
+
+	$mysql = $db_type == 'mysql';
+	if (!$mysql && $db_type != 'postgresql') {
+		return;
+	}
+
+	// MySQL requires a prefix length when indexing text columns.
+	$indexes = [
+		'tp_articles' => ['category' => 'category', 'author' => 'author_id', 'shortname' => $mysql ? 'shortname(50)' : 'shortname'],
+		'tp_comments' => ['item' => 'item_id'],
+		'tp_data' => ['member' => 'id_member, type, value'],
+		'tp_dldata' => ['item' => 'item, year, week'],
+		'tp_dlmanager' => ['category' => 'category', 'subitem' => 'subitem', 'author' => 'author_id'],
+		'tp_shoutbox' => ['shoutbox' => 'shoutbox_id', 'member' => 'member_id'],
+		'tp_variables' => ['type' => $mysql ? 'type(20)' : 'type'],
+	];
+
+	$added = 0;
+	// PostgreSQL index names must be unqualified and unique in their schema.
+	$prefix = strrpos($db_prefix, '.') === false ? $db_prefix : substr($db_prefix, strrpos($db_prefix, '.') + 1);
+	foreach ($indexes as $table => $list) {
+		$existing = tableIndexDefinitions($table, $mysql);
+		if ($existing === null) {
+			continue;
+		}
+		foreach ($list as $name => $columns) {
+			$keys = array_map('trim', explode(',', $columns));
+			foreach ($existing as $definition) {
+				if ($definition['usable'] && $definition['columns'] === $keys) {
+					continue 2;
+				}
+			}
+			// A custom index may even use our preferred name for different keys.
+			// Choose an unused name rather than modifying or dropping that index.
+			$preferred = ($mysql ? '' : $prefix . $table . '_') . 'tp_idx_' . $name;
+			if (!$mysql && strlen($preferred) > 58) {
+				$preferred = substr($preferred, 0, 42) . '_' . substr(sha1($preferred), 0, 12);
+			}
+			$name = $preferred;
+			for ($suffix = 2; isset($existing[$name]); $suffix++) {
+				$name = $preferred . '_' . $suffix;
+			}
+			if ($mysql) {
+				$result = $smcFunc['db_query']('', 'ALTER TABLE {db_prefix}{raw:table} ADD INDEX {raw:name} ({raw:columns})',
+					['table' => $table, 'name' => $name, 'columns' => $columns]);
+			}
+			else {
+				$indexName = '"' . str_replace('"', '""', $name) . '"';
+				$result = $smcFunc['db_query']('', 'CREATE INDEX IF NOT EXISTS {raw:name} ON {db_prefix}{raw:table} ({raw:columns})',
+					['table' => $table, 'name' => $indexName, 'columns' => $columns]);
+			}
+			if ($result !== false) {
+				$existing[$name] = ['usable' => true, 'columns' => $keys];
+				$added++;
+			}
+		}
+	}
+
+	if ($added > 0) {
+		$render .= '<li>Added ' . $added . ' database index(es).</li>';
+	}
+}
+
 function articleChanges()
 {
 	global $smcFunc, $render, $db_type;
@@ -1415,6 +1549,8 @@ function dataTableChanges()
 	$columnsBefore = $smcFunc['db_list_columns']('{db_prefix}tp_data', true);
 	// update column names tp_data
 	$smcFunc['db_change_column']('{db_prefix}tp_data', 'ID_MEMBER', ['name' => 'id_member', 'type' => 'int', 'size' => 11, 'default' => '0']);
+	// This holds article IDs, a smallint is too small for those.
+	$smcFunc['db_change_column']('{db_prefix}tp_data', 'value', ['name' => 'value', 'type' => 'int', 'size' => 11, 'default' => '0']);
 	if ($columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_data', true)) {
 		$render .= 'Processed column names data table<br>';
 	}
