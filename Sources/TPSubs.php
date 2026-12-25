@@ -434,12 +434,12 @@ function TP_error($text)
 	$context['template_layers'][] = 'tperror';
 }
 
-function TPwysiwyg_setup($isolateEditor = false)
+function TPwysiwyg_setup($isolateEditor = false, $imageUploadPermission = 'tp_editownarticle')
 {
 	global $context, $settings, $txt, $user_info;
 
 	$context['TPortal']['editor_image_quicklist'] = null;
-	if (allowedTo('tp_editownarticle')) {
+	if (allowedTo($imageUploadPermission)) {
 		$images = [];
 		$directory = $context['TPortal']['image_upload_path'] . 'thumbs';
 		$prefix = 'thumb_' . $user_info['id'] . 'uid';
