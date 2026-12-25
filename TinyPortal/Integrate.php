@@ -1145,7 +1145,7 @@ class Integrate
 
 	public static function hookPreLoadTheme(&$id_theme)
 	{
-		global $modSettings;
+		global $modSettings, $user_info;
 
 		require_once SOURCEDIR . '/TPSubs.php';
 
@@ -1187,28 +1187,43 @@ class Integrate
 				}
 			}
 		}
-		// are we on frontpage? and it shows fetured article?
+		// A single-page frontpage inherits only the theme of a visible, published article.
 		elseif (!isset($_GET['page']) && !isset($_GET['action']) && !isset($_GET['board']) && !isset($_GET['topic'])) {
-			if (($theme = cache_get_data('tpFrontTheme', 120)) === null) {
-				$theme = 0;
-				// Only a frontpage showing the featured article inherits its theme.
+			// The normal TP settings have not been initialised at this point in theme loading.
+			$tpSettings = cache_get_data('tpSettings', 90);
+			if (!is_array($tpSettings)) {
+				$tpSettings = [];
+				$request = $dB->db_query(
+					'',
+					'SELECT name, value FROM {db_prefix}tp_settings WHERE name IN ({array_string:names})',
+					['names' => ['front_type', 'use_article_scheduling']]
+				);
+				while ($row = $dB->db_fetch_assoc($request)) {
+					$tpSettings[$row['name']] = $row['value'];
+				}
+				$dB->db_free_result($request);
+			}
+
+			if (($tpSettings['front_type'] ?? '') === 'single_page') {
+				$params = ['category_type' => 'category'];
+				$artgroups = Article::featuredCategoryFilter($user_info['groups'] ?? [], !empty($user_info['is_admin']), $params);
+				// Do not share the resolved theme across users or publication schedule boundaries.
 				$request = $dB->db_query(
 					'',
 					'
                         SELECT art.id_theme
                         FROM {db_prefix}tp_articles AS art
-                        INNER JOIN {db_prefix}tp_settings AS front ON (front.name = {string:name} AND front.value = {string:value})
+                        LEFT JOIN {db_prefix}tp_variables AS var ON (var.id = art.category AND var.type = {string:category_type})
                         WHERE art.featured = 1 AND art.off = 0 AND art.approved = 1
+                        ' . $artgroups . '
+                        ' . Article::publicationFilter('art', time(), !empty($tpSettings['use_article_scheduling'] ?? '1')) . '
                         LIMIT 1',
-					['name' => 'front_type', 'value' => 'single_page']
+					$params
 				);
 				if ($dB->db_num_rows($request) > 0) {
 					$theme = $dB->db_fetch_row($request)[0];
 				}
 				$dB->db_free_result($request);
-				if (!empty($modSettings['cache_enable'])) {
-					cache_put_data('tpFrontTheme', (int) $theme ?: 'none', 120);
-				}
 			}
 		}
 		// how about dlmanager, any custom theme there?

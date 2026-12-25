@@ -116,9 +116,9 @@ class Article extends Base
 		return $columns;
 	}
 
-	public static function publicationFilter(string $alias, int $now): string
+	public static function publicationFilter(string $alias, int $now, ?bool $schedulingEnabled = null): string
 	{
-		if (!self::schedulingEnabled()) {
+		if (!($schedulingEnabled ?? self::schedulingEnabled())) {
 			return '';
 		}
 
@@ -143,6 +143,30 @@ class Article extends Base
 		}
 
 		return " AND ($schedule) ";
+	}
+
+	/**
+	 * Category visibility for the featured single-page article (art and var aliases).
+	 */
+	public static function featuredCategoryFilter(array $groups, bool $isAdmin, array &$params): string
+	{
+		if ($isAdmin) {
+			return '';
+		}
+
+		$conditions = [];
+		foreach (array_values($groups) as $key => $group) {
+			$param = 'single_page_group_' . $key;
+			$params[$param] = (string) $group;
+			$conditions[] = TP_PGSQL
+				? '{string:' . $param . '} = ANY (string_to_array(var.value3, {string:group_separator}))'
+				: 'FIND_IN_SET({string:' . $param . '}, var.value3)';
+		}
+		if (TP_PGSQL && $conditions) {
+			$params['group_separator'] = ',';
+		}
+
+		return 'AND (art.category = 0' . ($conditions ? ' OR (var.id IS NOT NULL AND (' . implode(' OR ', $conditions) . '))' : '') . ')';
 	}
 
 	private static function publishedRecurringIds(int $now): array
