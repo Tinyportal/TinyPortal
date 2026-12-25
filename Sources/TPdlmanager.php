@@ -1231,27 +1231,7 @@ function TPortalDLManager()
 				$row = $smcFunc['db_fetch_assoc']($request);
 				$fs = tp_format_filesize($row['filesize']);
 
-				$rat = [];
-				$rating_votes = 0;
-				$rat = explode(',', $row['rating']);
-				$rating_votes = count($rat);
-				if ($row['rating'] == '') {
-					$rating_votes = 0;
-				}
-
-				$total = 0;
-				foreach ($rat as $mm => $mval) {
-					if (is_numeric($mval)) {
-						$total = $total + $mval;
-					}
-				}
-
-				if ($rating_votes > 0 && $total > 0) {
-					$rating_average = floor($total / $rating_votes);
-				}
-				else {
-					$rating_average = 0;
-				}
+				$rating = tp_rating_summary($row['rating'] ?? null);
 
 				// does it exist?
 				if (file_exists($context['TPortal']['image_upload_path'] . 'dlmanager/listing/' . $row['screenshot']) && !empty($row['screenshot'])) {
@@ -1287,8 +1267,8 @@ function TPortalDLManager()
 					'created' => $row['created'],
 					'filesize' => $fs,
 					'subitem' => isset($fdata) ? $fdata : '',
-					'rating_votes' => $rating_votes,
-					'rating_average' => $rating_average,
+					'rating_votes' => $rating['votes'],
+					'rating_average' => $rating['average'],
 					'can_rate' => $can_rate,
 				];
 			}
@@ -1680,27 +1660,7 @@ function TPortalDLManager()
 
 				$fs = tp_format_filesize($row['filesize']);
 
-				$rat = [];
-				$rating_votes = 0;
-				$rat = explode(',', $row['rating']);
-				$rating_votes = count($rat);
-				if ($row['rating'] == '') {
-					$rating_votes = 0;
-				}
-
-				$total = 0;
-				foreach ($rat as $mm => $mval) {
-					if (is_numeric($mval)) {
-						$total = $total + $mval;
-					}
-				}
-
-				if ($rating_votes > 0 && $total > 0) {
-					$rating_average = floor($total / $rating_votes);
-				}
-				else {
-					$rating_average = 0;
-				}
+				$rating = tp_rating_summary($row['rating'] ?? null);
 
 				$bigshot = $decideshot = TPdlScreenshotUrl($row['screenshot']);
 				// does it exist?
@@ -1735,8 +1695,8 @@ function TPortalDLManager()
 					'created' => $row['created'],
 					'filesize' => $fs,
 					'subitem' => isset($fdata) ? $fdata : '',
-					'rating_votes' => $rating_votes,
-					'rating_average' => $rating_average,
+					'rating_votes' => $rating['votes'],
+					'rating_average' => $rating['average'],
 					'can_rate' => $can_rate,
 				];
 				$author = $row['author_id'];
