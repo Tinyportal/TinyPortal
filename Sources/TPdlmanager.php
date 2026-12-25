@@ -281,6 +281,24 @@ function TPdlCountWeekly(int $item, string $column): void
 }
 
 /**
+ * Count a validated local download response or an external download redirect.
+ */
+function TPdlCountDownload(int $item): void
+{
+	global $smcFunc;
+
+	TPdlCountWeekly($item, 'downloads');
+	$smcFunc['db_query'](
+		'',
+		'
+		UPDATE {db_prefix}tp_dlmanager
+		SET downloads = downloads + 1
+		WHERE id = {int:item}',
+		['item' => $item]
+	);
+}
+
+/**
  * Resolve an existing regular file within a configured storage directory.
  */
 function TPdlLocalFile($directory, $name)
@@ -2100,20 +2118,10 @@ function TPdownloadme()
 
 	// can we actually download?
 	if ($show == 1 || allowedTo('tp_dlmanager')) {
-		TPdlCountWeekly((int) $item, 'downloads');
-
-		$smcFunc['db_query'](
-			'',
-			'
-			UPDATE {db_prefix}tp_dlmanager
-			SET downloads = downloads + 1
-			WHERE id = {int:item}',
-			['item' => $item]
-		);
-
 		ob_end_clean();
 
 		if ($external == true) {
+			TPdlCountDownload((int) $item);
 			header('Location: ' . $filename);
 		}
 		else {
@@ -2147,6 +2155,9 @@ function TPdownloadme()
 						exit;
 					}
 				}
+
+				// The file is readable and will be sent rather than answered with a 304.
+				TPdlCountDownload((int) $item);
 
 				// Send the attachment headers.
 				header('Pragma: no-cache');
