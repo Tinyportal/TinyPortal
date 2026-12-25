@@ -29,6 +29,7 @@ $shoutbox_id = 1;
 
 $request =  $smcFunc['db_query']('', 'SELECT s.* FROM {db_prefix}tp_shoutbox as s 	WHERE s.shoutbox_id = {int:shoutbox_id}	ORDER BY s.time DESC LIMIT {int:limit}', array('shoutbox_id' => $shoutbox_id, 'limit' => $limit));
 $fetched = array(); $members = array();
+$request2 = null;
 if($smcFunc['db_num_rows']($request)>0)
 {
 	while($row = $smcFunc['db_fetch_assoc']($request))
@@ -38,18 +39,37 @@ if($smcFunc['db_num_rows']($request)>0)
 			$members[] = $row['member_id'];
 	}
 	$smcFunc['db_free_result']($request);
-	$request2 =  $smcFunc['db_query']('', 'SELECT mem.id_member, mem.real_name as realName, mem.avatar, COALESCE(a.id_attach,0) AS ID_ATTACH, a.filename, COALESCE(a.attachment_type,0) as attachmentType FROM {db_prefix}members AS mem LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member and a.attachment_type!=3) WHERE mem.id_member IN(' . implode(",",$members) . ')');
+	if (!empty($members))
+	{
+		$request2 =  $smcFunc['db_query']('', 'SELECT mem.id_member, mem.real_name as shout_name, mem.avatar, COALESCE(a.id_attach,0) AS id_attach, a.filename, COALESCE(a.attachment_type,0) as attachment_type FROM {db_prefix}members AS mem LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member and a.attachment_type!=3) WHERE mem.id_member IN ({array_int:members})', array('members' => $members));
+	}
 }
 $memberdata = array();
 if(isset($request2) && $smcFunc['db_num_rows']($request2)>0)
 {
 	while($row = $smcFunc['db_fetch_assoc']($request2))
 	{
-		$row['avatar'] = $row['avatar'] == '' ? ($row['ID_ATTACH'] > 0 ? '<img src="' . (empty($row['attachmentType']) ? $scripturl . '?action=dlattach;attach=' . $row['ID_ATTACH'] . ';type=avatar' : $modSettings['custom_avatar_url'] . '/' . $row['filename']) . '" alt="*"  />' : '') : (stristr($row['avatar'], 'http://') ? '<img src="' . $row['avatar'] . '" alt="*" />' : '<img src="' . $modSettings['avatar_url'] . '/' . $smcFunc['htmlspecialchars']($row['avatar']) . '" alt="*" >');
+		$row['avatar'] = $row['avatar'] == '' ? ($row['id_attach'] > 0 ? '<img src="' . (empty($row['attachment_type']) ? $scripturl . '?action=dlattach;attach=' . $row['id_attach'] . ';type=avatar' : $modSettings['custom_avatar_url'] . '/' . $row['filename']) . '" alt="*"  />' : '') : (stristr($row['avatar'], 'http://') ? '<img src="' . $row['avatar'] . '" alt="*" />' : '<img src="' . $modSettings['avatar_url'] . '/' . $smcFunc['htmlspecialchars']($row['avatar']) . '" alt="*" >');
 		$memberdata[$row['id_member']] = $row;
 	}
 	$smcFunc['db_free_result']($request2);
 }
+$asingleshout = function ($row)
+{
+	global $scripturl, $context, $settings, $txt;
+	$return = '
+	<div style="padding-bottom: 5px;">
+		<div class="tp_shoutcontainer">
+			<div class="tp_shoutavatar">
+				<div class="tp_shoutavatar2"><a href="' . $scripturl. '?action=profile;u=' . $row['member_id'] . '">' . $row['avatar'] . '</a></div>
+				<h4>' . $row['shout_name'] . '</h4>
+				<div class="smalltext clear" style="padding-top: .5em;">'. timeformat($row['time']).'</div>
+			</div>
+			<div class="tp_bubble">' . $row['content'] . '</div>
+		</div>
+	</div>';
+     return $return;
+};
 $nshouts = '<div>';
 
 if(count($fetched)>0)
@@ -58,30 +78,15 @@ if(count($fetched)>0)
 	foreach($fetched as $b => $row)
 	{
 		$row['avatar'] = !empty($memberdata[$row['member_id']]['avatar']) ? $memberdata[$row['member_id']]['avatar'] : '';
-		$row['realName'] = !empty($memberdata[$row['member_id']]['realName']) ? $memberdata[$row['member_id']]['realName'] : $row['member_link'];
+		$row['shout_name'] = !empty($memberdata[$row['member_id']]['shout_name']) ? $memberdata[$row['member_id']]['shout_name'] : $row['member_link'];
 		$row['content'] = parse_bbc(censorText($row['content']), true);
-		$ns[] = asingleshout($row);
+		$ns[] = $asingleshout($row);
 	}
 	$nshouts .= implode('', $ns);
 	$nshouts .= '</div>';
 	echo $nshouts;
 }
-function asingleshout($row)
-{
-	global $scripturl, $context, $settings, $txt;
-	$return = '
-	<div style="padding-bottom: 5px;">
-		<div class="tp_shoutcontainer">
-			<div class="tp_shoutavatar">
-				<div class="tp_shoutavatar2"><a href="' . $scripturl. '?action=profile;u=' . $row['member_id'] . '">' . $row['avatar'] . '</a></div>
-				<h4>' . $row['realName'] . '</h4>
-				<div class="smalltext clear" style="padding-top: .5em;">'. timeformat($row['time']).'</div>
-			</div>
-			<div class="tp_bubble">' . $row['content'] . '</div>
-		</div>
-	</div>';
-     return $return;
-}
+
 </code>
 
 <description>
