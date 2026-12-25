@@ -61,12 +61,18 @@ class Mentions extends Base
 	public function addMention($mention)
 	{
 		if (!empty($this->modSettings['enable_mentions'])) {
-			require_once SOURCEDIR . '/Subs-Post.php';
-			require_once SOURCEDIR . '/Mentions.php';
-			$mentions = \Mentions::getMentionedMembers($mention['content']);
+			if (TP_SMF21) {
+				require_once SOURCEDIR . '/Subs-Post.php';
+				require_once SOURCEDIR . '/Mentions.php';
+				$mentionsClass = \Mentions::class;
+			}
+			else {
+				$mentionsClass = \SMF\Mentions::class;
+			}
+			$mentions = $mentionsClass::getMentionedMembers($mention['content']);
 			if (is_array($mentions)) {
-				\Mentions::insertMentions($mention['type'], $mention['id'], $mentions, $mention['member_id']);
-				$mention['content'] = \Mentions::getBody($mention['content'], $mentions);
+				$mentionsClass::insertMentions($mention['type'], $mention['id'], $mentions, $mention['member_id']);
+				$mention['content'] = $mentionsClass::getBody($mention['content'], $mentions);
 				$insert_rows = [];
 				$recipients = [];
 				foreach ($mentions as $id => $member) {
