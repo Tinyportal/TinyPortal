@@ -90,7 +90,7 @@ $tables = [
 			['name' => 'body', 'type' => ($db_type == 'mysql' ? 'longtext' : 'text'), 'default' => ($db_type == 'mysql' ? null : '')],
 			['name' => 'intro', 'type' => 'text', 'default' => ($db_type == 'mysql' ? null : '')],
 			['name' => 'useintro', 'type' => 'smallint', 'size' => 1, 'default' => 0, ],
-			['name' => 'category', 'type' => 'smallint', 'size' => 6, 'default' => 0, ],
+			['name' => 'category', 'type' => 'int', 'size' => 11, 'default' => 0, ],
 			['name' => 'frontpage', 'type' => 'smallint', 'size' => 1, 'default' => 0, ],
 			['name' => 'subject', 'type' => 'text', 'default' => ($db_type == 'mysql' ? null : '')],
 			['name' => 'author_id', 'type' => 'int', 'size' => 11, 'default' => 0, ],
@@ -355,6 +355,8 @@ foreach ($tables as $table => $col) {
 addFulltextIndexes();
 
 updateDownloadIcons();
+
+normalizeLegacyArticleCategory();
 
 // remove unused database tables
 $smcFunc['db_drop_table']('{db_prefix}tp_modules');
@@ -1012,6 +1014,7 @@ function articleChanges()
 	global $smcFunc, $render, $db_type;
 
 	$columnsBefore = $smcFunc['db_list_columns']('{db_prefix}tp_articles', true);
+	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'category', ['name' => 'category', 'type' => 'int', 'size' => 11, 'default' => '0']);
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'parse', ['name' => 'parse', 'type' => 'smallint', 'size' => 6, 'default' => '0']);
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'ID_THEME', ['name' => 'id_theme', 'type' => 'smallint', 'size' => 6, 'default' => '0']);
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'authorID', ['name' => 'author_id', 'type' => 'int', 'size' => 11, 'default' => '0']);
@@ -1042,6 +1045,33 @@ function addFulltextIndexes()
 				['name' => $name, 'columns' => $columns]);
 		}
 	}
+}
+
+function normalizeLegacyArticleCategory()
+{
+	global $smcFunc;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT id FROM {db_prefix}tp_variables
+		WHERE id = {int:legacy} AND type = {string:type}',
+		['legacy' => 9999, 'type' => 'category']);
+	if ($request === false) {
+		return;
+	}
+	$hasCategory = $smcFunc['db_num_rows']($request) > 0;
+	$smcFunc['db_free_result']($request);
+	if ($hasCategory) {
+		return;
+	}
+
+	// Without a real 9999 category, these are old references to the virtual root.
+	$smcFunc['db_query']('', '
+		UPDATE {db_prefix}tp_articles SET category = 0
+		WHERE category = {int:legacy}', ['legacy' => 9999]);
+	$smcFunc['db_query']('', '
+		UPDATE {db_prefix}tp_variables SET value2 = {string:root}
+		WHERE type = {string:type} AND value2 = {string:legacy}',
+		['root' => '0', 'type' => 'category', 'legacy' => '9999']);
 }
 
 function articleUpdates()

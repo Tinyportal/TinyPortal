@@ -188,17 +188,8 @@ function TP_article_categories($use_sorted = false)
 	$context['TPortal']['catnames'] = [];
 	$context['TPortal']['categories_shortname'] = [];
 
-	//first : fetch all allowed categories
+	// The virtual root is represented by parent ID 0, not by a category row.
 	$sorted = [];
-	// for root category
-
-	$sorted[9999] = [
-		'id' => 9999,
-		'name' => '&laquo;' . $txt['tp-noname'] . '&raquo;',
-		'parent' => '0',
-		'access' => '-1, 0, 1',
-		'indent' => 1,
-	];
 	$total = [];
 	$request2 = $smcFunc['db_query'](
 		'',
@@ -274,7 +265,7 @@ function TP_article_categories($use_sorted = false)
 
 			// check the parent
 			if ($row['value2'] == $row['id'] || $row['value2'] == '' || $row['value2'] == '0') {
-				$row['value2'] = 9999;
+				$row['value2'] = 0;
 			}
 			// check access
 			$show = get_perm($row['value3']);
@@ -296,21 +287,9 @@ function TP_article_categories($use_sorted = false)
 		}
 		$smcFunc['db_free_result']($request);
 	}
-	$context['TPortal']['article_categories'] = [];
-	if ($use_sorted) {
-		// sort them
-		if (count($sorted) > 1) {
-			$context['TPortal']['article_categories'] = chain('id', 'parent', 'name', $sorted);
-		}
-		else {
-			$context['TPortal']['article_categories'] = $sorted;
-		}
-		unset($context['TPortal']['article_categories'][0]);
-	}
-	else {
-		$context['TPortal']['article_categories'] = $sorted;
-		unset($context['TPortal']['article_categories'][0]);
-	}
+	$context['TPortal']['article_categories'] = $use_sorted && $sorted
+		? (chain('id', 'parent', 'name', $sorted) ?? [])
+		: $sorted;
 }
 
 function chain($primary_field, $parent_field, $sort_field, $rows, $root_id = 0, $maxlevel = 25)
@@ -947,6 +926,12 @@ function get_perm($perm, $moderate = '')
 function tp_searchable_article_categories()
 {
 	global $smcFunc;
+	static $visible = null;
+
+	// Several blocks and lists need this on the same page.
+	if ($visible !== null) {
+		return $visible;
+	}
 
 	$request = $smcFunc['db_query'](
 		'',
@@ -956,14 +941,16 @@ function tp_searchable_article_categories()
 	$categories = [];
 	while ($row = $smcFunc['db_fetch_assoc']($request)) {
 		$id = (int) $row['id'];
-		if ($id > 0 && $id <= 9999 && get_perm((string) $row['value3'])) {
+		if ($id > 0 && get_perm((string) $row['value3'])) {
 			$categories[] = $id;
 		}
 	}
 	$smcFunc['db_free_result']($request);
 
-	// No real article category has this ID. Keep the SQL array non-empty.
-	return $categories ?: [0];
+	// The root ID 0 is not a real category. Keep the SQL array non-empty.
+	$visible = $categories ?: [0];
+
+	return $visible;
 }
 
 function tp_format_filesize($bytes): string

@@ -1028,7 +1028,7 @@ function do_articles()
 		'
 		SELECT COUNT(*) as total
 		FROM {db_prefix}tp_articles
-		WHERE category = 0 OR category = 9999'
+		WHERE category = 0' . (in_array(9999, $acats) ? '' : ' OR category = 9999')
 	);
 
 	$row = $smcFunc['db_fetch_assoc']($request);
@@ -1233,7 +1233,7 @@ function do_articles()
 		);
 
 		if ($smcFunc['db_num_rows']($request) > 0) {
-			$context['TPortal']['basecats'] = isset($where) ? [$where] : ['0', '9999'];
+			$context['TPortal']['basecats'] = isset($where) ? [$where] : ['0'];
 			$cats = [];
 			$context['TPortal']['cats'] = [];
 			$sorted = [];
@@ -1304,7 +1304,7 @@ function do_articles()
 				art.type, art.featured,art.locked, art.off, art.parse as pos
 			FROM {db_prefix}tp_articles AS art
 			LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
-			WHERE (art.category = 0 OR art.category = 9999)
+			WHERE (art.category = 0' . (in_array(9999, $acats) ? '' : ' OR art.category = 9999') . ')
 			ORDER BY art.{raw:col} {raw:sort}
 			LIMIT {int:start}, {int:limit}',
 			[

@@ -202,7 +202,7 @@ function template_submitarticle()
 							<select size="1" name="tp_article_category" id="tp_article_category">
 								<option value="0">' . $txt['tp-none2'] . '</option>';
 			foreach ($context['TPortal']['allcats'] as $cats) {
-				if ($cats['id'] < 9999 && $cats['id'] > 0) {
+				if ($cats['id'] > 0) {
 					echo '<option value="' . $cats['id'] . '" ', $cats['id'] == $mg['category'] ? 'selected' : '' ,'>' . str_repeat('-', isset($cats['indent']) ? $cats['indent'] : 0) . ' ' . $cats['name'] . '</option>';
 				}
 			}
