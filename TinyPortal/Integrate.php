@@ -158,7 +158,7 @@ class Integrate
 			'CACHEDIR' => $cachedir,
 			'SOURCEDIR' => $sourcedir,
 			'TPLANGUAGEDIR' => $languagesdir ?? $boarddir . '/Themes/default/languages',
-			'TPVERSION' => 'v310',
+			'TPVERSION' => 'v311rc2',
 			'TP_PGSQL' => $db_type == 'postgresql',
 		];
 
