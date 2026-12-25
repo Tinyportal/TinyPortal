@@ -42,7 +42,7 @@ global $scripturl, $smcFunc, $txt, $days, $modSettings;
 			FROM {db_prefix}messages as n
 			) AS m
 			INNER JOIN 
-				(SELECT content_id, content_type, count(*) AS likes FROM {db_prefix}user_likes where content_type = "msg" AND like_time > UNIX_TIMESTAMP(DATE_SUB(NOW(), INTERVAL {int:days} DAY)) group by content_id, content_type order by likes desc) AS l ON (l.content_id = m.id_msg)
+				(SELECT content_id, content_type, count(*) AS likes FROM {db_prefix}user_likes where content_type = {literal:msg} AND like_time > {int:since} group by content_id, content_type order by likes desc) AS l ON (l.content_id = m.id_msg)
 			INNER JOIN {db_prefix}topics AS t ON (m.id_topic = t.id_topic)
 			INNER JOIN {db_prefix}boards AS b ON (b.id_board = t.id_board' . (!empty($modSettings['recycle_enable']) && $modSettings['recycle_board'] > 0 ? '
 				AND b.id_board != {int:recycle_board}' : '') . ')
@@ -53,7 +53,7 @@ global $scripturl, $smcFunc, $txt, $days, $modSettings;
 		array(
 			'recycle_board' => $modSettings['recycle_board'],
 			'is_approved' => 1,
-			'days' => $days,
+			'since' => time() - $days * 86400,
 			'max' => $max,
 		)
 	);
@@ -62,7 +62,7 @@ global $scripturl, $smcFunc, $txt, $days, $modSettings;
 	
 	while ($row = $smcFunc['db_fetch_assoc']($request))
 	{
-		censorText($row_liked_message['subject']);
+		censorText($row['subject']);
 		$messages[] = array(
 			'id' => $row['id_topic'],
 			'subject' => $row['subject'],

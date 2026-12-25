@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -333,92 +333,62 @@ class Article extends Base
 		return parent::getComment($comment_id, 'article_comment');
 	}
 
+	public function updateArticleComment(int $comment_id, string $comment, string $title)
+{
+    return parent::updateComment($comment_id, 'article_comment', $comment, $title);
+}
+
 	public function insertArticleComment($user_id, $item_id, $comment, $title)
 	{
-		$comment_id = 0;
-
 		// check if the article indeed exists
 		$request = $this->dB->db_query(
 			'',
 			'
-            SELECT comments FROM {db_prefix}tp_articles
+            SELECT id FROM {db_prefix}tp_articles
             WHERE id = {int:artid}',
 			[
 				'artid' => $item_id
 			]
 		);
-
-		if ($this->dB->db_num_rows($request) > 0) {
-			$num_comments = $this->dB->db_fetch_assoc($request)['comments'];
-			$this->dB->db_free_result($request);
-			$comment_id = parent::insertComment('1', $user_id, $item_id, $comment, $title);
-
-			$num_comments++;
-			// count and increase the number of comments
-			$this->dB->db_query(
-				'',
-				'
-                UPDATE {db_prefix}tp_articles
-                SET comments = {int:com}
-                WHERE id = {int:artid}',
-				[
-					'com' => $num_comments,
-					'artid' => $item_id
-				]
-			);
+		$exists = $this->dB->db_num_rows($request) > 0;
+		$this->dB->db_free_result($request);
+		if (!$exists) {
+			return 0;
 		}
+
+		$comment_id = parent::insertComment('1', $user_id, $item_id, $comment, $title);
+		$this->updateCommentCount((int) $item_id);
 
 		return $comment_id;
 	}
 
 	public function deleteArticleComment($comment_id)
 	{
-		// check if the article indeed exists
-		$request = $this->dB->db_query(
-			'',
-			'
-            SELECT item_id FROM {db_prefix}tp_comments
-            WHERE id = {int:artid}',
-			[
-				'artid' => $comment_id
-			]
-		);
-
-		if ($this->dB->db_num_rows($request) > 0) {
-			$article_id = $this->dB->db_fetch_assoc($request)['item_id'];
-			$this->dB->db_free_result($request);
-			// check if the article indeed exists
-			$request = $this->dB->db_query(
-				'',
-				'
-                SELECT comments FROM {db_prefix}tp_articles
-                WHERE id = {int:artid}',
-				[
-					'artid' => $article_id
-				]
-			);
-
-			if ($this->dB->db_num_rows($request) > 0) {
-				$num_comments = $this->dB->db_fetch_assoc($request)['comments'];
-				$this->dB->db_free_result($request);
-
-				$num_comments--;
-				// count and decrease the number of comments
-				$this->dB->db_query(
-					'',
-					'
-                    UPDATE {db_prefix}tp_articles
-                    SET comments = {int:com}
-                    WHERE id = {int:artid}',
-					[
-						'com' => $num_comments,
-						'artid' => $article_id
-					]
-				);
-			}
+		$comment = $this->getArticleComment($comment_id);
+		if (!$comment) {
+			return;
 		}
 
-		return parent::deleteComment($comment_id, 'article_comment');
+		parent::deleteComment($comment_id, 'article_comment');
+		$this->updateCommentCount((int) $comment['item_id']);
+	}
+
+	private function updateCommentCount(int $article_id)
+	{
+		$this->dB->db_query(
+			'',
+			'
+            UPDATE {db_prefix}tp_articles
+            SET comments = (
+                SELECT COUNT(*) FROM {db_prefix}tp_comments
+                WHERE item_id = {int:artid} AND item_type = {string:type}
+            )
+            WHERE id = {int:artid}',
+			[
+				'artid' => $article_id,
+				'type' => 'article_comment',
+			]
+		);
 	}
 
 	public function updateArticleViews($article_id)
@@ -436,58 +406,107 @@ class Article extends Base
 		);
 	}
 
+	public static function clearFrontPageTheme(): void
+	{
+		cache_put_data('tpFrontTheme', null, 120);
+	}
+
 	public function insertArticle($article_data)
 	{
-		return self::insertSQL($article_data, $this->dBStructure, 'tp_articles');
+		$result = self::insertSQL($article_data, $this->dBStructure, 'tp_articles');
+		if (!empty($article_data['featured'])) {
+			self::clearFrontPageTheme();
+		}
+
+		return $result;
 	}
 
 	public function updateArticle($article_id, $article_data, array $conditions = [])
 	{
-		return self::updateSQL($article_id, $article_data, $this->dBStructure, 'tp_articles', $conditions);
+		$result = self::updateSQL($article_id, $article_data, $this->dBStructure, 'tp_articles', $conditions);
+		if (array_intersect_key($article_data, array_flip(['featured', 'off', 'approved', 'id_theme']))) {
+			self::clearFrontPageTheme();
+		}
+
+		return $result;
 	}
 
 	public function deleteArticle($article_id)
 	{
-		return self::deleteSQL($article_id, 'tp_articles');
+		$result = self::deleteSQL($article_id, 'tp_articles');
+		self::clearFrontPageTheme();
+
+		return $result;
 	}
 
 	public function toggleColumnArticle($article_id, $column)
 	{
 		// We can only toggle certain fields so check that the column is in the list
-		if (in_array($column, ['off', 'locked', 'sticky', 'frontpage', 'featured'])) {
-			if ($article_id > 0) {
-				$this->dB->db_query(
-					'',
-					'
-                        UPDATE {db_prefix}tp_articles
-                        SET {raw:column} =
-                        (
-                            SELECT CASE WHEN tpa.{raw:column} = 1 THEN 0 ELSE 1 END
-                            FROM ( SELECT * FROM {db_prefix}tp_articles ) AS tpa
-                            WHERE tpa.id = {int:id}
-                            LIMIT 1
-                        )
-                        WHERE id = {int:id}',
-					[
-						'id' => $article_id,
-						'column' => $column
-					]
-				);
+		if ($article_id < 1 || !in_array($column, ['off', 'locked', 'sticky', 'frontpage', 'featured'], true)) {
+			return;
+		}
+
+		if ($column === 'featured') {
+			// Do not clear the current featured article if the requested article does not exist.
+			$request = $this->dB->db_query(
+				'',
+				'SELECT id FROM {db_prefix}tp_articles WHERE id = {int:id} LIMIT 1',
+				['id' => $article_id]
+			);
+			$exists = $this->dB->db_num_rows($request) > 0;
+			$this->dB->db_free_result($request);
+			if (!$exists) {
+				return;
 			}
+
+			// Only one article can be featured, so clear the previous one in the same query.
+			$this->dB->db_query(
+				'',
+				'
+                UPDATE {db_prefix}tp_articles
+                SET featured = CASE WHEN id = {int:id} AND featured <> 1 THEN 1 ELSE 0 END
+                WHERE id = {int:id} OR featured = 1',
+				['id' => $article_id]
+			);
+			self::clearFrontPageTheme();
+			return;
+		}
+
+		$this->dB->db_query(
+			'',
+			'
+            UPDATE {db_prefix}tp_articles
+            SET {raw:column} = CASE WHEN {raw:column} = 1 THEN 0 ELSE 1 END
+            WHERE id = {int:id}',
+			[
+				'id' => $article_id,
+				'column' => $column
+			]
+		);
+		if ($column === 'off') {
+			self::clearFrontPageTheme();
 		}
 	}
 
-	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null)
+	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null, bool $publishedOnly = false)
 	{
 		$where = '';
 		$num_articles = 0;
 
-		if ($off == true) {
-			$where .= ' AND off = 1 ';
+		// The public count must not include disabled or unapproved articles.
+		// Keep the existing flag behaviour for administration and profile totals.
+		if ($publishedOnly) {
+			$where .= ' AND art.off = 0 AND art.approved = 1 ';
+			$publicationTime = $publicationTime ?? time();
 		}
+		else {
+			if ($off == true) {
+				$where .= ' AND off = 1 ';
+			}
 
-		if ($approved == false) {
-			$where .= ' AND approved = 0 ';
+			if ($approved == false) {
+				$where .= ' AND approved = 0 ';
+			}
 		}
 		if ($publicationTime !== null) {
 			$where .= self::publicationFilter('art', $publicationTime);
@@ -511,24 +530,27 @@ class Article extends Base
 		return $num_articles;
 	}
 
-	public function getTotalArticles($group = '')
+	// Keep the articles-only page count and list on the same publication snapshot.
+	public static function frontPageArticleFilter(string $group, int $now): string
+	{
+		return 'art.off = 0
+            AND art.approved = 1
+            AND art.category > 0
+            AND (art.frontpage = 1 OR art.featured = 1)'
+			. ' ' . $group . ' ' . self::publicationFilter('art', $now);
+	}
+
+	public function getTotalArticles($group = '', ?int $now = null)
 	{
 		$num_articles = 0;
-		$now = time();
 
 		$request = $this->dB->db_query(
 			'',
 			'
             SELECT COUNT(art.id) AS num_articles
             FROM {db_prefix}tp_articles AS art
-            INNER JOIN  {db_prefix}tp_variables AS var
-            ON var.id = art.category
-            WHERE art.off = 0
-            ' . $group . '
-            AND art.category > 0
-            ' . self::publicationFilter('art', $now) . '
-            AND art. approved = 1
-            AND art.frontpage = 1'
+            INNER JOIN {db_prefix}tp_variables AS var ON (var.id = art.category)
+            WHERE ' . self::frontPageArticleFilter($group, $now ?? time())
 		);
 
 		if ($this->dB->db_num_rows($request) > 0) {
@@ -542,36 +564,38 @@ class Article extends Base
 	public function getArticlesInCategory($category, $active = true, $approved = true)
 	{
 		if (is_array($category)) {
-			$where = 'category IN ({array_int:cat})';
+			$where = 'art.category IN ({array_int:cat})';
 		}
 		else {
-			$where = 'category = {int:cat}';
+			$where = 'art.category = {int:cat}';
 		}
 
 		if ($active == false) {
-			$where .= ' AND off = 0 ';
+			$where .= ' AND art.off = 0 ';
 		}
 		else {
-			$where .= ' AND off = 1 ';
+			$where .= ' AND art.off = 1 ';
 		}
 
 		if ($approved == false) {
-			$where .= ' AND approved = 0 ';
+			$where .= ' AND art.approved = 0 ';
 		}
 		else {
-			$where .= ' AND approved = 1 ';
+			$where .= ' AND art.approved = 1 ';
 		}
 
 		$articles = [];
 		$request = $this->dB->db_query(
 			'',
 			'
-            SELECT id, subject, date, category, author_id, shortname, author
+            SELECT art.id, art.subject, art.date, art.category, art.author_id, art.shortname, art.author,
+                COALESCE(NULLIF(art.author, {string:empty}), mem.real_name, {string:empty}) AS real_name
             FROM {db_prefix}tp_articles AS art
+            LEFT JOIN {db_prefix}members AS mem ON (mem.id_member = art.author_id)
             WHERE ' . $where . self::publicationFilter('art', time()) . '
-            ORDER BY date DESC',
+            ORDER BY art.date DESC',
 			[
-				'cat' => $category,
+				'cat' => $category, 'empty' => '',
 			]
 		);
 
@@ -588,6 +612,11 @@ class Article extends Base
 		return $articles;
 	}
 
+	public static function frontpageSortKey(int $date, int $id, bool $sticky = false, bool $featured = false): string
+	{
+		return sprintf('k%d%d%012d%012d', $featured, $sticky, max(0, $date), $id);
+	}
+
 	public function getForumPosts($post_ids)
 	{
 		global $context, $memberContext, $txt, $scripturl;
@@ -600,8 +629,39 @@ class Article extends Base
 
 		// insert the forumposts into $posts
 		if (is_array($forumPosts) && count($forumPosts) > 0) {
+			// Load topic statistics and thumbnails for the whole page at once.
+			$topicData = [];
+			$topics = array_values(array_unique(array_map('intval', array_column($forumPosts, 'topic'))));
+			$request = $this->dB->db_query(
+				'',
+				'
+				SELECT t.id_topic, t.num_views AS views, t.num_replies AS replies, t.locked, COALESCE(thumb.id_attach, 0) AS thumb_id, thumb.filename AS thumb_filename
+				FROM {db_prefix}topics AS t
+				LEFT JOIN {db_prefix}attachments AS thumb
+				    ON (t.id_first_msg = thumb.id_msg AND thumb.attachment_type = 3)
+				WHERE t.id_topic IN ({array_int:topics})
+				ORDER BY thumb.id_attach DESC',
+				['topics' => $topics]
+			);
+			while ($data = $this->dB->db_fetch_assoc($request)) {
+				// The oldest thumbnail has the lowest ID and is kept last.
+				$topicData[$data['id_topic']] = $data;
+			}
+			$this->dB->db_free_result($request);
+
+			$authors = [];
+			foreach ($forumPosts as $row) {
+				if (!empty($row['poster']['id']) && !isset($memberContext[$row['poster']['id']])) {
+					$authors[$row['poster']['id']] = (int) $row['poster']['id'];
+				}
+			}
+			if ($authors) {
+				loadMemberData(array_values($authors));
+			}
+
 			$length = (int) ($context['TPortal']['frontpage_limit_len'] ?? 0);
 			foreach ($forumPosts as $k => $row) {
+				$messageId = (int) $row['id'];
 				$row['date'] = $row['timestamp'];
 				$row['real_name'] = $row['poster']['name'];
 				$row['author_id'] = $row['poster']['id'];
@@ -611,32 +671,16 @@ class Article extends Base
 				$row['category_name'] = $row['board']['name'];
 				$row['category'] = $row['board']['id'];
 
-				$request = $this->dB->db_query(
-					'',
-					'
-                    SELECT t.num_views AS views, t.num_replies AS replies, t.locked, COALESCE(thumb.id_attach, 0) AS thumb_id, thumb.filename AS thumb_filename
-                    FROM {db_prefix}topics AS t
-                    LEFT JOIN {db_prefix}attachments AS thumb
-                    ON ( t.id_first_msg = thumb.id_msg AND thumb.attachment_type = 3 )
-                    WHERE t.id_topic = ({int:id})',
-					[
-						'id' => $row['id'],
-					]
-				);
-
-				$data = $this->dB->db_fetch_assoc($request);
+				$data = $topicData[$row['topic']] ?? [];
 				$row['views'] = isset($data['views']) ? $data['views'] : 0;
 				$row['replies'] = isset($data['replies']) ? $data['replies'] : 0;
 				$row['locked'] = isset($data['locked']) ? $data['locked'] : 0;
 				$row['thumb_id'] = isset($data['thumb_id']) ? $data['thumb_id'] : 0;
 				$row['thumb_filename'] = isset($data['thumb_filename']) ? $data['thumb_filename'] : 0;
-				$this->dB->db_free_result($request);
-
 				$row['parsed_bbc'] = true;
 
 				// Load their context data.
-				if (is_null($memberContext) || !array_key_exists($row['author_id'], $memberContext)) {
-					loadMemberData($row['author_id']);
+				if (!empty($row['author_id']) && !isset($memberContext[$row['author_id']])) {
 					loadMemberContext($row['author_id']);
 				}
 
@@ -669,7 +713,7 @@ class Article extends Base
 					$row['illustration'] = $scripturl . '?action=tportal;sa=tpattach;attach=' . $row['thumb_id'] . ';image';
 				}
 
-				$posts[$row['timestamp'] . '0' . sprintf('%06s', $row['id'])] = self::withDisplayTitle($row);
+				$posts[self::frontpageSortKey((int) $row['timestamp'], $messageId) . 'm'] = self::withDisplayTitle($row);
 			}
 		}
 
