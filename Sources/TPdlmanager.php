@@ -287,6 +287,11 @@ function TPdlCountDownload(int $item): void
 {
 	global $smcFunc;
 
+	// HEAD requests return headers only and must not count as downloads.
+	if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') {
+		return;
+	}
+
 	TPdlCountWeekly($item, 'downloads');
 	$smcFunc['db_query'](
 		'',
@@ -2156,7 +2161,7 @@ function TPdownloadme()
 					}
 				}
 
-				// The file is readable and will be sent rather than answered with a 304.
+				// The file is readable and does not require a 304 response.
 				TPdlCountDownload((int) $item);
 
 				// Send the attachment headers.
