@@ -678,8 +678,8 @@ function template_showcomments()
 					<tr class="windowbg">
 					<td class="tp_comments">
 					<div>
-						<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . $mes['page'] . '#tp-comment">' . htmlspecialchars((string) $mes['subject'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</a><div class="smalltext"> ' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '</div></div>
-						<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['authorID'] . '">' . $mes['author'] . '</a></div>
+						<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . $mes['page'] . '#tp-comment">' . $mes['pagename_html'] . '</a><div class="smalltext"> ' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '</div></div>
+						<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['author_id'] . '">' . $mes['author'] . '</a></div>
 						<div class="float-items" style="width:30%;">' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '<br> ' , $mes['comment'] , '</div>
 						<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div></div>
 						<p class="clearthefloat"></p>
