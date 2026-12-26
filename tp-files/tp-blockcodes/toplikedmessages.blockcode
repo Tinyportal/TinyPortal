@@ -38,7 +38,7 @@ global $scripturl, $smcFunc, $txt, $days, $modSettings;
 	$request = $smcFunc['db_query']('', ' 
 		SELECT m.id_msg, m.subject, l.likes, m.total_likes, m.id_board, m.id_topic, t.approved, m.id_member, m.poster_name
 		FROM (
-			SELECT n.id_msg, n.subject, n.likes AS total_likes, n.id_board, n.id_topic, n.id_member, n.poster_name
+			SELECT n.id_msg, n.subject, n.likes AS total_likes, n.id_board, n.id_topic, n.id_member, n.poster_name, n.approved
 			FROM {db_prefix}messages as n
 			) AS m
 			INNER JOIN 
@@ -47,7 +47,7 @@ global $scripturl, $smcFunc, $txt, $days, $modSettings;
 			INNER JOIN {db_prefix}boards AS b ON (b.id_board = t.id_board' . (!empty($modSettings['recycle_enable']) && $modSettings['recycle_board'] > 0 ? '
 				AND b.id_board != {int:recycle_board}' : '') . ')
 		WHERE {query_see_board}' . ($modSettings['postmod_active'] ? '
-			AND t.approved = {int:is_approved}' : '') . '
+			AND t.approved = {int:is_approved} AND m.approved = {int:is_approved}' : '') . '
 		ORDER BY l.likes DESC
 		LIMIT {int:max}',
 		array(
