@@ -448,7 +448,9 @@ function TP_createtopic($title, $text, $icon, $board, $sticky = 0, $submitter = 
 {
 	global $user_info, $board_info, $sourcedir;
 
-	require_once $sourcedir . '/Subs-Post.php';
+	if (TP_SMF21) {
+		require_once $sourcedir . '/Subs-Post.php';
+	}
 
 	// Pass normalized line endings to SMF so each one becomes a single line break.
 	$body = strtr($text, ["\r\n" => "\n", "\r" => "\n", '<' => '&lt;', '>' => '&gt;', "\t" => '&nbsp;']);

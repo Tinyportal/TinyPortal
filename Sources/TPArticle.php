@@ -131,7 +131,9 @@ function tp_article_comment_body(string $field): string
 		fatal_lang_error('error_no_message', false);
 	}
 
-	require_once SOURCEDIR . '/Subs-Post.php';
+	if (TP_SMF21) {
+		require_once SOURCEDIR . '/Subs-Post.php';
+	}
 	$comment = TPUtil::htmlspecialchars($comment, ENT_QUOTES);
 	preparsecode($comment);
 
@@ -305,7 +307,9 @@ function articleEditComment()
 		redirectexit('page=' . $article . '#comment' . $id);
 	}
 
-	require_once SOURCEDIR . '/Subs-Post.php';
+	if (TP_SMF21) {
+		require_once SOURCEDIR . '/Subs-Post.php';
+	}
 	$context['TPortal']['comment_edit'] = [
 		'id' => $id,
 		'title' => $comment['subject'],
