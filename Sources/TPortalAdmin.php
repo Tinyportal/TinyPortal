@@ -1910,8 +1910,17 @@ function do_postchecks()
 						$updateArray[$where] = TPAdmin::copyImageDirectory($boarddir, $current, $value);
 					}
 					catch (RuntimeException $e) {
-						$error = $e->getCode() === TPAdmin::IMAGE_DIRECTORY_EXISTS ? 'tp-imageuploadpath-exists' : 'tp-imageuploadpath-failed';
-						fatal_lang_error($error, false);
+						if ($e->getCode() === TPAdmin::IMAGE_RESTORE_CONFLICT) {
+							fatal_lang_error('tp-imageuploadpath-conflict', false, [
+								htmlspecialchars($e->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+							]);
+						}
+						$errors = [
+							TPAdmin::IMAGE_DIRECTORY_EXISTS => 'tp-imageuploadpath-exists',
+							TPAdmin::IMAGE_PARENT_UNAVAILABLE => 'tp-imageuploadpath-parent',
+							TPAdmin::IMAGE_DIRECTORY_INVALID_NAME => 'tp-imageuploadpath-characters',
+						];
+						fatal_lang_error($errors[$e->getCode()] ?? 'tp-imageuploadpath-failed', false);
 					}
 				}
 				else {

@@ -270,23 +270,29 @@ class ImageUsage
 		if ($directKind !== null && preg_match('~^[^/\x5c?&#:]+\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)$~iD', trim($content))) {
 			return [self::fileKey($directKind, trim($content))];
 		}
-		// Treat whitespace inside quoted URLs and BBC image tags as part of the filename.
-		$content = preg_replace_callback('~(\b(?:src|href)\s*=\s*)(["\x27])([^<>\r\n]{1,2048}?)\2|\[img(?:[ =][^\]]*)?\]([^\[\r\n]{1,2048})\[/img\]~i', static function ($match) {
-			if (isset($match[4])) {
-				return '[img]' . str_replace(' ', '%20', trim($match[4])) . '[/img]';
+		// Keep complete references separate from plain text. Quick List also puts the
+		// filename in alt and title, which describe the image but never locate it.
+		$references = [];
+		$pattern = '~(?<!\S)(src|href|alt|title)\s*=\s*("[^"]*"|\x27[^\x27]*\x27|[^\s<>]+)'
+			. '|\[img(?:[\s=][^\]]*)?\]([^\[\r\n]+)\[/img\]'
+			. '|\burl\(\s*("[^"]*"|\x27[^\x27]*\x27|[^)]*)\s*\)~i';
+		$content = preg_replace_callback($pattern, static function ($match) use (&$references) {
+			$attribute = strtolower($match[1]);
+			if ($attribute !== 'alt' && $attribute !== 'title') {
+				$references[] = trim($match[4] ?? $match[3] ?? $match[2], " \t\r\n\"'");
 			}
-			return $match[1] . $match[2] . str_replace(' ', '%20', trim($match[3])) . $match[2];
+			return ' ';
 		}, $content) ?? $content;
 		// Match the complete URL. A suffix such as /3uidphoto.jpg cannot identify its host or folder.
 		preg_match_all('~[?#][^\s"\x27<>\[\]]*+(*SKIP)(*F)|(?:\burl\(|^|[\s"\x27=\[(,;>\]])([^\s"\x27<>\[\]?=#]+?\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp))(?=$|[\s"\x27<>?&#\[\](),;}])~i', $content, $matches);
 		$keys = [];
-		if (!$matches[1]) {
+		if (!$references && !$matches[1]) {
 			return [];
 		}
 		[$forum, $base, $paths] = self::urlMap();
-		foreach ($matches[1] as $url) {
-			// Old Quick List entries can contain just the member-prefixed filename.
-			if (preg_match('~^(?:thumb_)?[1-9][0-9]*uid[^/]*$~D', $url)) {
+		foreach (array_merge($references, $matches[1]) as $index => $url) {
+			// Legacy bare names count only in explicit references, never in prose.
+			if ($index < count($references) && preg_match('~^(?:thumb_)?[1-9][0-9]*uid[^/?#]*\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)$~iD', $url)) {
 				$keys[] = self::fileKey('quicklist', rawurldecode($url));
 				continue;
 			}
@@ -296,6 +302,9 @@ class ImageUsage
 			}
 			$slash = strrpos($path, '/');
 			$name = substr($path, $slash + 1);
+			if (!preg_match('~\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)$~iD', $name)) {
+				continue;
+			}
 			foreach ($paths[substr($path, 0, $slash)] ?? [] as [$kind, $prefix]) {
 				if (strpos($name, $prefix) !== 0 || ($kind === 'quicklist'
 					&& !preg_match('/^[1-9][0-9]*uid/', substr($name, strlen($prefix))))) {
