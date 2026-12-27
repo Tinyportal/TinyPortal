@@ -389,8 +389,6 @@ function do_blocks()
 
 function tp_upload_menu_icon()
 {
-	global $boarddir;
-
 	if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 		http_response_code(405);
 		exit;
@@ -409,7 +407,7 @@ function tp_upload_menu_icon()
 		exit;
 	}
 
-	$directory = $boarddir . '/tp-images/menuicons';
+	$directory = TPUtil::imageDirectory() . '/menuicons';
 	$upload = TPUpload::getInstance();
 	$upload->set_max_file_size(TP_MENU_ICON_MAX_KB);
 	$filename = $upload->upload_image_file($file['tmp_name'], $directory, 'menu', $file['name'], 16);
@@ -425,7 +423,7 @@ function tp_upload_menu_icon()
 
 function do_menus()
 {
-	global $txt, $context, $scripturl, $smcFunc, $settings, $boarddir;
+	global $txt, $context, $scripturl, $smcFunc, $settings;
 	TPadd_linktree($scripturl . '?action=tpadmin;sa=menubox', $txt['tp-menumanager']);
 
 	if ($context['TPortal']['subaction'] === 'addmenu' && isset($_GET['fullmenu'])) {
@@ -700,7 +698,7 @@ function do_menus()
 		$smcFunc['db_free_result']($request);
 
 
-		$iconsDir = $boarddir . '/tp-images/menuicons';
+		$iconsDir = TPUtil::imageDirectory() . '/menuicons';
 		$icons = [];
 		foreach (is_dir($iconsDir) ? (scandir($iconsDir, SCANDIR_SORT_NONE) ?: []) : [] as $filename) {
 			if (TPUtil::menuIconFilename($filename) === $filename && is_file($iconsDir . '/' . $filename)) {
@@ -955,7 +953,7 @@ function tp_copy_category(int $category, bool $asChild): void
 
 function do_articles()
 {
-	global $context, $txt, $settings, $boardurl, $scripturl, $smcFunc;
+	global $context, $txt, $settings, $scripturl, $smcFunc;
 
 	if (allowedTo('tp_articles') == false) {
 		if (allowedTo('tp_editownarticle') && isset($_GET['sa']) && substr($_GET['sa'], 0, 11) == 'editarticle') {
@@ -1063,13 +1061,6 @@ function do_articles()
 			else {
 				// get membergroups
 				get_grps();
-				$context['html_headers'] .= '
-			<script type="text/javascript"><!-- // --><![CDATA[
-				function changeIllu(node,name)
-				{
-					node.src = \'' . $boardurl . '/tp-files/tp-articles/illustrations/\' + name;
-				}
-			// ]]></script>';
 
 				$request = $smcFunc['db_query'](
 					'',
@@ -1389,14 +1380,6 @@ function do_articles()
 		else {
 			$context['TPortal']['editorchoice'] = 1;
 		}
-
-		$context['html_headers'] .= '
-			<script type="text/javascript"><!-- // --><![CDATA[
-				function changeIllu(node,name)
-				{
-					node.src = \'' . $boardurl . '/tp-files/tp-articles/illustrations/\' + name;
-				}
-			// ]]></script>';
 	}
 	if (($context['sub_template'] ?? '') === 'submitarticle' && (allowedTo('admin_forum') || allowedTo('tp_articles'))) {
 		loadJavaScriptFile('suggest.js', ['minimize' => true], 'smf_suggest');
@@ -1692,6 +1675,10 @@ function do_admin($tpsub = 'overview')
 	else {
 		if ($tpsub == 'settings') {
 			TPadd_linktree($scripturl . '?action=tpadmin;sa=settings', $txt['tp-settings']);
+			if (allowedTo('admin_forum')) {
+				loadJavaScriptFile($settings['default_theme_url'] . '/scripts/tinyportal/TPImageDirectory.js?' . TPVERSION,
+					['external' => true, 'defer' => true], 'tp_image_directory');
+			}
 		}
 		elseif ($tpsub == 'frontpage') {
 			TPadd_linktree($scripturl . '?action=tpadmin;sa=frontpage', $txt['tp-frontpage']);
@@ -1923,7 +1910,8 @@ function do_postchecks()
 						$updateArray[$where] = TPAdmin::copyImageDirectory($boarddir, $current, $value);
 					}
 					catch (RuntimeException $e) {
-						fatal_lang_error('tp-imageuploadpath-failed', false);
+						$error = $e->getCode() === TPAdmin::IMAGE_DIRECTORY_EXISTS ? 'tp-imageuploadpath-exists' : 'tp-imageuploadpath-failed';
+						fatal_lang_error($error, false);
 					}
 				}
 				else {
@@ -1936,6 +1924,9 @@ function do_postchecks()
 				$updateArray['SSI_board'] = $ssi ? implode(',', $ssi) : '0';
 			}
 			updateTPSettings($updateArray, $from === 'artsettings' && !isset($context['TPortal']['use_article_scheduling']));
+			if (isset($updateArray['image_upload_path'])) {
+				updateSettings(['settings_updated' => time()]);
+			}
 			if (isset($updateArray['front_type'])) {
 				TPArticle::clearFrontPageTheme();
 			}

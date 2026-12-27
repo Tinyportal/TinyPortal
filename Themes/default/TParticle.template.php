@@ -294,6 +294,9 @@ function template_submitarticle()
 	}
 
 	if (allowedTo('admin_forum') || allowedTo('tp_articles')) {
+		$icons = $context['TPortal']['articons'];
+		$defaultIcon = htmlspecialchars(\TinyPortal\Article::iconUrl('TPno_illustration.png'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+		$preview = $icons['selected'] === '' ? $defaultIcon : htmlspecialchars(\TinyPortal\Article::iconUrl($icons['selected']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 		if ($useEditSections) {
 			echo '
 				<details class="tp_article_section" data-tp-section="article-edit:appearance" data-tp-article-section="appearance"', in_array('appearance', $openSections, true) ? ' open' : '', '>
@@ -314,21 +317,26 @@ function template_submitarticle()
 							', $txt['tp-illustration'], '
 						</dt>
 						<dd>
-							<div class="tp_article_icon" style="width: ' . $context['TPortal']['icon_width'] . 'px; max-height: ' . $context['TPortal']['icon_width'] . 'px;"><img src="' , $boardurl , '/tp-files/tp-articles/illustrations/' , !empty($mg['illustration']) ? $mg['illustration'] : 'TPno_illustration.png' , '"></div><br>
+							<div class="tp_article_icon" style="width: ' . $context['TPortal']['icon_width'] . 'px; max-height: ' . $context['TPortal']['icon_width'] . 'px;"><img src="', $preview, '" alt=""></div><br>
 						</dd>
 						<dt>
 							<label for="tp_article_illustration">', $txt['tp-illustration2'], '</label>
 						</dt>
 						<dd>
-							<select size="1" name="tp_article_illustration" id="tp_article_illustration" onchange="changeIllu(document.getElementById(\'tp-illu\'), this.value);">
-							<option value=""' , $mg['illustration'] == '' ? ' selected="selected"' : '' , '>' . $txt['tp-none2'] . '</option>';
-		foreach ($context['TPortal']['articons']['illustrations'] as $ill) {
-			echo '
-									<option value="' . $ill['file'] . '"' , $ill['file'] == $mg['illustration'] ? ' selected="selected"' : '' , '>' . $ill['file'] . '</option>';
+							<select size="1" name="tp_article_illustration" id="tp_article_illustration">';
+		if ($icons['missing']) {
+			// A disabled selection is omitted from POST. Only an explicit None clears the stored reference.
+			echo '<option disabled selected>', $txt['tp-article-icon-missing'], '</option>';
+		}
+		echo '<option value="" data-preview="', $defaultIcon, '"', !$icons['missing'] && $icons['selected'] === '' ? ' selected' : '', '>', $txt['tp-none2'], '</option>';
+		foreach ($icons['illustrations'] as $ill) {
+			$filename = htmlspecialchars($ill['file'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+			echo '<option value="', $filename, '" data-preview="', htmlspecialchars($ill['background'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '"',
+				$ill['file'] === $icons['selected'] ? ' selected' : '', '>', $filename, '</option>';
 		}
 		echo '
 							</select><br>
-							<img id="tp-illu" class="tp-illu" src="' , $boardurl , '/tp-files/tp-articles/illustrations/' , !empty($mg['illustration']) ? $mg['illustration'] : 'TPno_illustration.png' , '" alt="" /><br><br>
+							<img id="tp-illu" class="tp-illu" src="', $preview, '" alt="" /><br><br>
 						</dd>
 						<dt>
 							<a href="', $scripturl, '?action=helpadmin;help=tp-adminiconsinfo" onclick="return reqOverlayDiv(this.href);">
@@ -678,8 +686,8 @@ function template_showcomments()
 					<tr class="windowbg">
 					<td class="tp_comments">
 					<div>
-						<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . $mes['page'] . '#tp-comment">' . htmlspecialchars((string) $mes['subject'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</a><div class="smalltext"> ' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '</div></div>
-						<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['authorID'] . '">' . $mes['author'] . '</a></div>
+						<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . $mes['page'] . '#tp-comment">' . $mes['pagename_html'] . '</a><div class="smalltext"> ' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '</div></div>
+						<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['author_id'] . '">' . $mes['author'] . '</a></div>
 						<div class="float-items" style="width:30%;">' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '<br> ' , $mes['comment'] , '</div>
 						<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div></div>
 						<p class="clearthefloat"></p>

@@ -15,6 +15,7 @@
  *
  */
 
+use TinyPortal\ImageUsage;
 use TinyPortal\Upload as TPUpload;
 
 if (!defined('SMF')) {
@@ -79,21 +80,19 @@ function TPListImageAdminActions(&$subActions)
 
 function TPImageManager()
 {
-	global $boarddir, $context, $scripturl, $settings, $txt;
+	global $context, $scripturl, $settings, $txt;
 
 	isAllowedTo('tp_can_list_images');
 	if (loadLanguage('TPListImages') == false) {
 		loadLanguage('TPListImages', 'english');
 	}
-	$uploads = rtrim($context['TPortal']['image_upload_path'] ?: $boarddir . '/tp-images', '/\\');
-	$illustrations = $boarddir . '/tp-files/tp-articles/illustrations';
-	$screenshots = $uploads . '/dlmanager';
+	$paths = ImageUsage::locations();
 	$types = [
-		'quicklist' => ['tp-image-manager-quicklist', (int) $context['TPortal']['image_max_size'], [[$uploads, ''], [$uploads . '/thumbs', 'thumb_']]],
-		'article' => ['tp-image-manager-article', (int) $context['TPortal']['icon_max_size'], [[$illustrations, ''], [$illustrations, 's_']]],
-		'menu' => ['tp-image-manager-menu', 1024, [[$boarddir . '/tp-images/menuicons', '']]],
-		'screenshot' => ['tp-image-manager-screenshot', 1800, [[$screenshots, ''], [$screenshots . '/thumb', ''], [$screenshots . '/listing', '']]],
-		'download' => ['tp-image-manager-download', 1800, [[$boarddir . '/tp-downloads/icons', '']]],
+		'quicklist' => ['tp-image-manager-quicklist', (int) $context['TPortal']['image_max_size'], $paths['quicklist']],
+		'article' => ['tp-image-manager-article', (int) $context['TPortal']['icon_max_size'], $paths['article']],
+		'menu' => ['tp-image-manager-menu', 1024, $paths['menu']],
+		'screenshot' => ['tp-image-manager-screenshot', 1800, $paths['screenshot']],
+		'download' => ['tp-image-manager-download', 1800, $paths['download']],
 	];
 	$type = $_GET['kind'] ?? 'quicklist';
 	if (!is_string($type) || !isset($types[$type])) {
@@ -233,11 +232,12 @@ function TPImageManager()
 	$manager['files'] = array_slice($rows, $start, 25);
 	$keys = [];
 	foreach ($manager['files'] as $file) {
-		$keys[$file['name']] = \TinyPortal\ImageUsage::key($type, $file['name']);
+		$keys[$file['name']] = ImageUsage::key($type, $file['name']);
 	}
 	$usageName = $_GET['image_usage'] ?? '';
+	// Rebuild on the overview. Detail links reuse that snapshot.
 	$showUsage = is_string($usageName) && isset($keys[$usageName]);
-	$used = ($showUsage || \TinyPortal\ImageUsage::refresh()) ? \TinyPortal\ImageUsage::used(array_values($keys)) : null;
+	$used = ($showUsage || ImageUsage::refresh()) ? ImageUsage::used(array_values($keys)) : null;
 	$manager['usage_available'] = $used !== null;
 	$manager['usage'] = [];
 	foreach ($manager['files'] as &$file) {
@@ -246,7 +246,7 @@ function TPImageManager()
 		if ($file['usage_url'] !== '' && $file['name'] === $usageName) {
 			$manager['usage'] = [
 				'file' => $file['display_name'],
-				'objects' => tp_image_manager_usage_objects(\TinyPortal\ImageUsage::details($key)),
+				'objects' => tp_image_manager_usage_objects(ImageUsage::details($key)),
 			];
 		}
 	}
@@ -489,7 +489,7 @@ function tp_image_manager_change($type, array $locations)
 	if ($token !== '' && !$confirmed) {
 		return ['error' => $txt['tp-image-manager-confirmation-expired']];
 	}
-	$referenced = tp_image_manager_in_use($name, array_map('basename', $files));
+	$referenced = tp_image_manager_in_use($type, $name, array_map('basename', $files));
 	if ($referenced === null) {
 		return ['error' => $txt['tp-image-manager-reference-failed']];
 	}
@@ -556,7 +556,7 @@ function tp_image_manager_is_protected($type, $name)
 	return in_array(strtolower($name), $defaults[$type] ?? [], true);
 }
 
-function tp_image_manager_in_use($name, array $filenames)
+function tp_image_manager_in_use($type, $name, array $filenames)
 {
 	global $smcFunc;
 
@@ -565,9 +565,9 @@ function tp_image_manager_in_use($name, array $filenames)
 		array_map('urlencode', $filenames), array_map(static function ($filename) {
 			return htmlspecialchars($filename, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 		}, $filenames))));
-	$pattern = '~(?:^|[\s/"\x27=\[(,:;])(?:'
-		. implode('|', array_map(static function ($filename) { return preg_quote($filename, '~'); }, $variants))
-		. ')(?=$|[\s"\x27?<>&#\[\]),};])~i';
+	$key = ImageUsage::key($type, $name);
+	$direct = ['tp_articles.illustration' => 'article', 'tp_dlmanager.icon' => 'download',
+		'tp_dlmanager.screenshot' => 'screenshot'];
 	$tables = [
 		'tp_articles' => ['body', 'intro', 'illustration', 'headers'],
 		'tp_comments' => ['comment'],
@@ -594,17 +594,25 @@ function tp_image_manager_in_use($name, array $filenames)
 				$conditions[] = 'LOWER(' . $column . ') LIKE LOWER({string:image' . $index . '}) ESCAPE {string:escape}';
 			}
 		}
+		// Indexed titles are metadata, not additional references.
+		$variables = $table === 'tp_variables';
+		$filter = $variables ? 'type <> {string:record} AND ' : '';
 		$request = $smcFunc['db_query']('', '
-			SELECT ' . implode(', ', $columns) . '
+			SELECT ' . ($variables ? 'type, ' : '') . implode(', ', $columns) . '
 			FROM {db_prefix}' . $table . '
-			WHERE ' . implode(' OR ', $conditions), $params);
+			WHERE ' . $filter . '(' . implode(' OR ', $conditions) . ')',
+			$variables ? $params + ['record' => ImageUsage::RECORD_TYPE] : $params);
 		if ($request === false) {
 			return null;
 		}
-		while ($row = $smcFunc['db_fetch_row']($request)) {
-			foreach ($row as $value) {
-				$value = str_replace('\\/', '/', html_entity_decode((string) $value, ENT_QUOTES, 'UTF-8'));
-				if (preg_match($pattern, $value) || preg_match($pattern, rawurldecode($value))) {
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			foreach ($columns as $column) {
+				$value = $row[$column];
+				$kind = $direct[$table . '.' . $column] ?? null;
+				if ($variables && $column === 'value8' && $row['type'] === 'menubox') {
+					$kind = 'menu';
+				}
+				if (in_array($key, ImageUsage::contentKeys((string) $value, $kind), true)) {
 					$smcFunc['db_free_result']($request);
 					return true;
 				}

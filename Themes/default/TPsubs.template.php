@@ -1839,11 +1839,13 @@ function article_iconcolumn($render = true)
 
 function article_picturecolumn($render = true)
 {
-	global $context, $settings, $boardurl;
+	global $context, $settings;
 
-	if (!empty($context['TPortal']['article']['illustration']) && !isset($context['TPortal']['article']['boardnews'])) {
+	$article = $context['TPortal']['article'];
+	$icon = isset($article['boardnews']) ? '' : \TinyPortal\Article::resolveIcon((string) ($article['illustration'] ?? ''));
+	if ($icon !== '') {
 		$data = '
-	<div class="tp_article_picture" style="width: ' . $context['TPortal']['icon_width'] . 'px; max-height: ' . $context['TPortal']['icon_width'] . 'px;"><img src="' . $boardurl . '/tp-files/tp-articles/illustrations/' . $context['TPortal']['article']['illustration'] . '"></div>';
+	<div class="tp_article_picture" style="width: ' . $context['TPortal']['icon_width'] . 'px; max-height: ' . $context['TPortal']['icon_width'] . 'px;"><img src="' . htmlspecialchars(\TinyPortal\Article::iconUrl($icon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></div>';
 	}
 	elseif (!empty($context['TPortal']['article']['illustration']) && isset($context['TPortal']['article']['boardnews']) && ($context['TPortal']['use_attachment'] == 1)) {
 		$data = '
@@ -2908,7 +2910,7 @@ function template_tp_article_icon_upload_attributes()
 
 function TPwysiwyg($textarea, $body, $upload = true, $uploadname = false, $use = 1, $uploadInPlace = false, $fieldName = null)
 {
-	global $boardurl, $settings, $context, $txt, $scripturl;
+	global $settings, $context, $txt, $scripturl;
 
 	echo '
 	<div style="padding-top: 10px;">
@@ -2996,7 +2998,7 @@ function TPwysiwyg($textarea, $body, $upload = true, $uploadname = false, $use =
 		foreach ($context['TPortal']['editor_image_quicklist'] as $image) {
 			$filename = htmlspecialchars($image, ENT_QUOTES);
 			echo '
-				<img src="' . $boardurl . '/tp-images/' . $filename . '"  alt="' . $filename . '" title="' . $filename . '" />';
+				<img src="' . htmlspecialchars(TPUtil::imageUrl($image), ENT_QUOTES, 'UTF-8') . '" alt="' . $filename . '" title="' . $filename . '" />';
 		}
 
 		echo '

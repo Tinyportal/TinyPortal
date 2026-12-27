@@ -465,15 +465,21 @@ if ($convertaccess) {
 if ($convertmenus) {
 	renameInternalMenu();
 	migrateInternalMenuItems();
-	migrateMenuIcons();
-	updateMenuIconNames();
 }
 elseif (!$row) {
 	installDefaultArticleCategory();
 }
 
+// Packages ship icons in tp-images, even when an existing forum uses another directory.
+installMenuIcons($convertmenus);
+if ($convertmenus) {
+	updateMenuIconNames();
+}
+
 // Create the default SMF menu if the TinyPortal button is missing.
 installDefaultSmfMenu();
+// Discard cached buttons containing pre-upgrade image paths.
+updateSettings(['settings_updated' => time()]);
 
 // now we process all settings
 $settings_array = [
@@ -1852,12 +1858,62 @@ function migrateInternalMenuItems()
 	$render .= '<li>Moved ' . $moved . ' menu item(s) to Internal (legacy).</li>';
 }
 
-function migrateMenuIcons()
+function installMenuIcons($legacy)
+{
+	global $boarddir, $smcFunc, $render;
+
+	$request = $smcFunc['db_query']('', '
+		SELECT value FROM {db_prefix}tp_settings WHERE name = {string:name} LIMIT 1',
+		['name' => 'image_upload_path']);
+	$row = $smcFunc['db_fetch_assoc']($request);
+	$smcFunc['db_free_result']($request);
+
+	$default = $boarddir . '/tp-images';
+	$directory = rtrim(($row['value'] ?? '') ?: $default, '/\\');
+	$root = realpath($boarddir);
+	$path = realpath($directory);
+	if ($root === false || $path === false || !is_dir($path) || is_link($directory)
+		|| strpos($path, $root . DIRECTORY_SEPARATOR) !== 0 || is_link($path . '/menuicons')) {
+		$render .= '<li>Could not install menu icons. Check the configured image directory.</li>';
+		return;
+	}
+
+	$destination = $path . '/menuicons';
+	if (!is_dir($destination) && !@mkdir($destination, 0755) && !is_dir($destination)) {
+		$render .= '<li>Could not create the menuicons folder in the configured image directory.</li>';
+		return;
+	}
+	if ($legacy) {
+		migrateMenuIcons($destination);
+	}
+
+	$source = $default . '/menuicons';
+	if ($path === realpath($default)) {
+		return;
+	}
+	$files = is_link($default) || is_link($source) ? false : @scandir($source, SCANDIR_SORT_NONE);
+	if ($files === false) {
+		$render .= '<li>Could not read the default menu icon directory.</li>';
+		return;
+	}
+	foreach ($files as $filename) {
+		$from = $source . '/' . $filename;
+		$to = $destination . '/' . $filename;
+		if (installerMenuIconFilename($filename) !== $filename || is_link($from) || !is_file($from)
+			|| is_link($to) || file_exists($to)) {
+			continue;
+		}
+		if (!@copy($from, $to)) {
+			$render .= '<li>Could not copy the menu icon ' . htmlspecialchars($filename, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '.</li>';
+		}
+	}
+}
+
+function migrateMenuIcons($destination)
 {
 	global $boarddir, $render;
 
 	$source = $boarddir . '/Themes/default/images/tinyportal';
-	$destination = $boarddir . '/tp-images/menuicons';
 	if (!is_dir($source)) {
 		return;
 	}
@@ -1884,9 +1940,8 @@ function migrateMenuIcons()
 			continue;
 		}
 
-		if (!is_dir($destination) && !@mkdir($destination, 0755, true) && !is_dir($destination)) {
-			$render .= '<li>Could not create tp-images/menuicons. The remaining menu icons are still in the old directory.</li>';
-			break;
+		if (is_link($destination . '/' . $filename) || file_exists($destination . '/' . $filename)) {
+			continue;
 		}
 
 		if (!@rename($oldFile, $destination . '/' . $filename)) {
@@ -1898,7 +1953,7 @@ function migrateMenuIcons()
 	}
 
 	if ($moved > 0) {
-		$render .= '<li>Moved ' . $moved . ' menu icon(s) to tp-images/menuicons.</li>';
+		$render .= '<li>Moved ' . $moved . ' menu icon(s) to the configured menuicons folder.</li>';
 	}
 }
 
@@ -1928,13 +1983,11 @@ function copyReferencedMenuIcons($source, $destination)
 			continue;
 		}
 
-		if (!is_dir($destination) && !@mkdir($destination, 0755, true) && !is_dir($destination)) {
-			$render .= '<li>Could not create tp-images/menuicons to copy the referenced menu icons.</li>';
-			break;
-		}
-
 		$newFile = $destination . '/' . $filename;
-		if (is_link($newFile) || !@copy($oldFile, $newFile)) {
+		if (is_link($newFile) || file_exists($newFile)) {
+			continue;
+		}
+		if (!@copy($oldFile, $newFile)) {
 			$render .= '<li>Could not copy the referenced menu icon ' . htmlspecialchars($filename, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '.</li>';
 			continue;
 		}
@@ -1943,7 +1996,7 @@ function copyReferencedMenuIcons($source, $destination)
 	}
 
 	if ($copied > 0) {
-		$render .= '<li>Copied ' . $copied . ' referenced menu icon(s) to tp-images/menuicons.</li>';
+		$render .= '<li>Copied ' . $copied . ' referenced menu icon(s) to the configured menuicons folder.</li>';
 	}
 }
 

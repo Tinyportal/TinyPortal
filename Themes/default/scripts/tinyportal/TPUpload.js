@@ -77,9 +77,10 @@ async function tpUploadArticleIcon(input, file) {
 
         const select = form.querySelector('#tp_article_illustration');
         if (select) {
-            select.add(new Option(filename, filename, false, true));
+            const option = new Option(filename, filename, false, true);
+            option.dataset.preview = url;
+            select.add(option);
             select.dispatchEvent(new Event('change', {bubbles: true}));
-            form.querySelector('#tp-illu').src = url;
             form.querySelector('.tp_article_icon img').src = url;
         }
     } catch {
@@ -93,6 +94,14 @@ async function tpUploadArticleIcon(input, file) {
 
 document.addEventListener('change', async (event) => {
     const input = event.target;
+    if (input.id === 'tp_article_illustration') {
+        const selected = input.selectedOptions[0];
+        const preview = input.form.querySelector('#tp-illu');
+        if (preview && selected && selected.dataset.preview) {
+            preview.src = selected.dataset.preview;
+        }
+        return;
+    }
     if (input.hasAttribute('data-tp-upload-icon')) {
         const preview = input.closest('.tp_upload_icon').querySelector('[data-tp-upload-icon-base]');
         preview.src = preview.dataset.tpUploadIconBase + encodeURIComponent(input.value);

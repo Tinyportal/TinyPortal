@@ -1600,7 +1600,7 @@ function TPadminIndex($tpsub = '', $module_admin = false)
 
 function tp_collectArticleIcons()
 {
-	global $context, $boarddir, $boardurl, $smcFunc;
+	global $context, $smcFunc;
 
 	// get all themes for selection
 	$context['TPthemes'] = [];
@@ -1629,29 +1629,32 @@ function tp_collectArticleIcons()
 		$smcFunc['db_free_result']($request);
 	}
 
-	$count = 1;
-	$context['TPortal']['articons'] = [];
-	$context['TPortal']['articons']['illustrations'] = [];
-
-	$sorted2 = [];
-	//illustrations/images
-	if ($handle = opendir($boarddir . '/tp-files/tp-articles/illustrations')) {
-		while (false !== ($file = readdir($handle))) {
-			if ($file != '.' && $file != '..' && $file != '.htaccess' && $file != 'TPno_illustration.png' && in_array(strtolower(substr($file, strlen($file) - 4, 4)), ['.gif', '.jpg', '.png'])) {
-				if (substr($file, 0, 2) == 's_') {
-					$context['TPortal']['articons']['illustrations'][] = [
-						'id' => $count,
-						'file' => $file,
-						'image' => '<img src="' . $boardurl . '/tp-files/tp-articles/illustrations/' . $file . '" alt="' . $file . '" />',
-						'background' => $boardurl . '/tp-files/tp-articles/illustrations/' . $file,
-					];
-				}
-				$count++;
+	$stored = (string) ($context['TPortal']['editarticle']['illustration'] ?? '');
+	$selected = TPArticle::resolveIcon($stored);
+	$directory = TPArticle::iconDirectory();
+	$files = [];
+	if (!is_link($directory) && is_dir($directory) && is_readable($directory)) {
+		foreach (scandir($directory, SCANDIR_SORT_NONE) ?: [] as $file) {
+			if (strpos($file, 's_') === 0 && TPArticle::iconExists($file)) {
+				$files[$file] = $file;
 			}
 		}
-		closedir($handle);
 	}
-	sort($context['TPortal']['articons']['illustrations']);
+	if ($selected !== '') {
+		$files[$selected] = $selected;
+	}
+	natcasesort($files);
+	$context['TPortal']['articons'] = [
+		'selected' => $selected,
+		'missing' => $stored !== '' && $selected === '',
+		'illustrations' => [],
+	];
+	foreach ($files as $file) {
+		$context['TPortal']['articons']['illustrations'][] = [
+			'file' => $file,
+			'background' => TPArticle::iconUrl($file),
+		];
+	}
 }
 
 function tp_recordevent($date, $id_member, $textvariable, $link, $description, $allowed, $eventid)

@@ -10,7 +10,7 @@ namespace TinyPortal;
 
 class ImageUsage
 {
-	private const RECORD_TYPE = 'image_usage';
+	public const RECORD_TYPE = 'image_usage';
 
 	private const OBJECTS = [
 		'article' => ['tp_articles', 'subject, body, intro, illustration, headers'],
@@ -159,8 +159,11 @@ class ImageUsage
 					break;
 				}
 				$title = $row['value1'];
-				$fields = [$row['value2'], $row['value3'], $row['value4'], $row['value7'], $row['value8'], $row['value9']];
-				if ($kind === 'menubox') {
+				$fields = [$row['value2'], $row['value3'], $row['value4'], $row['value7'], $row['value9']];
+				if ($kind === 'category') {
+					$fields[] = $row['value8'];
+				}
+				else {
 					$direct = ['menu' => $row['value8']];
 					$parent = (int) $row['value7'];
 				}
@@ -178,43 +181,128 @@ class ImageUsage
 			$keys = array_merge($keys, self::contentKeys((string) $field));
 		}
 		foreach ($direct as $imageKind => $value) {
-			$value = trim((string) $value);
-			if (preg_match('~^[^/\x5c?&#:]+\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)$~iD', $value)) {
-				$keys[] = self::fileKey($imageKind, $value);
-			}
-			else {
-				$keys = array_merge($keys, self::contentKeys($value));
-			}
+			$keys = array_merge($keys, self::contentKeys((string) $value, $imageKind));
 		}
 		return [array_values(array_unique($keys)), (string) $title, $parent, (string) $kind];
 	}
 
-	private static function contentKeys(string $content): array
+	// Keep the manager's filesystem locations and the URL matcher in sync.
+	public static function locations(): array
 	{
+		global $boarddir;
+
+		$uploads = Util::imageDirectory();
+		$illustrations = $boarddir . '/tp-files/tp-articles/illustrations';
+		$screenshots = $uploads . '/dlmanager';
+		return [
+			'quicklist' => [[$uploads, ''], [$uploads . '/thumbs', 'thumb_']],
+			'article' => [[$illustrations, ''], [$illustrations, 's_']],
+			'menu' => [[$uploads . '/menuicons', '']],
+			'screenshot' => [[$screenshots, ''], [$screenshots . '/thumb', ''], [$screenshots . '/listing', '']],
+			'download' => [[$boarddir . '/tp-downloads/icons', '']],
+		];
+	}
+
+	private static function urlMap(): array
+	{
+		global $boarddir, $boardurl, $context;
+
+		static $config, $map;
+		$current = [$boarddir, $boardurl, $context['TPortal']['image_upload_path'] ?? ''];
+		if ($current === $config) {
+			return $map;
+		}
+
+		$config = $current;
+		$forum = parse_url($boardurl);
+		$base = rtrim(rawurldecode($forum['path'] ?? ''), '/') . '/';
+		$root = rtrim(str_replace('\\', '/', $boarddir), '/') . '/';
+		$paths = [];
+		foreach (self::locations() as $kind => $locations) {
+			foreach ($locations as [$directory, $prefix]) {
+				$directory = str_replace('\\', '/', $directory);
+				if (strpos($directory, $root) === 0) {
+					$paths[$base . substr($directory, strlen($root))][] = [$kind, $prefix];
+				}
+			}
+		}
+
+		return $map = [$forum, $base, $paths];
+	}
+
+	private static function localPath(string $url, array $forum, string $base): ?string
+	{
+		$parts = parse_url($url);
+		if (empty($parts['path']) || isset($parts['user']) || (isset($parts['scheme']) && !isset($parts['host']))) {
+			return null;
+		}
+		if (isset($parts['host'])) {
+			$scheme = strtolower($parts['scheme'] ?? $forum['scheme'] ?? 'https');
+			$defaultPort = $scheme === 'https' ? 443 : 80;
+			if (!in_array($scheme, ['http', 'https'], true) || strcasecmp($parts['host'], $forum['host'] ?? '') !== 0
+				|| ($parts['port'] ?? $defaultPort) !== ($forum['port'] ?? $defaultPort)) {
+				return null;
+			}
+		}
+
+		$path = rawurldecode($parts['path']);
+		if ($path[0] !== '/') {
+			$path = $base . $path;
+		}
+		$segments = [];
+		foreach (explode('/', $path) as $segment) {
+			if ($segment === '..') {
+				array_pop($segments);
+			}
+			elseif ($segment !== '' && $segment !== '.') {
+				$segments[] = $segment;
+			}
+		}
+		return '/' . implode('/', $segments);
+	}
+
+	public static function contentKeys(string $content, ?string $directKind = null): array
+	{
+		if ($content === '' || strpos($content, '.') === false) {
+			return [];
+		}
 		$content = str_replace('\/', '/', html_entity_decode($content, ENT_QUOTES, 'UTF-8'));
+		if ($directKind !== null && preg_match('~^[^/\x5c?&#:]+\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)$~iD', trim($content))) {
+			return [self::fileKey($directKind, trim($content))];
+		}
 		// Treat whitespace inside quoted URLs and BBC image tags as part of the filename.
-		$content = preg_replace_callback('~(\b(?:src|href)\s*=\s*)(["\x27])([^<>\r\n]{1,2048}?)\2|\[img(?:=[^\]]*)?\]([^\[\r\n]{1,2048})\[/img\]~i', static function ($match) {
+		$content = preg_replace_callback('~(\b(?:src|href)\s*=\s*)(["\x27])([^<>\r\n]{1,2048}?)\2|\[img(?:[ =][^\]]*)?\]([^\[\r\n]{1,2048})\[/img\]~i', static function ($match) {
 			if (isset($match[4])) {
 				return '[img]' . str_replace(' ', '%20', trim($match[4])) . '[/img]';
 			}
 			return $match[1] . $match[2] . str_replace(' ', '%20', trim($match[3])) . $match[2];
 		}, $content) ?? $content;
-		preg_match_all('~(?:^|[/\s"\x27=\[(,;])((?:tp-articles/illustrations|menuicons|dlmanager(?:/thumb|/listing)?|tp-downloads/icons)/[^/\s"\x27<>?&#\[\]()]++|(?:thumb_)?[1-9][0-9]*uid[^/\s"\x27<>?&#\[\]()]++)(?=$|[\s"\x27<>?&#\[\](),;}])~i', $content, $matches);
+		// Match the complete URL. A suffix such as /3uidphoto.jpg cannot identify its host or folder.
+		preg_match_all('~[?#][^\s"\x27<>\[\]]*+(*SKIP)(*F)|(?:\burl\(|^|[\s"\x27=\[(,;>\]])([^\s"\x27<>\[\]?=#]+?\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp))(?=$|[\s"\x27<>?&#\[\](),;}])~i', $content, $matches);
 		$keys = [];
-		foreach ($matches[1] as $path) {
-			$name = rawurldecode(basename($path));
-			if (!preg_match('~^[^/\x5c]+\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)$~iD', $name)) {
+		if (!$matches[1]) {
+			return [];
+		}
+		[$forum, $base, $paths] = self::urlMap();
+		foreach ($matches[1] as $url) {
+			// Old Quick List entries can contain just the member-prefixed filename.
+			if (preg_match('~^(?:thumb_)?[1-9][0-9]*uid[^/]*$~D', $url)) {
+				$keys[] = self::fileKey('quicklist', rawurldecode($url));
 				continue;
 			}
-			$kind = 'quicklist';
-			foreach (['tp-articles/illustrations/' => 'article', 'menuicons/' => 'menu',
-				'dlmanager/' => 'screenshot', 'tp-downloads/icons/' => 'download'] as $prefix => $category) {
-				if (strpos($path, $prefix) === 0) {
-					$kind = $category;
-					break;
-				}
+			$path = self::localPath($url, $forum, $base);
+			if ($path === null) {
+				continue;
 			}
-			$keys[] = self::fileKey($kind, $name);
+			$slash = strrpos($path, '/');
+			$name = substr($path, $slash + 1);
+			foreach ($paths[substr($path, 0, $slash)] ?? [] as [$kind, $prefix]) {
+				if (strpos($name, $prefix) !== 0 || ($kind === 'quicklist'
+					&& !preg_match('/^[1-9][0-9]*uid/', substr($name, strlen($prefix))))) {
+					continue;
+				}
+				$keys[] = self::fileKey($kind, $name);
+			}
 		}
 		return $keys;
 	}

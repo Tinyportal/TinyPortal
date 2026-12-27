@@ -23,6 +23,8 @@ if (!defined('SMF')) {
 
 class Admin extends Base
 {
+	public const IMAGE_DIRECTORY_EXISTS = 1;
+
 	private $dBStructure = [];
 	private $tpSettings = [];
 
@@ -70,6 +72,10 @@ class Admin extends Base
 
 		if ($sourcePath === $targetPath) {
 			return str_replace('\\', '/', $source) . '/';
+		}
+
+		if (is_dir($target)) {
+			throw new \RuntimeException('Image directory already exists', self::IMAGE_DIRECTORY_EXISTS);
 		}
 
 		if (file_exists($target) || strpos($targetPath, $sourcePath) === 0 || strpos($sourcePath, $targetPath) === 0) {

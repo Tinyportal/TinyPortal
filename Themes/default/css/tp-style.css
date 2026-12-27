@@ -1,6 +1,6 @@
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -1044,22 +1044,6 @@ input,select {
 }
 #tpfrontpanel_top .windowbg, #tpfrontpanel_bottom .windowbg {
 	margin-bottom: 0 !important;
-}
-/* Main icons for SMF 2.1 */
-.main_icons.menu_tp::before {
-	background: url(../../../tp-images/menuicons/menu_tp.png) no-repeat;
-}
-.main_icons.menu_tparticle::before {
-	background: url(../../../tp-images/menuicons/menu_tparticle.png) no-repeat;
-}
-.main_icons.menu_tpdownload::before {
-	background: url(../../../tp-images/menuicons/menu_tpdownload.png) no-repeat;
-}
-.main_icons.menu_tpshout::before {
-	background: url(../../../tp-images/menuicons/menu_tpshout.png) no-repeat;
-}
-.main_icons.menu_tpforum::before {
-	background: url(../../../tp-images/menuicons/menu_tpforum.png) no-repeat;
 }
 /* Font awesome icons for FA themes*/
 .fa-forum:before {

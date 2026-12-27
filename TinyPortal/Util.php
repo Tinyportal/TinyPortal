@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -228,12 +228,36 @@ class Util
 		return preg_match('~^[^"<>?#%\x00-\x1f]+\.(?:png|gif|jpe?g|webp|svg|ico|avif|bmp)$~iD', $filename) ? $filename : '';
 	}
 
+	public static function imageDirectory(): string
+	{
+		global $boarddir, $context;
+
+		$directory = ($context['TPortal']['image_upload_path'] ?? '') ?: $boarddir . '/tp-images';
+		return rtrim(str_replace('\\', '/', $directory), '/');
+	}
+
+	public static function imageUrl(string $filename, string $folder = ''): string
+	{
+		global $boarddir, $boardurl;
+
+		$root = rtrim(str_replace('\\', '/', $boarddir), '/') . '/';
+		$directory = self::imageDirectory();
+		$inside = DIRECTORY_SEPARATOR === '\\' ? strncasecmp($directory, $root, strlen($root)) === 0 : strpos($directory, $root) === 0;
+		if (!$inside || $filename === '' || preg_match('~[/\x5c\x00-\x1f]~', $filename)) {
+			return '';
+		}
+
+		$parts = explode('/', substr($directory, strlen($root)));
+		if ($folder !== '') {
+			$parts[] = $folder;
+		}
+		$parts[] = $filename;
+		return rtrim($boardurl, '/') . '/' . implode('/', array_map('rawurlencode', $parts));
+	}
+
 	public static function menuIconUrl($icon)
 	{
-		global $boardurl;
-
-		$filename = self::menuIconFilename($icon);
-		return $filename === '' ? '' : rtrim($boardurl, '/') . '/tp-images/menuicons/' . rawurlencode($filename);
+		return self::imageUrl(self::menuIconFilename($icon), 'menuicons');
 	}
 
 

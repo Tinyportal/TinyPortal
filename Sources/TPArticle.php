@@ -131,7 +131,9 @@ function tp_article_comment_body(string $field): string
 		fatal_lang_error('error_no_message', false);
 	}
 
-	require_once SOURCEDIR . '/Subs-Post.php';
+	if (TP_SMF21) {
+		require_once SOURCEDIR . '/Subs-Post.php';
+	}
 	$comment = TPUtil::htmlspecialchars($comment, ENT_QUOTES);
 	preparsecode($comment);
 
@@ -305,7 +307,9 @@ function articleEditComment()
 		redirectexit('page=' . $article . '#comment' . $id);
 	}
 
-	require_once SOURCEDIR . '/Subs-Post.php';
+	if (TP_SMF21) {
+		require_once SOURCEDIR . '/Subs-Post.php';
+	}
 	$context['TPortal']['comment_edit'] = [
 		'id' => $id,
 		'title' => $comment['subject'],
@@ -359,6 +363,11 @@ function articleEdit()
 
 	$canManagePhp = allowedTo('admin_forum');
 	$canManageArticles = $canManagePhp || allowedTo('tp_articles');
+	$uploadIcon = isset($_FILES['tp_article_illupload']['error']) && $_FILES['tp_article_illupload']['error'] !== UPLOAD_ERR_NO_FILE;
+	$selectIcon = array_key_exists('tp_article_illustration', $_POST);
+	if (($uploadIcon || $selectIcon) && !$canManageArticles) {
+		fatal_lang_error('no_access', false);
+	}
 	$yearlySchedulingAvailable = TPArticle::yearlySchedulingAvailable();
 	$recurringSchedulingAvailable = TPArticle::recurringSchedulingAvailable();
 	$articleId = $_POST['article'] ?? $_GET['article'] ?? '';
@@ -374,7 +383,7 @@ function articleEdit()
 		$where = (int) $articleId;
 		$request = $smcFunc['db_query'](
 			'',
-			'SELECT author_id, type, locked, date, pub_start, pub_end'
+			'SELECT author_id, type, locked, date, pub_start, pub_end, illustration'
 			. ($yearlySchedulingAvailable ? ', pub_yearly_start, pub_yearly_end' : '')
 			. ($recurringSchedulingAvailable ? ', pub_recurrence' : '') . '
 			FROM {db_prefix}tp_articles WHERE id = {int:article_id} LIMIT 1',
@@ -482,6 +491,14 @@ function articleEdit()
 	elseif (!$codeReadOnly) {
 		$article_data['approved'] = 0;
 	} // Preset to false
+
+	if ($selectIcon && !$uploadIcon) {
+		$name = $_POST['tp_article_illustration'];
+		if (!TPArticle::validIconSelection($name, (string) ($existing['illustration'] ?? ''))) {
+			fatal_lang_error('tp-article-icon-invalid', false);
+		}
+		$article_data['illustration'] = $name;
+	}
 
 	foreach ($_POST as $what => $value) {
 		if (substr($what, 0, 11) == 'tp_article_') {
@@ -632,7 +649,6 @@ function articleEdit()
 					case 'parse':
 					case 'comments':
 					case 'topic':
-					case 'illustration':
 						$article_data[$setting] = $value;
 						break;
 				}
@@ -656,8 +672,7 @@ function articleEdit()
 	if (!$codeReadOnly || $canManageArticles) {
 		$article_data['options'] = implode(',', $options);
 	}
-	// check if uploads are there
-	if (isset($_FILES['tp_article_illupload']['error']) && $_FILES['tp_article_illupload']['error'] !== UPLOAD_ERR_NO_FILE) {
+	if ($uploadIcon) {
 		$name = tp_upload_article_illustration('tp_article_illupload');
 		if ($name !== false) {
 			$article_data['illustration'] = $name;
@@ -898,9 +913,12 @@ function articleShow()
 
 function tp_upload_article_illustration(string $field)
 {
-	global $boarddir, $context;
+	global $context;
 
-	$directory = $boarddir . '/tp-files/tp-articles/illustrations';
+	$directory = TPArticle::iconDirectory();
+	if (is_link($directory)) {
+		fatal_lang_error('tp-article-icon-upload-failed', false);
+	}
 	// Unique names avoid reusing the original name of a legacy thumbnail-only upload.
 	$name = TPuploadpicture($field, $context['TPortal']['icon_max_size'], $directory, true, false);
 	if ($name === false) {
@@ -914,7 +932,7 @@ function tp_upload_article_illustration(string $field)
 		fclose($reservation);
 		tp_createthumb($original, $context['TPortal']['icon_width'], $context['TPortal']['icon_height'], $thumbnail);
 		if (@getimagesize($thumbnail) !== false) {
-			return $name;
+			return 's_' . $name;
 		}
 		@unlink($thumbnail);
 	}
@@ -957,7 +975,7 @@ function tp_prepare_switchable_article_editors($bbcBody = '')
 
 function tp_prepare_new_article(string $articleType, int $categoryId = 0): void
 {
-	global $context, $boardurl;
+	global $context;
 
 	$context['TPortal']['editarticle'] = [
 		'id' => '',
@@ -995,13 +1013,6 @@ function tp_prepare_new_article(string $articleType, int $categoryId = 0): void
 		'pub_start' => 0,
 		'pub_end' => 0,
 	];
-	$context['html_headers'] .= '
-		<script type="text/javascript"><!-- // --><![CDATA[
-			function changeIllu(node,name)
-			{
-				node.src = \'' . $boardurl . '/tp-files/tp-articles/illustrations/\' + name;
-			}
-		// ]]></script>';
 }
 
 function tp_collect_article_categories(): void
@@ -1135,8 +1146,6 @@ function articlePublish()
 
 function articleUploadIcon()
 {
-	global $boardurl;
-
 	if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 		http_response_code(405);
 		exit;
@@ -1145,24 +1154,23 @@ function articleUploadIcon()
 	isAllowedTo(['admin_forum', 'tp_articles']);
 	require_once SOURCEDIR . '/TPcommon.php';
 
-	$original = tp_upload_article_illustration('image');
-	if ($original === false) {
+	$thumbnail = tp_upload_article_illustration('image');
+	if ($thumbnail === false) {
 		http_response_code(400);
 		exit;
 	}
 
-	$thumbnail = 's_' . $original;
 	header('Content-Type: application/json; charset=UTF-8');
 	echo json_encode([
 		'filename' => $thumbnail,
-		'url' => $boardurl . '/tp-files/tp-articles/illustrations/' . rawurlencode($thumbnail),
+		'url' => TPArticle::iconUrl($thumbnail),
 	]);
 	exit;
 }
 
 function articleUploadImage()
 {
-	global $context, $boarddir, $boardurl;
+	global $context;
 
 	if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 		fatal_error('POST required.', false);
@@ -1172,7 +1180,7 @@ function articleUploadImage()
 	require_once SOURCEDIR . '/TPcommon.php';
 	$name = TPuploadpicture('image', $context['TPortal']['image_max_size'], $context['TPortal']['image_upload_path'],true, true);
 	tp_createthumb($context['TPortal']['image_upload_path'] . $name, 50, 50, $context['TPortal']['image_upload_path'] . 'thumbs/thumb_' . $name);
-	$response['data'] = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . $name;
+	$response['data'] = TPUtil::imageUrl($name);
 	$response['success'] = 'true';
 	header('Content-type: application/json');
 	echo json_encode($response);

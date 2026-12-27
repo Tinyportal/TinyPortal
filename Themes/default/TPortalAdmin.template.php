@@ -232,7 +232,10 @@ function template_settings()
 					<span class="tptooltip" title="', $txt['help'], '"></span></a><label for="tp_image_upload_path">', $txt['tp-imageuploadpath'], '</label>
 				</dt>
 				<dd>
-					<input ', allowedTo('admin_forum') ? '' : 'disabled', ' type="text" id="tp_image_upload_path" name="tp_image_upload_path" value="' , htmlspecialchars((string) ($context['TPortal']['image_upload_path'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '" size="50">
+					<input ', allowedTo('admin_forum') ? '' : 'disabled', ' type="text" id="tp_image_upload_path" name="tp_image_upload_path" value="' , htmlspecialchars((string) ($context['TPortal']['image_upload_path'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '" size="50"
+						aria-describedby="tp_image_path_warning" data-default-path="', htmlspecialchars($boarddir . '/tp-images/', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '"
+						data-confirm="', htmlspecialchars($txt['tp-imageuploadpath-confirm'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '">
+					<div id="tp_image_path_warning" class="smalltext">', htmlspecialchars($txt['tp-imageuploadpath-warning'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '</div>
 				</dd>';
 	/*
 					<dt>

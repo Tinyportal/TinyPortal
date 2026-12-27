@@ -26,6 +26,54 @@ class Article extends Base
 	private static $_instance = null;
 	private $dBStructure = [];
 
+	public static function iconDirectory(): string
+	{
+		global $boarddir;
+
+		return $boarddir . '/tp-files/tp-articles/illustrations';
+	}
+
+	public static function iconExists(string $name): bool
+	{
+		if (strlen($name) > 255 || !preg_match('~^[^/\x5c:\x00-\x1f]+\.(?:png|jpe?g|gif|webp|avif|bmp|ico)$~iD', $name)) {
+			return false;
+		}
+
+		$directory = self::iconDirectory();
+		$file = $directory . '/' . $name;
+		return !is_link($directory) && !is_link($file) && is_file($file) && is_readable($file);
+	}
+
+	// Older articles can reference either member of the pair. Prefer the stored file.
+	public static function resolveIcon(string $stored): string
+	{
+		if ($stored === '' || self::iconExists($stored)) {
+			return $stored;
+		}
+
+		$alternate = strpos($stored, 's_') === 0 ? substr($stored, 2) : 's_' . $stored;
+		return self::iconExists($alternate) ? $alternate : '';
+	}
+
+	public static function validIconSelection($name, string $stored): bool
+	{
+		if ($name === '') {
+			return true;
+		}
+		if (!is_string($name) || !self::iconExists($name)) {
+			return false;
+		}
+		// Only the current legacy selection may refer to an original without the s_ prefix.
+		return strpos($name, 's_') === 0 || $name === self::resolveIcon($stored);
+	}
+
+	public static function iconUrl(string $name): string
+	{
+		global $boardurl;
+
+		return $boardurl . '/tp-files/tp-articles/illustrations/' . rawurlencode($name);
+	}
+
 	public static function getInstance()
 	{
 		if (self::$_instance == null) {
@@ -116,9 +164,9 @@ class Article extends Base
 		return $columns;
 	}
 
-	public static function publicationFilter(string $alias, int $now): string
+	public static function publicationFilter(string $alias, int $now, ?bool $schedulingEnabled = null): string
 	{
-		if (!self::schedulingEnabled()) {
+		if (!($schedulingEnabled ?? self::schedulingEnabled())) {
 			return '';
 		}
 
@@ -143,6 +191,30 @@ class Article extends Base
 		}
 
 		return " AND ($schedule) ";
+	}
+
+	/**
+	 * Category visibility for the featured single-page article (art and var aliases).
+	 */
+	public static function featuredCategoryFilter(array $groups, bool $isAdmin, array &$params): string
+	{
+		if ($isAdmin) {
+			return '';
+		}
+
+		$conditions = [];
+		foreach (array_values($groups) as $key => $group) {
+			$param = 'single_page_group_' . $key;
+			$params[$param] = (string) $group;
+			$conditions[] = TP_PGSQL
+				? '{string:' . $param . '} = ANY (string_to_array(var.value3, {string:group_separator}))'
+				: 'FIND_IN_SET({string:' . $param . '}, var.value3)';
+		}
+		if (TP_PGSQL && $conditions) {
+			$params['group_separator'] = ',';
+		}
+
+		return 'AND (art.category = 0' . ($conditions ? ' OR (var.id IS NOT NULL AND (' . implode(' OR ', $conditions) . '))' : '') . ')';
 	}
 
 	private static function publishedRecurringIds(int $now): array
