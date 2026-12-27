@@ -154,6 +154,8 @@ $tables = [
 			['name' => 'subject', 'type' => 'text', 'default' => ($db_type == 'mysql' ? null : '')],
 			['name' => 'comment', 'type' => 'text', 'default' => ($db_type == 'mysql' ? null : '')],
 			['name' => 'member_id', 'type' => 'int', 'size' => 11, 'default' => 0, ],
+			['name' => 'modified_time', 'type' => 'int', 'size' => 11, 'default' => 0],
+			['name' => 'modified_by', 'type' => 'int', 'size' => 11, 'default' => 0],
 		],
 		'indexes' => [
 			['type' => 'primary', 'columns' => ['id']],
@@ -318,6 +320,14 @@ foreach ($tables as $table => $col) {
 		}
 		elseif ($table == 'tp_comments') {
 			updateComments();
+			// MySQL adds missing columns in the common upgrade loop below.
+			if ($db_type != 'mysql') {
+				foreach ($col['columns'] as $column) {
+					if (in_array($column['name'], ['modified_time', 'modified_by'], true)) {
+						$smcFunc['db_add_column']('{db_prefix}tp_comments', $column, [], 'ignore');
+					}
+				}
+			}
 		}
 		elseif ($table == 'tp_data') {
 			dataTableChanges();

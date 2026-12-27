@@ -190,12 +190,13 @@ function articleShowComments()
 		'',
 		'
         SELECT art.subject AS pagename, memb.real_name AS author, art.author_id, var.subject, var.comment, var.member_id,
-        var.item_id, var.datetime, mem.real_name AS real_name,
+        var.item_id, var.datetime, mem.real_name AS real_name, var.modified_time, editor.real_name AS editor_name,
         ' . ($user_info['is_guest'] ? '1' : '(COALESCE(log.item, 0) >= var.datetime)') . ' AS is_read
         FROM {db_prefix}tp_comments AS var
         INNER JOIN {db_prefix}tp_articles AS art ON (art.id = var.item_id)
         LEFT JOIN {db_prefix}members AS memb ON (art.author_id = memb.id_member)
         LEFT JOIN {db_prefix}members AS mem ON (var.member_id = mem.id_member)
+        LEFT JOIN {db_prefix}members AS editor ON (editor.id_member = var.modified_by)
         LEFT JOIN {db_prefix}tp_data AS log ON (log.value = art.id AND log.type = 1 AND log.id_member = {int:viewer})
         ' . $filter . '
         ORDER BY var.datetime DESC LIMIT {int:limit} OFFSET {int:start}',
@@ -215,6 +216,7 @@ function articleShowComments()
 				'comment' => $row['comment'],
 				'membername' => $row['real_name'],
 				'time' => timeformat($row['datetime']),
+				'last_edit' => TPArticle::commentEditText($row),
 				'author' => $row['author'],
 				'author_id' => $row['author_id'],
 				'member_id' => $row['member_id'],
@@ -303,7 +305,10 @@ function articleEditComment()
 			fatal_error($txt['tp-nolinkcomments'], false);
 		}
 
-		$tpArticle->updateArticleComment($id, $body, $title);
+		// Compare the prepared values, including case, before replacing the last editor.
+		if ($title !== (string) $comment['subject'] || $body !== (string) $comment['comment']) {
+			$tpArticle->updateArticleComment($id, $body, $title);
+		}
 		redirectexit('page=' . $article . '#comment' . $id);
 	}
 
@@ -312,10 +317,11 @@ function articleEditComment()
 	}
 	$context['TPortal']['comment_edit'] = [
 		'id' => $id,
+		'article_id' => $article,
 		'title' => $comment['subject'],
 		'body' => un_preparsecode($comment['comment']),
 	];
-	$context['page_title'] = $txt['tp-edit'];
+	$context['page_title'] = $txt['tp-editcomment'];
 	loadTemplate('TParticle');
 	$context['sub_template'] = 'editcomment';
 }

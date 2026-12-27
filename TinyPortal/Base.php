@@ -108,9 +108,11 @@ class Base
 			'',
 			'
             SELECT c.id AS id, c.subject AS subject, c.comment AS comment, c.datetime AS datetime, c.member_id AS member_id,
+            c.modified_time, editor.real_name AS editor_name,
             COALESCE(mem.real_name, \'\') AS real_name, mem.avatar,
             COALESCE(a.id_attach, 0) AS id_attach, a.filename, a.attachment_type AS attachment_type, mem.email_address AS email_address
             FROM {db_prefix}tp_comments AS c
+            LEFT JOIN {db_prefix}members AS editor ON (editor.id_member = c.modified_by)
             LEFT JOIN {db_prefix}members AS mem ON ( c.member_id' . ((TP_PGSQL == true) ? '::Integer' : ' ') . ' = mem.id_member)
             LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type != 3)
             WHERE c.item_type = {string:type}
@@ -169,16 +171,21 @@ class Base
 
 	protected function updateComment(int $comment_id, string $item_type, string $comment, string $title)
 	{
+		global $context;
+
 		return $this->dB->db_query(
 			'',
 			'
             UPDATE {db_prefix}tp_comments
-            SET subject = {string:subject}, comment = {string:comment}
+            SET subject = {string:subject}, comment = {string:comment},
+                modified_time = {int:modified_time}, modified_by = {int:modified_by}
             WHERE id = {int:id}
             AND item_type = {string:type}',
 			[
 				'subject' => $title,
 				'comment' => $comment,
+				'modified_time' => time(),
+				'modified_by' => (int) $context['user']['id'],
 				'id' => $comment_id,
 				'type' => $item_type,
 			]

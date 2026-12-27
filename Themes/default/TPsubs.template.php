@@ -2283,6 +2283,9 @@ function article_comments($render = true)
 				$data .= '
 					<p class="clearthefloat"></p>
 					<div class="tp_textcomment"><div class="body">' . $comment['text'] . '</div></div>';
+				if (!empty($comment['last_edit'])) {
+					$data .= '<div class="smalltext"><em>' . $comment['last_edit'] . '</em></div>';
+				}
 				$data .= '
 				</div>';
 			}

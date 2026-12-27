@@ -560,19 +560,32 @@ function template_editcomment()
 {
 	global $txt, $scripturl, $context;
 
-	if (isset($context['TPortal']['comment_edit'])) {
-		echo '
-            <form accept-charset="', $context['character_set'], '"  name="tp_edit_comment" action="' . $scripturl . '?action=tportal;sa=editcomment" method="post" style="margin: 1ex;">
-                <input type="text" name="tp_editcomment_title" value="' . htmlspecialchars((string) $context['TPortal']['comment_edit']['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"> <br>
-                <textarea name="tp_editcomment_body" rows="6" cols="20" style="width: 90%;" wrap="on">' . $context['TPortal']['comment_edit']['body'] . '</textarea>
-                <br>
-                <input type="submit" id="tp_editcomment_submit" value="' . $txt['tp-send'] . '">
-                <input type="hidden" name="tp_editcomment_type" value="article_comment">
-                <input type="hidden" name="tp_editcomment_id" value="' . $context['TPortal']['comment_edit']['id'] . '">
-                <input type="hidden" name="' . $context['session_var'] . '" value="' . $context['session_id'] . '">
-		   </form>
-        ';
+	if (!isset($context['TPortal']['comment_edit'])) {
+		return;
 	}
+
+	$comment = $context['TPortal']['comment_edit'];
+	echo '
+		<div class="cat_bar">
+			<h3 class="catbg">', $txt['tp-editcomment'], '</h3>
+		</div>
+		<form class="windowbg tp_comment_edit" accept-charset="', $context['character_set'], '" name="tp_edit_comment" action="', $scripturl, '?action=tportal;sa=editcomment" method="post">
+			<div>
+				<label for="tp_editcomment_title" class="tp-strong">', $txt['subject'], '</label>
+				<input type="text" id="tp_editcomment_title" name="tp_editcomment_title" value="', htmlspecialchars((string) $comment['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), '">
+			</div>
+			<div>
+				<label for="tp_editcomment_body" class="tp-strong">', $txt['tp-comment'], '</label>
+				<textarea id="tp_editcomment_body" name="tp_editcomment_body" rows="8" cols="60" required>', htmlspecialchars((string) $comment['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), '</textarea>
+			</div>
+			<div class="tp_comment_edit_actions">
+				<a class="button" href="', $scripturl, '?page=', (int) $comment['article_id'], '#comment', (int) $comment['id'], '">', $txt['tp-cancel'], '</a>
+				<button type="submit" class="button" id="tp_editcomment_submit">', $txt['save'], '</button>
+			</div>
+			<input type="hidden" name="tp_editcomment_type" value="article_comment">
+			<input type="hidden" name="tp_editcomment_id" value="', (int) $comment['id'], '">
+			<input type="hidden" name="', $context['session_var'], '" value="', $context['session_id'], '">
+		</form>';
 }
 
 function template_showcomments()
@@ -626,7 +639,7 @@ function template_showcomments()
 							<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . $mes['page'] . '#tp-comment">' . $mes['pagename_html'] . '</a></div>
 							<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['author_id'] . '">' . $mes['author'] . '</a></div>
 							<div class="float-items" style="width:30%;"><div class="smalltext">' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '<br> ' , substr($mes['comment'], 0, 150) , '...</div></div>
-							<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div>
+							<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div>' , !empty($mes['last_edit']) ? '<div class="smalltext"><em>' . $mes['last_edit'] . '</em></div>' : '' , '
 							</div>
 							<p class="clearthefloat"></p>
 						</div>
@@ -689,7 +702,7 @@ function template_showcomments()
 						<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . $mes['page'] . '#tp-comment">' . $mes['pagename_html'] . '</a><div class="smalltext"> ' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '</div></div>
 						<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['author_id'] . '">' . $mes['author'] . '</a></div>
 						<div class="float-items" style="width:30%;">' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '<br> ' , $mes['comment'] , '</div>
-						<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div></div>
+						<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div>' , !empty($mes['last_edit']) ? '<div class="smalltext"><em>' . $mes['last_edit'] . '</em></div>' : '' , '</div>
 						<p class="clearthefloat"></p>
 					</div>
 					</td>

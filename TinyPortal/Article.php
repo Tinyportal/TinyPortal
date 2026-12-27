@@ -397,6 +397,24 @@ class Article extends Base
 		return $values;
 	}
 
+	public static function commentEditText(array $comment): string
+	{
+		global $txt;
+
+		if (empty($comment['modified_time'])) {
+			return '';
+		}
+
+		$time = timeformat((int) $comment['modified_time']);
+		$name = (string) ($comment['editor_name'] ?? '');
+		if ($name === '') {
+			return sprintf($txt['tp-comment-last-edit'], $time);
+		}
+
+		$format = TP_SMF21 && isset($txt['last_edit_by']) ? $txt['last_edit_by'] : $txt['tp-comment-last-edit-by'];
+		return sprintf($format, $time, self::escapeDisplayTitle($name));
+	}
+
 	public function getArticleComments($user_id, $item_id)
 	{
 		return parent::getComments('1', $user_id, $item_id);

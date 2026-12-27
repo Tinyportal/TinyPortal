@@ -514,6 +514,7 @@ function doTPpage()
 							'text' => parse_bbc($row['comment']),
 							'timestamp' => $row['datetime'],
 							'date' => timeformat($row['datetime']),
+							'last_edit' => TPArticle::commentEditText($row),
 							'poster_id' => $row['member_id'],
 							'poster' => $row['real_name'],
 							'is_new' => ($row['datetime'] > $last) ? true : false,

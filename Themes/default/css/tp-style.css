@@ -285,6 +285,38 @@ a.tp_avatar_author img {
 	padding: 1em;
 }
 /* Comments */
+.tp_comment_edit {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1em;
+	padding: 1em;
+}
+.tp_comment_edit label {
+	display: block;
+	margin-bottom: 0.35em;
+}
+.tp_comment_edit input[type="text"],
+.tp_comment_edit textarea {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+}
+.tp_comment_edit textarea {
+	resize: vertical;
+}
+.tp_comment_edit_actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 1em;
+}
+.tp_comment_edit_actions .button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: auto;
+	margin: 0;
+}
 .tp_owncomment, .tp_othercomment {
 	clear: both;
 	overflow: hidden;

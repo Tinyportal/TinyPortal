@@ -11,6 +11,7 @@ $txt['tp-nocomments'] = 'Sorry, you are not allowed to comment';
 $txt['tp-nocomments2'] = 'There are no comments to show.';
 $txt['tp-commentnew'] = 'Recent article comments';
 $txt['tp-nocomments3'] = 'No new article comments found since your last visit';
+$txt['tp-editcomment'] = 'Edit comment';
 $txt['tp-article-comment-edit-not-allowed'] = 'You are not allowed to edit this comment.';
 $txt['tp-article-rating-not-allowed'] = 'You are not allowed to rate this article, or the rating is not valid.';
 
