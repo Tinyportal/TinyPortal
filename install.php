@@ -470,8 +470,8 @@ elseif (!$row) {
 	installDefaultArticleCategory();
 }
 
-// Packages ship icons in tp-images, even when an existing forum uses another directory.
-installMenuIcons($convertmenus);
+// SMF installs tp-images in the forum root even when a different image directory is configured.
+installImageDirectory($convertmenus);
 if ($convertmenus) {
 	updateMenuIconNames();
 }
@@ -1858,7 +1858,7 @@ function migrateInternalMenuItems()
 	$render .= '<li>Moved ' . $moved . ' menu item(s) to Internal (legacy).</li>';
 }
 
-function installMenuIcons($legacy)
+function installImageDirectory($legacy)
 {
 	global $boarddir, $smcFunc, $render;
 
@@ -1873,40 +1873,97 @@ function installMenuIcons($legacy)
 	$root = realpath($boarddir);
 	$path = realpath($directory);
 	if ($root === false || $path === false || !is_dir($path) || is_link($directory)
-		|| strpos($path, $root . DIRECTORY_SEPARATOR) !== 0 || is_link($path . '/menuicons')) {
-		$render .= '<li>Could not install menu icons. Check the configured image directory.</li>';
+		|| strpos($path, $root . DIRECTORY_SEPARATOR) !== 0 || is_link($default)) {
+		$render .= '<li>Could not install image files. Check the configured image directory.</li>';
 		return;
 	}
 
-	$destination = $path . '/menuicons';
-	if (!is_dir($destination) && !@mkdir($destination, 0755) && !is_dir($destination)) {
-		$render .= '<li>Could not create the menuicons folder in the configured image directory.</li>';
-		return;
-	}
+	// Migrate legacy icons before adding package defaults with the same names.
 	if ($legacy) {
-		migrateMenuIcons($destination);
+		$icons = $path . DIRECTORY_SEPARATOR . 'menuicons';
+		if (is_link($icons) || (!is_dir($icons) && !@mkdir($icons, 0755) && !is_dir($icons))
+			|| realpath($icons) !== $icons) {
+			$render .= '<li>Could not prepare the menuicons folder.</li>';
+		}
+		else {
+			migrateMenuIcons($icons);
+		}
 	}
 
-	$source = $default . '/menuicons';
+	// SMF has already installed the default tree. Only supplement a custom directory.
 	if ($path === realpath($default)) {
 		return;
 	}
-	$files = is_link($default) || is_link($source) ? false : @scandir($source, SCANDIR_SORT_NONE);
-	if ($files === false) {
-		$render .= '<li>Could not read the default menu icon directory.</li>';
+
+	// Only the unpacked package distinguishes shipped files from old forum uploads.
+	$source = __DIR__ . DIRECTORY_SEPARATOR . 'tp-images';
+	$package = realpath($source);
+	if ($package === false || !is_dir($package) || is_link($source) || $package === realpath($default)
+		|| strpos($path . DIRECTORY_SEPARATOR, $package . DIRECTORY_SEPARATOR) === 0) {
+		$render .= '<li>Could not identify a separate tp-images package folder. Use the SMF package manager to add missing files to the configured image directory.</li>';
 		return;
 	}
-	foreach ($files as $filename) {
-		$from = $source . '/' . $filename;
-		$to = $destination . '/' . $filename;
-		if (installerMenuIconFilename($filename) !== $filename || is_link($from) || !is_file($from)
-			|| is_link($to) || file_exists($to)) {
+
+	installImageDirectoryContents($package, $path);
+}
+
+function installImageDirectoryContents($source, $target, $relative = '')
+{
+	global $render;
+
+	$entries = @scandir($source, SCANDIR_SORT_NONE);
+	if ($entries === false) {
+		$render .= '<li>Could not read the packaged image folder ' . htmlspecialchars($relative, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '.</li>';
+		return;
+	}
+
+	foreach ($entries as $name) {
+		if ($name === '.' || $name === '..') {
 			continue;
 		}
-		if (!@copy($from, $to)) {
-			$render .= '<li>Could not copy the menu icon ' . htmlspecialchars($filename, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '.</li>';
+
+		$from = $source . DIRECTORY_SEPARATOR . $name;
+		$to = $target . DIRECTORY_SEPARATOR . $name;
+		$file = $relative . $name;
+		if (!is_link($from) && !is_link($to) && realpath($from) === $from) {
+			if (is_dir($from)) {
+				if ((is_dir($to) || @mkdir($to, 0755) || is_dir($to)) && realpath($to) === $to) {
+					installImageDirectoryContents($from, $to, $file . '/');
+					continue;
+				}
+			}
+			elseif (is_file($from) && installMissingImageFile($from, $to)) {
+				continue;
+			}
 		}
+
+		$render .= '<li>Could not install image directory entry ' . htmlspecialchars($file, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '.</li>';
 	}
+}
+
+function installMissingImageFile($source, $target)
+{
+	if (file_exists($target)) {
+		return is_file($target);
+	}
+
+	// Exclusive creation also protects files added after the existence check.
+	$input = @fopen($source, 'rb');
+	if ($input === false) {
+		return false;
+	}
+	$output = @fopen($target, 'xb');
+	if ($output === false) {
+		fclose($input);
+		return false;
+	}
+	$written = @stream_copy_to_stream($input, $output);
+	fclose($input);
+	if (!@fclose($output) || $written === false || $written !== @filesize($source)) {
+		@unlink($target);
+		return false;
+	}
+	return true;
 }
 
 function migrateMenuIcons($destination)
