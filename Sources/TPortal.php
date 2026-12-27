@@ -767,15 +767,7 @@ function doTPcat()
 					}
 				}
 
-				$catsort = isset($options['sort']) ? $options['sort'] : 'date';
-				if ($catsort == 'authorID') {
-					$catsort = 'author_id';
-				}
-
-				if (!in_array($catsort, ['date', 'author_id', 'id', 'parse'], true)) {
-					$catsort = 'date';
-				}
-				$catsort_order = strtolower($options['sortorder'] ?? '') === 'asc' ? 'ASC' : 'DESC';
+				$orderBy = TPArticle::listOrderBy($options['sort'] ?? 'date', $options['sortorder'] ?? 'desc');
 				$max = max(1, (int) (empty($options['articlecount']) ? $context['TPortal']['frontpage_limit'] : $options['articlecount']));
 				$start = $context['TPortal']['mystart'];
 
@@ -826,7 +818,7 @@ function doTPcat()
 					' . TPArticle::publicationFilter('art', $now) . '
 					AND art.off = 0
 					AND art.approved = 1
-					ORDER BY art.sticky desc, art.' . $catsort . ' ' . $catsort_order . '
+					ORDER BY art.sticky DESC, ' . $orderBy . '
 					LIMIT {int:start}, {int:max}',
 					[
 						'cat' => $category['id'],
@@ -1001,12 +993,8 @@ function doTPfrontpage()
 			$catsort = substr($vo, 5);
 		}
 		elseif (substr($vo, 0, 10) == 'sortorder_') {
-			$catsort_order = strtolower(substr($vo, 10)) === 'asc' ? 'ASC' : 'DESC';
+			$catsort_order = substr($vo, 10);
 		}
-	}
-
-	if (!in_array($catsort, ['date', 'author_id', 'id', 'parse'], true)) {
-		$catsort = 'date';
 	}
 
 	$max = max(1, (int) $context['TPortal']['frontpage_limit']);
@@ -1038,7 +1026,7 @@ function doTPfrontpage()
                 LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
                 LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type!=3)
                 WHERE ' . TPArticle::frontPageArticleFilter($artgroups, $now) . '
-                ORDER BY art.featured DESC, art.sticky DESC, art.' . $catsort . ' ' . $catsort_order . '
+                ORDER BY art.featured DESC, art.sticky DESC, ' . TPArticle::listOrderBy($catsort, $catsort_order) . '
                 LIMIT {int:start}, {int:max}',
 				['category_type' => 'category', 'start' => $start, 'max' => $max]
 			);

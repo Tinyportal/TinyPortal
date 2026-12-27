@@ -683,7 +683,8 @@ function template_editcategory()
 						</select>
 					</dd>
 					<dt>
-						<label for="tp_category_sort">', $txt['tp-sorting'], '</label>
+						<a href="', $scripturl, '?action=helpadmin;help=tp-categorysortingdesc" onclick="return reqOverlayDiv(this.href);">
+						<span class="tptooltip" title="', $txt['help'], '"></span></a><label for="tp_category_sort">', $txt['tp-sorting'], '</label>
 					</dt>
 					<dd>
 						<select name="tp_category_sort" id="tp_category_sort">

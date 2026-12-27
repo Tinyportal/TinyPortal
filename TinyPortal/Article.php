@@ -604,6 +604,19 @@ class Article extends Base
 		return $num_articles;
 	}
 
+	// Both public lists select COALESCE(mem.real_name, art.author) AS real_name.
+	public static function listOrderBy(string $sort, string $order): string
+	{
+		$direction = strtolower($order) === 'asc' ? 'ASC' : 'DESC';
+		if ($sort === 'author_id' || $sort === 'authorID') {
+			// Keep equal display names in a stable order across pages.
+			return 'real_name ' . $direction . ', art.id ' . $direction;
+		}
+
+		$column = in_array($sort, ['date', 'id', 'parse'], true) ? $sort : 'date';
+		return 'art.' . $column . ' ' . $direction;
+	}
+
 	public static function frontPageGroupFilter(): string
 	{
 		global $context, $user_info;
