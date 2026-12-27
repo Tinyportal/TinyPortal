@@ -616,7 +616,7 @@ class Integrate
 		foreach ($icons as $class => $filename) {
 			$url = Util::menuIconUrl($filename);
 			if ($url !== '') {
-				$css .= '.main_icons.' . $class . '::before{background:url("' . $url . '") no-repeat}';
+				$css .= '.main_icons.' . $class . '::before{background:url("' . $url . '") center center / contain no-repeat}';
 			}
 		}
 		addInlineCss($css);
