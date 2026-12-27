@@ -451,7 +451,7 @@ function doTPpage()
 				$valid = false;
 			}
 
-			if (get_perm((string) ($article['value3'] ?? '')) && $valid) {
+			if ($valid && get_perm((string) ($article['value3'] ?? ''), 'tp_articles')) {
 				// compability towards old articles
 				if (empty($article['type'])) {
 					$article['type'] = $article['rendertype'] = 'html';
@@ -756,7 +756,7 @@ function doTPcat()
 			$category = $smcFunc['db_fetch_assoc']($request);
 			$smcFunc['db_free_result']($request);
 			// check permission
-			if (get_perm($category['value3'])) {
+			if (get_perm($category['value3'], 'tp_articles')) {
 				// get the sorting from the category
 				$op = explode('|', $category['value7']);
 				$options = [];
@@ -887,7 +887,7 @@ function doTPcat()
 				if ($smcFunc['db_num_rows']($request) > 0) {
 					while ($row = $smcFunc['db_fetch_assoc']($request)) {
 						// get any children
-						if ($row['value2'] == $category['id'] && $row['id'] != $category['id'] && get_perm((string) $row['value3'])) {
+						if ($row['value2'] == $category['id'] && $row['id'] != $category['id'] && get_perm((string) $row['value3'], 'tp_articles')) {
 							$context['TPortal']['category']['children'][] = $row;
 						}
 						$allcats[$row['id']] = $row;
