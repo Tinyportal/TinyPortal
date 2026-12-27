@@ -185,6 +185,7 @@ function TP_article_categories($use_sorted = false)
 {
 	global $smcFunc, $context, $txt;
 
+	$canManageArticles = allowedTo('tp_articles');
 	$context['TPortal']['catnames'] = [];
 	$context['TPortal']['categories_shortname'] = [];
 
@@ -268,7 +269,7 @@ function TP_article_categories($use_sorted = false)
 				$row['value2'] = 0;
 			}
 			// check access
-			$show = get_perm($row['value3']);
+			$show = $canManageArticles || get_perm($row['value3']);
 			if ($show) {
 				$sorted[$row['id']] = [
 					'id' => $row['id'],
@@ -939,9 +940,10 @@ function tp_searchable_article_categories()
 		['type' => 'category']
 	);
 	$categories = [];
+	$canManageArticles = allowedTo('tp_articles');
 	while ($row = $smcFunc['db_fetch_assoc']($request)) {
 		$id = (int) $row['id'];
-		if ($id > 0 && get_perm((string) $row['value3'])) {
+		if ($id > 0 && ($canManageArticles || get_perm((string) $row['value3']))) {
 			$categories[] = $id;
 		}
 	}

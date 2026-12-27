@@ -963,7 +963,7 @@ class Integrate
 					LIMIT 1', ['type' => 'category', 'page' => is_numeric($page) ? (int) $page : $page]);
 				$article = $dB->db_fetch_assoc($request);
 				$dB->db_free_result($request);
-				if ($article && Article::canViewListedArticle($article)) {
+				if ($article && Article::canViewListedArticle($article, true)) {
 					return sprintf($txt['tp-who-article'], Article::escapeDisplayTitle($article['subject']), (int) $article['id'], $scripturl);
 				}
 				return $txt['tp-who-articles'];
@@ -977,7 +977,7 @@ class Integrate
 					LIMIT 1', ['type' => 'category', 'cat' => is_numeric($cat) ? (int) $cat : $cat]);
 				$category = $dB->db_fetch_assoc($request);
 				$dB->db_free_result($request);
-				if ($category && get_perm((string) $category['value3'])) {
+				if ($category && get_perm((string) $category['value3'], 'tp_articles')) {
 					return sprintf($txt['tp-who-category'], Article::escapeDisplayTitle($category['value1']), (int) $category['id'], $scripturl);
 				}
 				return $txt['tp-who-categories'];

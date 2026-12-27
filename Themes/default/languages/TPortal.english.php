@@ -17,7 +17,7 @@ $txt['permissionhelp_tp_blocks'] = 'Allows users to manage blocks, including del
 $txt['cannot_tp_blocks'] = 'Sorry, you aren\'t allowed to manage blocks.';
 
 $txt['permissionname_tp_articles'] = $txt['group_perms_name_tp_articles'] = 'Manage articles';
-$txt['permissionhelp_tp_articles'] = 'Allows users to manage articles and categories, schedule publication, and moderate article comments. Article managers can view all article pages and category overviews, including those restricted to other membergroups. Only forum administrators can edit PHP article code or external imports, delete PHP articles, or choose and edit custom category templates.';
+$txt['permissionhelp_tp_articles'] = 'Allows users to manage articles and categories, schedule publication, and moderate article comments. Article managers can view all article pages and categories, including those restricted to other membergroups. Published articles from these categories can also appear on their front page, in search results, blocks and SSI listings. Only forum administrators can edit PHP article code or external imports, delete PHP articles, or choose and edit custom category templates.';
 $txt['cannot_tp_articles'] = 'Sorry, you aren\'t allowed to manage articles.';
 
 $txt['permissionname_tp_submithtml'] = $txt['group_perms_name_tp_submithtml'] = 'Can submit HTML articles';

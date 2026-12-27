@@ -1016,11 +1016,7 @@ function doTPfrontpage()
 	switch ($context['TPortal']['front_type']) {
 		// Only articles
 		case 'articles_only':
-			// first, get all available
-			$artgroups = '';
-			if (!$context['user']['is_admin']) {
-				$artgroups = TPUtil::find_in_set($user_info['groups'], 'var.value3', 'AND');
-			}
+			$artgroups = TPArticle::frontPageGroupFilter();
 
 			$tpArticle = TPArticle::getInstance();
 			$articles_total = $tpArticle->getTotalArticles($artgroups, $now);
@@ -1038,13 +1034,13 @@ function doTPfrontpage()
                     COALESCE(mem.real_name, art.author) as real_name, mem.avatar, mem.posts, mem.date_registered as date_registered,mem.last_login as last_login,
                     COALESCE(a.id_attach, 0) AS id_attach, a.filename, a.attachment_type as attachment_type, mem.email_address AS email_address
                 FROM {db_prefix}tp_articles AS art
-                INNER JOIN {db_prefix}tp_variables AS var ON(var.id = art.category)
+                INNER JOIN {db_prefix}tp_variables AS var ON (var.id = art.category AND var.type = {string:category_type})
                 LEFT JOIN {db_prefix}members AS mem ON (art.author_id = mem.id_member)
                 LEFT JOIN {db_prefix}attachments AS a ON (a.id_member = mem.id_member AND a.attachment_type!=3)
                 WHERE ' . TPArticle::frontPageArticleFilter($artgroups, $now) . '
                 ORDER BY art.featured DESC, art.sticky DESC, art.' . $catsort . ' ' . $catsort_order . '
                 LIMIT {int:start}, {int:max}',
-				['start' => $start, 'max' => $max]
+				['category_type' => 'category', 'start' => $start, 'max' => $max]
 			);
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				$total = $smcFunc['db_num_rows']($request);
@@ -1236,11 +1232,7 @@ function doTPfrontpage()
 	case 'forum_articles':
 	// Promoted topics + articles - sorted on date
 	case 'forum_selected_articles':
-		// first, get all available
-		$artgroups = '';
-		if (!$context['user']['is_admin']) {
-			$artgroups = TPUtil::find_in_set($user_info['groups'], 'var.value3', 'AND');
-		}
+		$artgroups = TPArticle::frontPageGroupFilter();
 
 		$totalmax = 200;
 		loadLanguage('Stats');
@@ -1249,15 +1241,10 @@ function doTPfrontpage()
 			'',
 			'SELECT art.id, art.date, art.sticky, art.featured
 			FROM {db_prefix}tp_articles AS art
-			INNER JOIN {db_prefix}tp_variables AS var
-				ON var.id = art.category
-			WHERE art.off = 0
-			' . $artgroups . '
-			' . TPArticle::publicationFilter('art', $now) . '
-			AND art.category > 0
-			AND art. approved = 1
-			AND (art.frontpage = 1 OR art. featured = 1)
-			ORDER BY art.featured DESC, art.sticky desc, art.date DESC'
+			INNER JOIN {db_prefix}tp_variables AS var ON (var.id = art.category AND var.type = {string:category_type})
+			WHERE ' . TPArticle::frontPageArticleFilter($artgroups, $now) . '
+			ORDER BY art.featured DESC, art.sticky desc, art.date DESC',
+			['category_type' => 'category']
 		);
 
 		$posts = [];
@@ -1520,7 +1507,7 @@ function doTPfrontpage()
 		);
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($article = $smcFunc['db_fetch_assoc']($request)) {
-				if (!TPArticle::canViewListedArticle($article)) {
+				if (!TPArticle::canViewListedArticle($article, true)) {
 					continue;
 				}
 				$context['TPortal']['blockarticles'][$article['id']] = TPArticle::withDisplayTitle($article);

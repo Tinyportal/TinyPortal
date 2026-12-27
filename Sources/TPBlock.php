@@ -107,7 +107,7 @@ function getBlocks()
 		$articles = $tpArticle->getArticle($fetch_articles);
 		if (is_array($articles)) {
 			foreach ($articles as $article) {
-				if (!TPArticle::canViewListedArticle($article)) {
+				if (!TPArticle::canViewListedArticle($article, true)) {
 					continue;
 				}
 				$context['TPortal']['blockarticles'][$article['id']] = $article;

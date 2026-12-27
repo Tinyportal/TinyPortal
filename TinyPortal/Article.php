@@ -193,13 +193,14 @@ class Article extends Base
 		return " AND ($schedule) ";
 	}
 
-	/**
-	 * Category visibility for the featured single-page article (art and var aliases).
-	 */
+	// Applies to the single-page article and its theme, including before TP settings load.
 	public static function featuredCategoryFilter(array $groups, bool $isAdmin, array &$params): string
 	{
 		if ($isAdmin) {
 			return '';
+		}
+		if (allowedTo('tp_articles')) {
+			return 'AND (art.category = 0 OR var.id IS NOT NULL)';
 		}
 
 		$conditions = [];
@@ -279,13 +280,14 @@ class Article extends Base
 		return $article;
 	}
 
-	public static function canViewListedArticle(array $article): bool
+	// Comments and ratings must still require ordinary category access.
+	public static function canViewListedArticle(array $article, bool $allowArticleManagers = false): bool
 	{
 		$category = (int) $article['category'];
 
 		return $category > 0
 			&& (int) $article['off'] === 0 && (int) $article['approved'] === 1
-			&& isset($article['value3']) && get_perm((string) $article['value3']);
+			&& isset($article['value3']) && get_perm((string) $article['value3'], $allowArticleManagers ? 'tp_articles' : '');
 	}
 
 	public function getArticle($article)
@@ -602,7 +604,17 @@ class Article extends Base
 		return $num_articles;
 	}
 
-	// Keep the articles-only page count and list on the same publication snapshot.
+	public static function frontPageGroupFilter(): string
+	{
+		global $context, $user_info;
+
+		if (!empty($context['user']['is_admin']) || allowedTo('tp_articles')) {
+			return '';
+		}
+		return empty($user_info['groups']) ? 'AND 1 = 0' : Util::find_in_set($user_info['groups'], 'var.value3', 'AND');
+	}
+
+	// Keep frontpage lists and counts on the same publication snapshot.
 	public static function frontPageArticleFilter(string $group, int $now): string
 	{
 		return 'art.off = 0
@@ -621,8 +633,9 @@ class Article extends Base
 			'
             SELECT COUNT(art.id) AS num_articles
             FROM {db_prefix}tp_articles AS art
-            INNER JOIN {db_prefix}tp_variables AS var ON (var.id = art.category)
-            WHERE ' . self::frontPageArticleFilter($group, $now ?? time())
+            INNER JOIN {db_prefix}tp_variables AS var ON (var.id = art.category AND var.type = {string:category_type})
+            WHERE ' . self::frontPageArticleFilter($group, $now ?? time()),
+			['category_type' => 'category']
 		);
 
 		if ($this->dB->db_num_rows($request) > 0) {

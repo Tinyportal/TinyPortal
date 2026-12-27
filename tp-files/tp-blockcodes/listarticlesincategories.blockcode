@@ -12,7 +12,7 @@ List Articles in categories
 </author>
 
 <version>
-0.2
+3.1.1
 </version>
 
 <date>
@@ -32,11 +32,18 @@ $categories = array(1,2);
 
 global $scripturl, $smcFunc;
 
+$categories = array_values(array_intersect(array_map('intval', $categories), tp_searchable_article_categories()));
+if (empty($categories)) {
+	return;
+}
+
 $request = $smcFunc['db_query']('', ' 
      SELECT shortname, id, subject, parse
-     FROM {db_prefix}tp_articles 
-     WHERE category IN ({array_int:cats})
+     FROM {db_prefix}tp_articles AS art
+     WHERE art.category > 0 AND art.category IN ({array_int:cats})
+          AND art.off = 0
           AND approved = {int:approved}
+          ' . \TinyPortal\Article::publicationFilter('art', time()) . '
      ORDER BY parse ASC',
      array('cats' => $categories,
           'approved' => 1,
@@ -61,6 +68,6 @@ $smcFunc['db_free_result']($request);
 </code>
 
 <description>
-Code block that wil dynamically list the approved articles in a category. Articles are presented with clickable links, sorted by position. 
-This code snippets uses category numbers '1, 2 and 3'. Update the array setting as desired. 
+Lists published articles from accessible categories, sorted by position.
+The default category IDs are 1 and 2. Update the array as desired.
 </description>
