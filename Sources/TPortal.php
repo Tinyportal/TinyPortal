@@ -1095,22 +1095,8 @@ function doTPfrontpage()
 		break;
 	case 'single_page':
 		// Allow uncategorised single-page articles, but require category access otherwise.
-		$artgroups = '';
 		$params = ['category_type' => 'category'];
-		if (!$context['user']['is_admin']) {
-			$groups = [];
-			foreach (array_values($user_info['groups'] ?? []) as $key => $group) {
-				$param = 'single_page_group_' . $key;
-				$params[$param] = (string) $group;
-				$groups[] = TP_PGSQL
-					? '{string:' . $param . '} = ANY (string_to_array(var.value3, {string:group_separator}))'
-					: 'FIND_IN_SET({string:' . $param . '}, var.value3)';
-			}
-			if (TP_PGSQL && $groups) {
-				$params['group_separator'] = ',';
-			}
-			$artgroups = 'AND (art.category = 0' . ($groups ? ' OR (var.id IS NOT NULL AND (' . implode(' OR ', $groups) . '))' : '') . ')';
-		}
+		$artgroups = TPArticle::featuredCategoryFilter($user_info['groups'] ?? [], !empty($context['user']['is_admin']), $params);
 		$request = $smcFunc['db_query'](
 			'',
 			'

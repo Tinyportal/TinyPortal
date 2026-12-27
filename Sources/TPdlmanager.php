@@ -281,6 +281,29 @@ function TPdlCountWeekly(int $item, string $column): void
 }
 
 /**
+ * Count a validated local download response or an external download redirect.
+ */
+function TPdlCountDownload(int $item): void
+{
+	global $smcFunc;
+
+	// HEAD requests return headers only and must not count as downloads.
+	if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') {
+		return;
+	}
+
+	TPdlCountWeekly($item, 'downloads');
+	$smcFunc['db_query'](
+		'',
+		'
+		UPDATE {db_prefix}tp_dlmanager
+		SET downloads = downloads + 1
+		WHERE id = {int:item}',
+		['item' => $item]
+	);
+}
+
+/**
  * Resolve an existing regular file within a configured storage directory.
  */
 function TPdlLocalFile($directory, $name)
@@ -448,7 +471,9 @@ function TP_createtopic($title, $text, $icon, $board, $sticky = 0, $submitter = 
 {
 	global $user_info, $board_info, $sourcedir;
 
-	require_once $sourcedir . '/Subs-Post.php';
+	if (TP_SMF21) {
+		require_once $sourcedir . '/Subs-Post.php';
+	}
 
 	// Pass normalized line endings to SMF so each one becomes a single line break.
 	$body = strtr($text, ["\r\n" => "\n", "\r" => "\n", '<' => '&lt;', '>' => '&gt;', "\t" => '&nbsp;']);
@@ -2100,20 +2125,10 @@ function TPdownloadme()
 
 	// can we actually download?
 	if ($show == 1 || allowedTo('tp_dlmanager')) {
-		TPdlCountWeekly((int) $item, 'downloads');
-
-		$smcFunc['db_query'](
-			'',
-			'
-			UPDATE {db_prefix}tp_dlmanager
-			SET downloads = downloads + 1
-			WHERE id = {int:item}',
-			['item' => $item]
-		);
-
 		ob_end_clean();
 
 		if ($external == true) {
+			TPdlCountDownload((int) $item);
 			header('Location: ' . $filename);
 		}
 		else {
@@ -2147,6 +2162,9 @@ function TPdownloadme()
 						exit;
 					}
 				}
+
+				// The file is readable and does not require a 304 response.
+				TPdlCountDownload((int) $item);
 
 				// Send the attachment headers.
 				header('Pragma: no-cache');
