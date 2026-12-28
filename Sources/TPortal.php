@@ -1607,7 +1607,7 @@ function TPortal_panel($side)
 				break;
 			case 'recentbox':
 				$mp = '<a class="subject"  href="' . $scripturl . '?action=recent">' . $block['title'] . '</a>';
-				$context['TPortal']['recentboxnum'] = !empty($block['body']) ? $block['body'] : '10';
+				$context['TPortal']['recentboxnum'] = filter_var($block['body'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 10;
 				$context['TPortal']['useavatar'] = $block['useavatar'];
 				$context['TPortal']['boardmode'] = $block['include'];
 				$context['TPortal']['recentlength'] = $block['length'];
@@ -1616,7 +1616,7 @@ function TPortal_panel($side)
 				break;
 			case 'promotedbox':
 				$block['title'] = '<span class="header">' . $block['title'] . '</span>';
-				$context['TPortal']['promotedboxnum'] = !empty($block['body']) ? $block['body'] : '10';
+				$context['TPortal']['promotedboxnum'] = filter_var($block['body'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 10;
 				$context['TPortal']['useavatar'] = $block['useavatar'];
 				$context['TPortal']['boardmode'] = $block['include'];
 				$context['TPortal']['length'] = $block['length'];
