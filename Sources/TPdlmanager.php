@@ -757,6 +757,20 @@ function TPortalDLManager()
 			$draft = $upload['draft'];
 			$title = trim(strip_tags($draft['tp-dluploadtitle']));
 			$text = $draft['tp_dluploadtext'] ?? '';
+			// Match the member self-edit handling of download descriptions.
+			$mode = $context['TPortal']['dl_wysiwyg'];
+			if (!empty($draft['tp_dluploadtext_mode']) || ($mode === 'html' && !allowedTo('tp_dlmanager'))) {
+				require_once $sourcedir . '/Subs-Editor.php';
+				$text = un_htmlspecialchars(html_to_bbc($text));
+			}
+			// Raw HTML descriptions are rendered directly; only managers may supply raw markup.
+			if (!allowedTo('tp_dlmanager')) {
+				$text = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+				$text = preg_replace('~\[(\/?html)(?=[\s=\]])~i', '&#91;$1', $text);
+				if ($mode === 'html') {
+					$text = parse_bbc($text);
+				}
+			}
 			$category = (int) $draft['tp-dluploadcat'];
 			$icon = basename($draft['tp_dluploadicon'] ?? '');
 			$name = $upload['name'];
