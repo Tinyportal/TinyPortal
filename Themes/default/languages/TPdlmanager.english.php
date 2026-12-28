@@ -39,7 +39,7 @@ $txt['tp-dlnoninteger'] = 'Attempt to specify a non-integer value!';
 
 //Edit file
 $txt['tp-dluploadattach'] = 'Attach to an existing file?';
-$txt['tp-dlnotapprovedyet'] = 'The file is not approved yet.';
+$txt['tp-dlnotapprovedyet'] = 'This download is not yet approved.';
 
 //Main
 $txt['tp-recentuploads'] = 'Recent files';

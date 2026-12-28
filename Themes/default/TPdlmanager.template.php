@@ -411,6 +411,11 @@ function template_main()
 		<div id="tp-download">';
 
 		foreach ($context['TPortal']['dlitem'] as $dlitem) {
+			$pending = (int) $dlitem['category'] < 0;
+			if ($pending) {
+				echo '<div class="noticebox">', $txt['tp-dlnotapprovedyet'], '</div>';
+			}
+
 			echo '
 			<div class="windowbg">
 				<div class="tp_flexrow">
@@ -464,7 +469,7 @@ function template_main()
 				';
 			}
 			else {
-				if (!$context['user']['is_guest']) {
+				if (!$pending && !$context['user']['is_guest']) {
 					echo '
 					<div class="tp_dlratingoption"><em class="smalltext">' . $txt['tp-dlhaverated'] . '</em></div>';
 				}
