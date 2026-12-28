@@ -633,7 +633,7 @@ function articleEdit()
 								);
 							}
 						}
-						if ($articleType === 'bbc' && $setting === 'body') {
+						if ($articleType === 'bbc' && ($setting === 'body' || $setting === 'intro')) {
 							$value = TPUtil::prepareBBCForStorage($value);
 						}
 						$article_data[$setting] = $value;
