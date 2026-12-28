@@ -14,6 +14,7 @@
  * Copyright (C) - The TinyPortal Team
  *
  */
+use TinyPortal\Article as TPArticle;
 use TinyPortal\Util as TPUtil;
 
 // Block template
@@ -2598,7 +2599,7 @@ function blockarticle_moreauthor($render = true)
 
 function category_childs()
 {
-	global $context, $scripturl;
+	global $context;
 
 	if (!empty($context['TPortal']['category']['options']['showchild']) == 1) {
 
@@ -2606,7 +2607,7 @@ function category_childs()
 		<ul class="tp_category_children">';
 		foreach ($context['TPortal']['category']['children'] as $ch => $child) {	
 
-			echo '<li><a href="' , $scripturl , '?cat=' , $child['id'] , '">' , $child['value1'] ,' (' , $child['articlecount'] , ')</a></li>';
+			echo '<li><a href="' , TPArticle::categoryUrl($child) , '">' , $child['value1'] ,' (' , $child['articlecount'] , ')</a></li>';
 		}
 		echo '
 		</ul>';

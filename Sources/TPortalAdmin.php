@@ -1215,7 +1215,7 @@ function do_articles()
 		$request = $smcFunc['db_query'](
 			'',
 			'
-			SELECT DISTINCT var.id AS id, var.value1 AS name, var.value2 AS parent
+			SELECT DISTINCT var.id AS id, var.value1 AS name, var.value2 AS parent, var.value8
 			FROM {db_prefix}tp_variables AS var
 			WHERE var.type = {string:type}
 			' . (isset($where) ? 'AND var.value2' . ((TP_PGSQL == true) ? '::Integer' : ' ') . ' = {int:whereval}' : '') . '

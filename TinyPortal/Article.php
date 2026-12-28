@@ -26,6 +26,37 @@ class Article extends Base
 	private static $_instance = null;
 	private $dBStructure = [];
 
+	public static function menuShortNames(array $linked): array
+	{
+		$db = Database::getInstance();
+		// Look up the short names by ID, instead of scanning both tables for every menu item.
+		$shortnames = ['arti' => [], 'cats' => []];
+		foreach (['arti' => 'SELECT id, shortname FROM {db_prefix}tp_articles WHERE id IN ({array_int:ids})',
+			'cats' => 'SELECT id, value8 AS shortname FROM {db_prefix}tp_variables WHERE id IN ({array_int:ids}) AND type = {string:category}'] as $type => $query) {
+			if ($linked[$type]) {
+				$request = $db->db_query('', $query, ['ids' => array_unique($linked[$type]), 'category' => 'category']);
+				while ($row = $db->db_fetch_assoc($request)) {
+					$shortnames[$type][$row['id']] = $row['shortname'];
+				}
+				$db->db_free_result($request);
+			}
+		}
+		return $shortnames;
+	}
+
+	// Both routes interpret numeric parameters as IDs.
+	public static function urlParameter(int $id, ?string $name): string
+	{
+		return $name === null || trim($name) === '' || is_numeric($name) ? (string) $id : rawurlencode($name);
+	}
+
+	public static function categoryUrl(array $category): string
+	{
+		global $scripturl;
+
+		return $scripturl . '?cat=' . self::urlParameter((int) $category['id'], $category['value8'] ?? null);
+	}
+
 	public static function iconDirectory(): string
 	{
 		global $boarddir;

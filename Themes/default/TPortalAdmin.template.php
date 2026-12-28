@@ -15,6 +15,8 @@
  *
  */
 
+use TinyPortal\Article as TPArticle;
+
 // ** Sections ** (ordered like in the admin screen):
 // TP Admin Main overview page
 // General Settings page
@@ -620,7 +622,7 @@ function template_categories()
 								<a class="button floatnone tp-admin-icon-button" href="', $scripturl, '?action=tpadmin;sa=articles;cu=', (int) $cat['id'], '">', $countLabel, '</a>
 							</div>
 							<div class="tp_catactions tp-list-actions tp-icon-buttons">
-								<a class="button floatnone tp-admin-icon-button" href="' . $scripturl . '?cat=' . $cat['id'] . '" title="' . $txt['tp-viewcategory'] . '"><img src="' . $settings['tp_images_url'] . '/TPfilter.png" alt="" /></a>
+								<a class="button floatnone tp-admin-icon-button" href="' . TPArticle::categoryUrl($cat) . '" title="' . $txt['tp-viewcategory'] . '"><img src="' . $settings['tp_images_url'] . '/TPfilter.png" alt="" /></a>
 								<a class="button floatnone tp-admin-icon-button" href="' . $scripturl . '?action=tpadmin;sa=categories;cu=' . $cat['id'] . '" title="' . $txt['tp-editcategory'] . '"><img src="' . $settings['tp_images_url'] . '/TPconfig_sm.png" alt="" /></a>
 								<a class="button floatnone tp-admin-icon-button" href="' . $scripturl . '?action=tpadmin;sa=addcategory;child;cu=' . $cat['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '" title="' . $txt['tp-addsubcategory'] . '"><img src="' . $settings['tp_images_url'] . '/TPadd.png" alt="" /></a>
 								<a class="button floatnone tp-admin-icon-button" href="' . $scripturl . '?action=tpadmin;sa=addcategory;copy;cu=' . $cat['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '" title="' . $txt['tp-copycategory'] . '"><img src="' . $settings['tp_images_url'] . '/TPcopy.png" alt="" /></a>
@@ -650,7 +652,7 @@ function template_editcategory()
 		<input type="hidden" name="sc" value="', $context['session_id'], '" />
 		<input type="hidden" name="tpadmin_form" value="editcategory">
 		<input type="hidden" name="tpadmin_form_id" value="' . $mg['id'] . '">
-		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-editcategory'] . ' ' ,html_entity_decode($mg['value1']), '&nbsp;-&nbsp;<a href="' . $scripturl . '?cat=' . $mg['id'] . '">[' . $txt['tp-viewcategory'] . ']</a></h3></div>
+		<div class="cat_bar"><h3 class="catbg">' . $txt['tp-editcategory'] . ' ' ,html_entity_decode($mg['value1']), '&nbsp;-&nbsp;<a href="' . TPArticle::categoryUrl($mg) . '">[' . $txt['tp-viewcategory'] . ']</a></h3></div>
 		<div id="edit-art-category">
 			<div class="windowbg noup">
 				<dl class="tp_title settings">
@@ -986,7 +988,7 @@ function template_articles()
 							<a class="button floatnone tp-admin-icon-button" href="', $scripturl, '?action=tpadmin;sa=articles;cu=', (int) $cat['id'], '">', $countLabel, '</a>
 						</div>
 						<div class="tp_artactions tp-list-actions tp-icon-buttons">
-							<a class="button floatnone tp-admin-icon-button" href="' . $scripturl . '?cat=' . $cat['id'] . '" title="' . $txt['tp-viewcategory'] . '"><img src="' . $settings['tp_images_url'] . '/TPfilter.png" alt="" /></a>
+							<a class="button floatnone tp-admin-icon-button" href="' . TPArticle::categoryUrl($cat) . '" title="' . $txt['tp-viewcategory'] . '"><img src="' . $settings['tp_images_url'] . '/TPfilter.png" alt="" /></a>
 							<a class="button floatnone tp-admin-icon-button" href="' . $scripturl . '?action=tpadmin;sa=categories;cu=' . $cat['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '" title="' . $txt['tp-editcategory'] . '"><img src="' . $settings['tp_images_url'] . '/TPconfig_sm.png" alt="" /></a>
 						</div>
 					</div>

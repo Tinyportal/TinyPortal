@@ -571,6 +571,40 @@ class Integrate
 		}
 	}
 
+	// Resolve only TinyPortal destinations after SMF has loaded its ID-based menu cache.
+	private static function resolveMenuUrls(array &$buttons, array $menuLinks): void
+	{
+		global $scripturl;
+
+		$linked = ['arti' => [], 'cats' => []];
+		$links = [];
+		$pattern = '~^' . preg_quote($scripturl, '~') . '\?(page|cat)=([1-9][0-9]*)$~D';
+		foreach ($menuLinks as [$key, $href, $childKey, $freeUrl]) {
+			if ($freeUrl || !preg_match($pattern, $href, $match)) {
+				continue;
+			}
+
+			$type = $match[1] === 'page' ? 'arti' : 'cats';
+			$linked[$type][] = (int) $match[2];
+			$links[] = [$key, $childKey, $type, $match[1], (int) $match[2]];
+		}
+
+		if (!$links) {
+			return;
+		}
+
+		$names = Article::menuShortNames($linked);
+		foreach ($links as [$key, $childKey, $type, $route, $id]) {
+			$url = $scripturl . '?' . $route . '=' . Article::urlParameter($id, $names[$type][$id] ?? null);
+			if ($childKey === null) {
+				$buttons[$key]['href'] = $url;
+			}
+			else {
+				$buttons[$key]['sub_buttons'][$childKey]['href'] = $url;
+			}
+		}
+	}
+
 	public static function hookCurrentAction(&$current_action)
 	{
 		global $context, $scripturl, $settings;
@@ -677,18 +711,20 @@ class Integrate
 		preg_match('~^https?://[^/]+~i', $scripturl, $origin);
 		$portalMatch = null;
 
-		// Read SMF's final menu so this also works when the menu came from cache.
+				// Read SMF's final menu so this also works when the menu came from cache.
 		$menuLinks = [];
 		foreach ($context['menu_buttons'] as $key => $button) {
 			if (preg_match('/^tpbutton[0-9]+$/D', $key) && !empty($button['href'])) {
-				$menuLinks[] = [$key, $button['href']];
+				$menuLinks[] = [$key, $button['href'], null, !empty($button['tp_free_url'])];
 			}
 			foreach ($button['sub_buttons'] ?? [] as $childKey => $child) {
 				if (preg_match('/^tpchild[0-9]+$/D', $childKey) && !empty($child['href'])) {
-					$menuLinks[] = [$key, $child['href']];
+					$menuLinks[] = [$key, $child['href'], $childKey, !empty($child['tp_free_url'])];
 				}
 			}
 		}
+		self::resolveMenuUrls($context['menu_buttons'], $menuLinks);
+
 		foreach ($menuLinks as [$key, $href]) {
 			$url = html_entity_decode($href, ENT_QUOTES, 'UTF-8');
 			$destination = explode('#', $url, 2)[0];

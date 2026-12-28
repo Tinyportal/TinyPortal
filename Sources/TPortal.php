@@ -913,7 +913,7 @@ function doTPcat()
 				}
 
 				// make the pageindex!
-				$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?cat=' . $cat, $start, $all_articles, $max);
+				$context['TPortal']['pageindex'] = TPageIndex(TPArticle::categoryUrl($category), $start, $all_articles, $max);
 
 				// setup the linkree
 				TPstrip_linktree();
@@ -925,12 +925,7 @@ function doTPcat()
 					}
 				}
 
-				if (!empty($context['TPortal']['category']['value8'])) {
-					TPadd_linktree($scripturl . '?cat=' . $context['TPortal']['category']['value8'], $context['TPortal']['category']['value1']);
-				}
-				else {
-					TPadd_linktree($scripturl . '?cat=' . $context['TPortal']['category']['id'], $context['TPortal']['category']['value1']);
-				}
+				TPadd_linktree(TPArticle::categoryUrl($category), $category['value1']);
 
 				// check clist
 				$context['TPortal']['clist'] = [];
@@ -1940,18 +1935,7 @@ function TPortal_menubox()
 		return ((int) $a['subtype'] <=> (int) $b['subtype']) ?: ((int) $a['id'] <=> (int) $b['id']);
 	});
 
-	// Look up the short names by ID, instead of scanning both tables for every menu item.
-	$shortnames = ['arti' => [], 'cats' => []];
-	foreach (['arti' => 'SELECT id, shortname FROM {db_prefix}tp_articles WHERE id IN ({array_int:ids})',
-		'cats' => 'SELECT id, value8 AS shortname FROM {db_prefix}tp_variables WHERE id IN ({array_int:ids}) AND type = {string:category}'] as $type => $query) {
-		if ($linked[$type]) {
-			$request = $smcFunc['db_query']('', $query, ['ids' => array_unique($linked[$type]), 'category' => 'category']);
-			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$shortnames[$type][$row['id']] = $row['shortname'];
-			}
-			$smcFunc['db_free_result']($request);
-		}
-	}
+	$shortnames = TPArticle::menuShortNames($linked);
 
 	foreach ($items as $row) {
 		$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
