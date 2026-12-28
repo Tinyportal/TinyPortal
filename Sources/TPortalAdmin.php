@@ -2090,7 +2090,7 @@ function do_postchecks()
 			isAllowedTo('tp_articles');
 			$name = !empty($_POST['tp_cat_name']) ? $_POST['tp_cat_name'] : $txt['tp-noname'];
 			$parent = !empty($_POST['tp_cat_parent']) ? $_POST['tp_cat_parent'] : '0';
-			$shortname = !empty($_POST['tp_cat_shortname']) ? $_POST['tp_cat_shortname'] : '';
+			$shortname = is_string($_POST['tp_cat_shortname'] ?? null) ? str_replace(['&', "'", '"', '<', '>'], '', $_POST['tp_cat_shortname']) : '';
 
 			$smcFunc['db_insert'](
 				'INSERT',
@@ -2171,6 +2171,9 @@ function do_postchecks()
 						continue;
 					}
 					if (in_array($param, ['value5', 'value6', 'value8'])) {
+						if ($param === 'value8') {
+							$value = str_replace(['&', "'", '"', '<', '>'], '', $value);
+						}
 						$smcFunc['db_query'](
 							'',
 							'
