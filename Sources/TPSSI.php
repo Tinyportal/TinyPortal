@@ -46,17 +46,18 @@ function ssi_TPCategoryArticles($category = 0, $current = '-1', $output = 'echo'
 	$tpArticle = TPArticle::getInstance();
 	$data = $tpArticle->getArticlesInCategory($category, false, true);
 	foreach ($data as $article) {
+		$href = $scripturl . '?page=' . TPArticle::articleParameter($article);
 		$render .= '<li';
 		if ($current == $article['id'] || strtolower($current) == $article['shortname']) {
 			$render .= ' class="current_art"';
 		}
-		$render .= '><a href="' . $scripturl . '?page=' . $article['shortname'] . '">' . $article['subject_html'] . '</a></li>';
+		$render .= '><a href="' . $href . '">' . $article['subject_html'] . '</a></li>';
 		$articles[] = [
 			'id' => $article['id'],
 			'subject' => $article['subject'],
 			'subject_html' => $article['subject_html'],
-			'href' => $scripturl . '?page=' . $article['shortname'],
-			'link' => '<a href="' . $scripturl . '?page=' . $article['shortname'] . '">' . $article['subject_html'] . '</a>',
+			'href' => $href,
+			'link' => '<a href="' . $href . '">' . $article['subject_html'] . '</a>',
 			'selected' => ($current == $article['id'] || strtolower($current) == $article['shortname']) ? true : false,
 		];
 	}

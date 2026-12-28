@@ -146,12 +146,14 @@ class Base
 
 	protected function getComment($comment_id, $item_type)
 	{
-		// fetch any comments
+		$articleComment = $item_type === 'article_comment';
 		$request = $this->dB->db_query(
 			'',
 			'
-            SELECT c.id AS id, c.item_id AS item_id, c.subject AS subject, c.comment AS comment, c.datetime AS datetime, c.member_id AS member_id
-            FROM {db_prefix}tp_comments AS c
+            SELECT c.id AS id, c.item_id AS item_id, c.subject AS subject, c.comment AS comment, c.datetime AS datetime, c.member_id AS member_id'
+			. ($articleComment ? ', art.shortname' : '') . '
+            FROM {db_prefix}tp_comments AS c'
+			. ($articleComment ? ' LEFT JOIN {db_prefix}tp_articles AS art ON (art.id = c.item_id)' : '') . '
             WHERE c.item_type = {string:type}
             AND c.id = {int:id}',
 			[

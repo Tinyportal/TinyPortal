@@ -15,6 +15,8 @@
  *
  */
 
+use TinyPortal\Article as TPArticle;
+
 // ** Sections **
 // Submit Article
 // My Articles
@@ -71,7 +73,7 @@ function template_submitarticle()
 	}
 
 	echo'
-		<div class="cat_bar"><h3 class="catbg"><img class="tp_article_on" src="' . $settings['tp_images_url'] . '/TP' , $mg['off'] == '1' ? 'red' : 'green' , '.png" alt=""  />' , $mg['id'] == '' ? sprintf($txt['tp-addarticle-in-category'], htmlspecialchars($context['TPortal']['category_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false)) : $txt['tp-editarticle'] . ' ' . $mg['subject_html'] , '' , empty($mg['id']) ? '' : '&nbsp;-&nbsp;<a href="' . $scripturl . '?page=' . $mg['id'] . '">[' . $txt['tp-viewarticle'] . ']</a>';
+		<div class="cat_bar"><h3 class="catbg"><img class="tp_article_on" src="' . $settings['tp_images_url'] . '/TP' , $mg['off'] == '1' ? 'red' : 'green' , '.png" alt=""  />' , $mg['id'] == '' ? sprintf($txt['tp-addarticle-in-category'], htmlspecialchars($context['TPortal']['category_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false)) : $txt['tp-editarticle'] . ' ' . $mg['subject_html'] , '' , empty($mg['id']) ? '' : '&nbsp;-&nbsp;<a href="' . $scripturl . '?page=' . TPArticle::articleParameter($mg) . '">[' . $txt['tp-viewarticle'] . ']</a>';
 	echo '</h3></div>
 		<div id="edit-add-single-article">
 		<div class="windowbg noup">
@@ -579,7 +581,7 @@ function template_editcomment()
 				<textarea id="tp_editcomment_body" name="tp_editcomment_body" rows="8" cols="60" required>', htmlspecialchars((string) $comment['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), '</textarea>
 			</div>
 			<div class="tp_comment_edit_actions">
-				<a class="button" href="', $scripturl, '?page=', (int) $comment['article_id'], '#comment', (int) $comment['id'], '">', $txt['tp-cancel'], '</a>
+				<a class="button" href="', $scripturl, '?page=', $comment['article_parameter'], '#comment', (int) $comment['id'], '">', $txt['tp-cancel'], '</a>
 				<button type="submit" class="button" id="tp_editcomment_submit">', $txt['save'], '</button>
 			</div>
 			<input type="hidden" name="tp_editcomment_type" value="article_comment">
@@ -636,7 +638,7 @@ function template_showcomments()
 					<tr class="windowbg">
 						<td class="tp_comments">
 						<div>
-							<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . $mes['page'] . '#tp-comment">' . $mes['pagename_html'] . '</a></div>
+							<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . TPArticle::urlParameter((int) $mes['page'], $mes['shortname'] ?? null) . '#tp-comment">' . $mes['pagename_html'] . '</a></div>
 							<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['author_id'] . '">' . $mes['author'] . '</a></div>
 							<div class="float-items" style="width:30%;"><div class="smalltext">' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '<br> ' , substr($mes['comment'], 0, 150) , '...</div></div>
 							<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div>' , !empty($mes['last_edit']) ? '<div class="smalltext"><em>' . $mes['last_edit'] . '</em></div>' : '' , '
@@ -699,7 +701,7 @@ function template_showcomments()
 					<tr class="windowbg">
 					<td class="tp_comments">
 					<div>
-						<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . $mes['page'] . '#tp-comment">' . $mes['pagename_html'] . '</a><div class="smalltext"> ' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '</div></div>
+						<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . TPArticle::urlParameter((int) $mes['page'], $mes['shortname'] ?? null) . '#tp-comment">' . $mes['pagename_html'] . '</a><div class="smalltext"> ' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '</div></div>
 						<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['author_id'] . '">' . $mes['author'] . '</a></div>
 						<div class="float-items" style="width:30%;">' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '<br> ' , $mes['comment'] , '</div>
 						<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div>' , !empty($mes['last_edit']) ? '<div class="smalltext"><em>' . $mes['last_edit'] . '</em></div>' : '' , '</div>
@@ -765,7 +767,7 @@ function template_showarticle()
 
 			if ($art['off'] == 0 && $art['approved'] == 1) {
 				echo '
-						<a href="' . $scripturl . '?page=' . $art['id'] . '" title="' . $txt['tp-viewarticle'] . '">' . $art['subject_html'] . '</a>';
+						<a href="' . $scripturl . '?page=' . TPArticle::articleParameter($art) . '" title="' . $txt['tp-viewarticle'] . '">' . $art['subject_html'] . '</a>';
 			}
 			else {
 				echo '

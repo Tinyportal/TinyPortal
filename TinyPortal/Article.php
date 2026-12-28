@@ -33,7 +33,7 @@ class Article extends Base
 		$shortnames = ['arti' => [], 'cats' => []];
 		foreach (['arti' => 'SELECT id, shortname FROM {db_prefix}tp_articles WHERE id IN ({array_int:ids})',
 			'cats' => 'SELECT id, value8 AS shortname FROM {db_prefix}tp_variables WHERE id IN ({array_int:ids}) AND type = {string:category}'] as $type => $query) {
-			if ($linked[$type]) {
+			if (!empty($linked[$type])) {
 				$request = $db->db_query('', $query, ['ids' => array_unique($linked[$type]), 'category' => 'category']);
 				while ($row = $db->db_fetch_assoc($request)) {
 					$shortnames[$type][$row['id']] = $row['shortname'];
@@ -47,7 +47,13 @@ class Article extends Base
 	// Both routes interpret numeric parameters as IDs.
 	public static function urlParameter(int $id, ?string $name): string
 	{
-		return $name === null || trim($name) === '' || is_numeric($name) ? (string) $id : rawurlencode($name);
+		$name = htmlspecialchars_decode((string) $name, ENT_QUOTES);
+		return trim($name) === '' || is_numeric($name) ? (string) $id : rawurlencode($name);
+	}
+
+	public static function articleParameter(array $article): string
+	{
+		return self::urlParameter((int) $article['id'], $article['shortname'] ?? null);
 	}
 
 	public static function categoryUrl(array $category): string

@@ -1253,7 +1253,7 @@ function do_articles()
 		$request = $smcFunc['db_query'](
 			'',
 			'
-			SELECT	art.id, art.date, art.frontpage, art.category, art.author_id as author_id,
+			SELECT	art.id, art.shortname, art.date, art.frontpage, art.category, art.author_id as author_id,
 				COALESCE(mem.real_name, art.author) as author, art.subject, art.approved,
 				art.sticky, art.type, art.featured, art.locked, art.off, art.parse as pos
 			FROM {db_prefix}tp_articles AS art
@@ -1290,7 +1290,7 @@ function do_articles()
 		$request = $smcFunc['db_query'](
 			'',
 			'
-			SELECT	art.id, art.date, art.frontpage, art.category, art.author_id as author_id,
+			SELECT	art.id, art.shortname, art.date, art.frontpage, art.category, art.author_id as author_id,
 				COALESCE(mem.real_name, art.author) as author, art.subject, art.approved, art.sticky,
 				art.type, art.featured,art.locked, art.off, art.parse as pos
 			FROM {db_prefix}tp_articles AS art
@@ -1461,7 +1461,7 @@ function do_articles()
 		$request = $smcFunc['db_query'](
 			'',
 			'
-			SELECT art.id, art.date, art.frontpage, art.category, art.author_id AS author_id,
+			SELECT art.id, art.shortname, art.date, art.frontpage, art.category, art.author_id AS author_id,
 				COALESCE(mem.real_name, art.author) AS author, art.subject, art.approved, art.sticky,
 				art.type, art.featured, art.locked, art.off, art.parse AS pos
 			FROM {db_prefix}tp_articles AS art

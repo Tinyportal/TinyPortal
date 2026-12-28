@@ -651,11 +651,23 @@ function TP_getmenu($menu_id)
 		]
 	);
 	if ($smcFunc['db_num_rows']($request) > 0) {
+		$items = [];
+		$linked = [];
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$items[] = $row;
+			if (preg_match('/^(arti|cats)([1-9][0-9]*)$/D', $row['value3'], $match)) {
+				$linked[$match[1]][] = (int) $match[2];
+			}
+		}
+		$names = TPArticle::menuShortNames($linked);
+		foreach ($items as $row) {
 			if ($row['value5'] != -1 && $row['value2'] != '-1') {
 				$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
 				$mtype = substr($row['value3'], 0, 4);
 				$idtype = substr($row['value3'], 4);
+				if ($mtype === 'arti' || $mtype === 'cats') {
+					$idtype = TPArticle::urlParameter((int) $idtype, $names[$mtype][(int) $idtype] ?? null);
+				}
 				if ($mtype != 'cats' && $mtype != 'arti' && $mtype != 'head' && $mtype != 'spac') {
 					$mtype = 'link';
 					$idtype = $row['value3'];
@@ -1167,7 +1179,7 @@ function tp_renderarticle($intro = '')
 		else {
 			$data .= $context['TPortal']['article']['intro'];
 		}
-		$data .= '<p class="tp_readmore"><a href="' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '">' . $txt['tp-readmore'] . '</a></p>';
+		$data .= '<p class="tp_readmore"><a href="' . $scripturl . '?page=' . TPArticle::articleParameter($context['TPortal']['article']) . '">' . $txt['tp-readmore'] . '</a></p>';
 	}
 	else {
 		if ($context['TPortal']['article']['rendertype'] == 'php') {
@@ -1849,7 +1861,7 @@ function art_recentitems($max = 5, $type = 'date')
 	$request = $smcFunc['db_query'](
 		'',
 		'
-			SELECT art.id, art.date, art.subject, art.views, art.rating, art.comments
+			SELECT art.id, art.shortname, art.date, art.subject, art.views, art.rating, art.comments
 			FROM {db_prefix}tp_articles as art
 			WHERE art.off = {int:off} and art.approved = {int:approved}
 			AND art.category > 0
@@ -1867,6 +1879,7 @@ function art_recentitems($max = 5, $type = 'date')
 
 			$data[] = [
 				'id' => $row['id'],
+				'shortname' => $row['shortname'],
 				'subject' => $row['subject'],
 				'subject_html' => TPArticle::escapeDisplayTitle((string) $row['subject']),
 				'views' => $row['views'],
@@ -2401,7 +2414,7 @@ function tp_profile_articles($member_id)
 	$request = $smcFunc['db_query'](
 		'',
 		'
-		SELECT art.id, art.date, art.subject, art.approved, art.off, art.comments, art.views, art.rating, art.voters,
+		SELECT art.id, art.shortname, art.date, art.subject, art.approved, art.off, art.comments, art.views, art.rating, art.voters,
 			art.author_id as authorID, art.category, art.locked
 		FROM {db_prefix}tp_articles AS art
 		WHERE art.author_id = {int:auth}
@@ -2429,7 +2442,7 @@ function tp_profile_articles($member_id)
 					'subject_html' => TPArticle::escapeDisplayTitle((string) $row['subject']),
 					'date' => timeformat($row['date']),
 					'timestamp' => $row['date'],
-					'href' => '' . $scripturl . '?page=' . $row['id'],
+					'href' => $scripturl . '?page=' . TPArticle::articleParameter($row),
 					'comments' => $row['comments'],
 					'views' => $row['views'],
 					'rating_votes' => $rating['votes'],
@@ -2438,7 +2451,7 @@ function tp_profile_articles($member_id)
 					'off' => $row['off'],
 					'locked' => $row['locked'],
 					'catID' => $row['category'],
-					'category' => '<a href="' . $scripturl . '?cat=' . (isset($context['TPortal']['categories_shortname'][$row['category']]) ? $context['TPortal']['categories_shortname'][$row['category']] : '') . '">' . (isset($context['TPortal']['catnames'][$row['category']]) ? $context['TPortal']['catnames'][$row['category']] : '') . '</a>',
+					'category' => '<a href="' . $scripturl . '?cat=' . TPArticle::urlParameter((int) $row['category'], $context['TPortal']['categories_shortname'][$row['category']] ?? null) . '">' . (isset($context['TPortal']['catnames'][$row['category']]) ? $context['TPortal']['catnames'][$row['category']] : '') . '</a>',
 					'editlink' => allowedTo('tp_articles') ? $scripturl . '?action=tpadmin;sa=editarticle' . $row['id'] : $scripturl . '?action=tportal;sa=editarticle' . $row['id'],
 				];
 			}

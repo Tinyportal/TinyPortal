@@ -95,7 +95,7 @@ function articleInsertComment()
 	$title = tp_article_comment_title('tp_article_comment_title');
 	$comment = tp_article_comment_body('tp_article_bodytext');
 	if (empty($context['TPortal']['allow_links_article_comments']) && TPUtil::hasLinks($comment)) {
-		redirectexit('page=' . $article . '#tp-comment');
+		redirectexit('page=' . TPArticle::articleParameter($target) . '#tp-comment');
 	}
 
 	$comment_id = $tpArticle->insertArticleComment($commenter, $article, $comment, $title);
@@ -114,7 +114,7 @@ function articleInsertComment()
 	}
 
 	// go back to the article
-	redirectexit('page=' . $article . '#tp-comment');
+	redirectexit('page=' . TPArticle::articleParameter($target) . '#tp-comment');
 }
 
 function tp_article_comment_title(string $field): string
@@ -189,7 +189,7 @@ function articleShowComments()
 	$request = $smcFunc['db_query'](
 		'',
 		'
-        SELECT art.subject AS pagename, memb.real_name AS author, art.author_id, var.subject, var.comment, var.member_id,
+        SELECT art.subject AS pagename, art.shortname, memb.real_name AS author, art.author_id, var.subject, var.comment, var.member_id,
         var.item_id, var.datetime, mem.real_name AS real_name, var.modified_time, editor.real_name AS editor_name,
         ' . ($user_info['is_guest'] ? '1' : '(COALESCE(log.item, 0) >= var.datetime)') . ' AS is_read
         FROM {db_prefix}tp_comments AS var
@@ -209,6 +209,7 @@ function articleShowComments()
 		while ($row = $smcFunc['db_fetch_assoc']($request)) {
 			$context['TPortal']['artcomments']['new'][] = [
 				'page' => $row['item_id'],
+				'shortname' => $row['shortname'],
 				'pagename' => $row['pagename'],
 				'pagename_html' => TPArticle::escapeDisplayTitle((string) $row['pagename']),
 				'subject' => $row['subject'],
@@ -258,7 +259,7 @@ function articleDeleteComment()
 	}
 
 	$tpArticle->deleteArticleComment($comment['id']);
-	redirectexit('page=' . $comment['item_id']);
+	redirectexit('page=' . TPArticle::urlParameter((int) $comment['item_id'], $comment['shortname'] ?? null));
 }
 
 function articleEditComment()
@@ -290,6 +291,7 @@ function articleEditComment()
 
 	// The article must still be visible and open for comments.
 	$article = (int) $comment['item_id'];
+	$articleParameter = TPArticle::urlParameter($article, $comment['shortname'] ?? null);
 	if (!$moderator) {
 		$target = $tpArticle->getArticle([$article])[0] ?? null;
 		if ($target === null || !TPArticle::canViewListedArticle($target)
@@ -309,7 +311,7 @@ function articleEditComment()
 		if ($title !== (string) $comment['subject'] || $body !== (string) $comment['comment']) {
 			$tpArticle->updateArticleComment($id, $body, $title);
 		}
-		redirectexit('page=' . $article . '#comment' . $id);
+		redirectexit('page=' . $articleParameter . '#comment' . $id);
 	}
 
 	if (TP_SMF21) {
@@ -318,6 +320,7 @@ function articleEditComment()
 	$context['TPortal']['comment_edit'] = [
 		'id' => $id,
 		'article_id' => $article,
+		'article_parameter' => $articleParameter,
 		'title' => $comment['subject'],
 		'body' => un_preparsecode($comment['comment']),
 	];
@@ -352,7 +355,7 @@ function articleRate()
 	}
 
 	tp_add_rating('tp_articles', $article, (int) $context['user']['id'], $rating);
-	redirectexit('page=' . $article);
+	redirectexit('page=' . TPArticle::articleParameter($target));
 }
 
 function articleAttachment()
@@ -890,7 +893,7 @@ function articleShow()
 	$request2 = $smcFunc['db_query'](
 		'',
 		'
-        SELECT id, subject, date, locked, approved, off FROM {db_prefix}tp_articles
+        SELECT id, shortname, subject, date, locked, approved, off FROM {db_prefix}tp_articles
         WHERE author_id = {int:author}
         ORDER BY {raw:sort} {raw:sorter} LIMIT {int:limit} OFFSET {int:start}',
 		['author' => $context['user']['id'],

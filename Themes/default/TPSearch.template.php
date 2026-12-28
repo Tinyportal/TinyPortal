@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -14,6 +14,8 @@
  * Copyright (C) - The TinyPortal Team
  *
  */
+
+use TinyPortal\Article as TPArticle;
 
 // ** Sections **
 // Search Articles Page
@@ -103,7 +105,7 @@ function template_article_search_results()
 		echo '
 	<div class="windowbg">
 		<div class="topic_details">
-			<h5><a href="', $scripturl, '?page=', $res['id'], '">', $res['subject'], '</a></h5>
+			<h5><a href="', $scripturl, '?page=', TPArticle::articleParameter($res), '">', $res['subject'], '</a></h5>
 			<span class="smalltext">', $txt['tp-by'], ' ', $res['author'], ' - ', timeformat($res['date']), '</span>
 		</div>
 		<div class="list_posts">', $res['body'], '</div>

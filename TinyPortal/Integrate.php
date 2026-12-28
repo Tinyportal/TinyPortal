@@ -992,7 +992,7 @@ class Integrate
 				$dB = Database::getInstance();
 				$page = (string) $actions['page'];
 				$request = $dB->db_query('', '
-					SELECT art.id, art.subject, art.category, art.off, art.approved, cat.value3
+					SELECT art.id, art.shortname, art.subject, art.category, art.off, art.approved, cat.value3
 					FROM {db_prefix}tp_articles AS art
 					INNER JOIN {db_prefix}tp_variables AS cat ON (cat.id = art.category AND cat.type = {string:type})
 					WHERE ' . (is_numeric($page) ? 'art.id = {int:page}' : 'art.shortname = {string:page}') . Article::publicationFilter('art', time()) . '
@@ -1000,7 +1000,7 @@ class Integrate
 				$article = $dB->db_fetch_assoc($request);
 				$dB->db_free_result($request);
 				if ($article && Article::canViewListedArticle($article, true)) {
-					return sprintf($txt['tp-who-article'], Article::escapeDisplayTitle($article['subject']), (int) $article['id'], $scripturl);
+					return sprintf($txt['tp-who-article'], Article::escapeDisplayTitle($article['subject']), Article::articleParameter($article), $scripturl);
 				}
 				return $txt['tp-who-articles'];
 			}
@@ -1008,13 +1008,13 @@ class Integrate
 				$dB = Database::getInstance();
 				$cat = (string) $actions['cat'];
 				$request = $dB->db_query('', '
-					SELECT id, value1, value3 FROM {db_prefix}tp_variables
+					SELECT id, value1, value3, value8 FROM {db_prefix}tp_variables
 					WHERE type = {string:type} AND ' . (is_numeric($cat) ? 'id = {int:cat}' : 'value8 = {string:cat}') . '
 					LIMIT 1', ['type' => 'category', 'cat' => is_numeric($cat) ? (int) $cat : $cat]);
 				$category = $dB->db_fetch_assoc($request);
 				$dB->db_free_result($request);
 				if ($category && get_perm((string) $category['value3'], 'tp_articles')) {
-					return sprintf($txt['tp-who-category'], Article::escapeDisplayTitle($category['value1']), (int) $category['id'], $scripturl);
+					return sprintf($txt['tp-who-category'], Article::escapeDisplayTitle($category['value1']), Article::urlParameter((int) $category['id'], $category['value8']), $scripturl);
 				}
 				return $txt['tp-who-categories'];
 			}

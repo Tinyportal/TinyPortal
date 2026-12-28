@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -14,6 +14,8 @@
  * Copyright (C) - The TinyPortal Team
  *
  */
+
+use TinyPortal\Article as TPArticle;
 
 // ** Sections **
 // Frontpage template
@@ -139,7 +141,7 @@ function template_category()
 			$buts[$cats['id']] = [
 				'text' => 'catlist' . $cats['id'],
 				'lang' => false,
-				'url' => $scripturl . '?cat=' . (!empty($cats['shortname']) ? $cats['shortname'] : $cats['id']),
+				'url' => $scripturl . '?cat=' . TPArticle::urlParameter((int) $cats['id'], $cats['shortname'] ?? null),
 				'active' => false,
 			];
 			if ($cats['selected']) {

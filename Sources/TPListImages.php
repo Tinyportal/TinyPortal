@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author tinoest - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -15,6 +15,7 @@
  *
  */
 
+use TinyPortal\Article as TPArticle;
 use TinyPortal\ImageUsage;
 use TinyPortal\Upload as TPUpload;
 
@@ -267,6 +268,15 @@ function tp_image_manager_usage_objects(array $rows): array
 	global $scripturl, $context;
 
 	$objects = [];
+	$articleIds = [];
+	if (allowedTo('tp_articles')) {
+		foreach ($rows as $object) {
+			if ($object['object_type'] === 'comment' && (int) $object['parent_id'] > 0) {
+				$articleIds[] = (int) $object['parent_id'];
+			}
+		}
+	}
+	$names = $articleIds ? TPArticle::menuShortNames(['arti' => $articleIds]) : [];
 	$session = ';' . $context['session_var'] . '=' . $context['session_id'];
 	foreach ($rows as $object) {
 		$id = (int) $object['object_id'];
@@ -277,7 +287,7 @@ function tp_image_manager_usage_objects(array $rows): array
 			case 'comment':
 				if (allowedTo('tp_articles')) {
 					$article = $type === 'comment' ? (int) $object['parent_id'] : $id;
-					$link = $type === 'comment' ? '?page=' . $article . '#tp-comment' : '?action=tpadmin;sa=editarticle;article=' . $article;
+					$link = $type === 'comment' ? '?page=' . TPArticle::urlParameter($article, $names['arti'][$article] ?? null) . '#tp-comment' : '?action=tpadmin;sa=editarticle;article=' . $article;
 				}
 				break;
 			case 'block':

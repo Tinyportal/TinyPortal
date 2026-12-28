@@ -416,7 +416,7 @@ function doTPpage()
 	if (!empty($_GET['page'])) {
 		$page = TPUtil::filter('page', 'get', 'string');
 
-		$_SESSION['login_url'] = $scripturl . '?page=' . $page;
+		$_SESSION['login_url'] = $scripturl . '?page=' . rawurlencode(htmlspecialchars_decode((string) $page, ENT_QUOTES));
 
 		$tpArticle = TPArticle::getInstance();
 		$article = $tpArticle->getArticle($page);
@@ -452,13 +452,12 @@ function doTPpage()
 			}
 
 			if ($valid && get_perm((string) ($article['value3'] ?? ''), 'tp_articles')) {
+				$_SESSION['login_url'] = $scripturl . '?page=' . TPArticle::articleParameter($article);
 				// compability towards old articles
 				if (empty($article['type'])) {
 					$article['type'] = $article['rendertype'] = 'html';
 				}
 
-				// shortname title
-				$article['shortname'] = un_htmlspecialchars($article['shortname']);
 				// Add ratings together
 				$article['rating'] = empty($article['rating']) ? 0 : array_sum(explode(',', $article['rating']));
 				// Make sure voters is set
@@ -510,7 +509,7 @@ function doTPpage()
 
 						$context['TPortal']['article']['comment_posts'][] = [
 							'id' => $row['id'],
-							'subject' => '<a href="' . $scripturl . '?page=' . (int) $context['TPortal']['article']['id'] . '#comment' . (int) $row['id'] . '">' . TPArticle::escapeDisplayTitle((string) $row['subject']) . '</a>',
+							'subject' => '<a href="' . $scripturl . '?page=' . TPArticle::articleParameter($context['TPortal']['article']) . '#comment' . (int) $row['id'] . '">' . TPArticle::escapeDisplayTitle((string) $row['subject']) . '</a>',
 							'text' => parse_bbc($row['comment']),
 							'timestamp' => $row['datetime'],
 							'date' => timeformat($row['datetime']),
@@ -646,7 +645,7 @@ function doTPpage()
 						$context['TPortal']['printbody'] = $what;
 					}
 
-					$context['TPortal']['print'] = '<a href="' . $scripturl . '?page=' . $article['id'] . '"><strong>' . $txt['tp-printgoback'] . '</strong></a>';
+					$context['TPortal']['print'] = '<a href="' . $scripturl . '?page=' . TPArticle::articleParameter($article) . '"><strong>' . $txt['tp-printgoback'] . '</strong></a>';
 
 					loadtemplate('TPprint');
 					$context['template_layers'] = ['tp_print'];
@@ -679,10 +678,10 @@ function doTPpage()
 					TPstrip_linktree();
 
 					foreach (tp_category_parents($context['TPortal']['article']['category'], $allcats) as $parent) {
-						TPadd_linktree($scripturl . '?cat=' . $parent['shortname'], $parent['name']);
+						TPadd_linktree($scripturl . '?cat=' . TPArticle::urlParameter((int) $parent['id'], $parent['shortname']), $parent['name']);
 					}
 
-					TPadd_linktree($scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']), $context['TPortal']['article']['subject_html']);
+					TPadd_linktree($scripturl . '?page=' . TPArticle::articleParameter($context['TPortal']['article']), $context['TPortal']['article']['subject_html']);
 				}
 
 				$context['page_title'] = $context['TPortal']['article']['subject_html'];
@@ -838,6 +837,7 @@ function doTPcat()
 						// Add the rating together
 						$row['rating'] = empty($row['rating']) ? 0 : array_sum(explode(',', $row['rating']));
 						$row = TPArticle::withDisplayTitle($row);
+						$row['category_shortname'] = $category['value8'];
 						// expand the vislaoptions
 						$row['visual_options'] = explode(',', $row['options']);
 
@@ -921,7 +921,7 @@ function doTPcat()
 				// add any parents to the linktree
 				foreach (tp_category_parents($context['TPortal']['category']['value2'], $allcats) as $parent) {
 					if ($parent['id'] != $category['id']) {
-						TPadd_linktree($scripturl . '?cat=' . $parent['shortname'], $parent['name']);
+						TPadd_linktree($scripturl . '?cat=' . TPArticle::urlParameter((int) $parent['id'], $parent['shortname']), $parent['name']);
 					}
 				}
 
@@ -1494,6 +1494,7 @@ function doTPfrontpage()
 				if (!TPArticle::canViewListedArticle($article, true)) {
 					continue;
 				}
+				$article['category_shortname'] = $article['value8'];
 				$context['TPortal']['blockarticles'][$article['id']] = TPArticle::withDisplayTitle($article);
 				$context['TPortal']['blockarticles'][$article['id']]['avatar'] = set_avatar_data(
 					[
@@ -1943,11 +1944,10 @@ function TPortal_menubox()
 		$idtype = substr((string) $row['value3'], 4);
 		$icon = '';
 		if ($mtype == 'arti' || $mtype == 'cats') {
-			if (!empty($shortnames[$mtype][(int) $idtype])) {
-				$idtype = $shortnames[$mtype][(int) $idtype];
-			}
-			if ($mtype == 'cats' && isset($context['TPortal']['article_categories']['icon'][$idtype])) {
-				$icon = $context['TPortal']['article_categories']['icon'][$idtype];
+			$itemId = (int) $idtype;
+			$idtype = TPArticle::urlParameter($itemId, $shortnames[$mtype][$itemId] ?? null);
+			if ($mtype == 'cats' && isset($context['TPortal']['article_categories']['icon'][$itemId])) {
+				$icon = $context['TPortal']['article_categories']['icon'][$itemId];
 			}
 		}
 		elseif ($mtype == 'head') {

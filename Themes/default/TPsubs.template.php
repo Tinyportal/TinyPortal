@@ -955,7 +955,7 @@ function TPortal_module()
 			$it = art_recentitems('5', 'date');
 			if (is_countable($it) && count($it) > 0) {
 				foreach ($it as $item) {
-					echo '<span class="smalltext"><a title="' . $item['date'] . '" href="' . $scripturl . '?page=' . $item['id'] . '">' . $item['subject_html'] . '</a>
+					echo '<span class="smalltext"><a title="' . $item['date'] . '" href="' . $scripturl . '?page=' . TPArticle::articleParameter($item) . '">' . $item['subject_html'] . '</a>
 						</span><br>';
 				}
 			}
@@ -965,7 +965,7 @@ function TPortal_module()
 			$it = art_recentitems('5', 'views');
 			if (is_countable($it) && count($it) > 0) {
 				foreach ($it as $item) {
-					echo '<span class="smalltext"><a title="' . $txt['tp-views'] . ': ' . $item['views'] . '" href="' . $scripturl . '?page=' . $item['id'] . '">' . $item['subject_html'] . '</a>
+					echo '<span class="smalltext"><a title="' . $txt['tp-views'] . ': ' . $item['views'] . '" href="' . $scripturl . '?page=' . TPArticle::articleParameter($item) . '">' . $item['subject_html'] . '</a>
 						</span><br>';
 				}
 			}
@@ -975,7 +975,7 @@ function TPortal_module()
 			$it = art_recentitems('5', 'comments');
 			if (is_countable($it) && count($it) > 0) {
 				foreach ($it as $item) {
-					echo '<span class="smalltext"><a title="' . $item['comments'] . '" href="' . $scripturl . '?page=' . $item['id'] . '">' . $item['subject_html'] . '</a>
+					echo '<span class="smalltext"><a title="' . $item['comments'] . '" href="' . $scripturl . '?page=' . TPArticle::articleParameter($item) . '">' . $item['subject_html'] . '</a>
 						(' . $item['comments'] . ')<br></span>';
 				}
 			}
@@ -1118,7 +1118,7 @@ function TPortal_categorybox()
 		echo '<div class="middletext" ', (count($context['TPortal']['blockarticle_titles'][$context['TPortal']['blocklisting']]) > $context['TPortal']['blocklisting_height'] && $context['TPortal']['blocklisting_height'] != '0') ? ' style="overflow: auto; width: 100%; height: ' . $context['TPortal']['blocklisting_height'] . 'em;"' : '' ,'>';
 		foreach ($context['TPortal']['blockarticle_titles'][$context['TPortal']['blocklisting']] as $listing) {
 			if ($listing['category'] == $context['TPortal']['blocklisting']) {
-				echo '<span class="tp-strong"><a href="' . $scripturl . '?page=' . $listing['shortname'] . '">' . $listing['subject_html'] . '</a></span> ' , $context['TPortal']['blocklisting_author'] == '1' ? $txt['by'] . ' ' . $listing['poster'] : '' , '<br>';
+				echo '<span class="tp-strong"><a href="' . $scripturl . '?page=' . TPArticle::articleParameter($listing) . '">' . $listing['subject_html'] . '</a></span> ' , $context['TPortal']['blocklisting_author'] == '1' ? $txt['by'] . ' ' . $listing['poster'] : '' , '<br>';
 			}
 		}
 		echo '</div>';
@@ -1962,11 +1962,11 @@ function article_comments_total($render = true)
 	if ((in_array('comments', $context['TPortal']['article']['visual_options'])) || (in_array('commentallow', $context['TPortal']['article']['visual_options']))) {
 		$data = '
 		<div class="tp_article_boardnews">
-		<a href="' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '#tp-comment">' . $context['TPortal']['article']['comments'] . ' ' . ($context['TPortal']['article']['comments'] == 1 ? $txt['tp-comment'] : $txt['tp-comments']) . '</a>';
+		<a href="' . $scripturl . '?page=' . TPArticle::articleParameter($context['TPortal']['article']) . '#tp-comment">' . $context['TPortal']['article']['comments'] . ' ' . ($context['TPortal']['article']['comments'] == 1 ? $txt['tp-comment'] : $txt['tp-comments']) . '</a>';
 
 		if (in_array('commentallow', $context['TPortal']['article']['visual_options']) && isset($context['TPortal']['can_artcomment']) == 1) {
 			$data .= '
-			&nbsp;|&nbsp;' . '<a href="' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '#tp-comment">' . $txt['tp-writecomment'] . '</a>';
+			&nbsp;|&nbsp;' . '<a href="' . $scripturl . '?page=' . TPArticle::articleParameter($context['TPortal']['article']) . '#tp-comment">' . $txt['tp-writecomment'] . '</a>';
 		}
 
 		$data .= '
@@ -1994,7 +1994,7 @@ function article_title($render = true)
 		}
 		else {
 			$data = '
-		<a href="' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '">' . $context['TPortal']['article']['subject_html'] . '</a>';
+		<a href="' . $scripturl . '?page=' . TPArticle::articleParameter($context['TPortal']['article']) . '">' . $context['TPortal']['article']['subject_html'] . '</a>';
 		}
 	}
 
@@ -2012,7 +2012,9 @@ function article_category($render = true)
 
 	$data = '';
 
-	$catNameOrId = !empty($context['TPortal']['article']['category_shortname']) ? $context['TPortal']['article']['category_shortname'] : $context['TPortal']['article']['category'];
+	$catNameOrId = isset($context['TPortal']['article']['boardnews'])
+		? $context['TPortal']['article']['category']
+		: TPArticle::urlParameter((int) ($context['TPortal']['article']['category'] ?? 0), $context['TPortal']['article']['category_shortname'] ?? null);
 
 	if (!empty($context['TPortal']['article']['category_name'])) {
 		if (isset($context['TPortal']['article']['boardnews'])) {
@@ -2093,7 +2095,7 @@ function article_print($render = true)
 		}
 		elseif (!$context['user']['is_guest']) {
 			$data .= '
-					<div class="article_rating"><a href="' . $scripturl . '?page=' . $context['TPortal']['article']['id'] . ';print">' . $txt['tp-print'] . '</a></div>';
+					<div class="article_rating"><a href="' . $scripturl . '?page=' . TPArticle::articleParameter($context['TPortal']['article']) . ';print">' . $txt['tp-print'] . '</a></div>';
 		}
 	}
 
@@ -2200,26 +2202,27 @@ function article_bookmark($render = true)
 	$data = '';
 
 	if (in_array('social', $context['TPortal']['article']['visual_options'])) {
+		$shareUrl = rawurlencode($scripturl . '?page=' . TPArticle::articleParameter($context['TPortal']['article']));
 		$data .= '
 	<div>
 		<div class="tp_article_social">';
 		if (!$context['TPortal']['hide_article_facebook'] == '1') {
-			$data .= '<a href="http://www.facebook.com/sharer.php?u=' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '" target="_blank"><img class="tp_social" src="' . $settings['tp_images_url'] . '/social/facebook.png" alt="Share on Facebook!" title="Share on Facebook!" /></a>';
+			$data .= '<a href="http://www.facebook.com/sharer.php?u=' . $shareUrl . '" target="_blank"><img class="tp_social" src="' . $settings['tp_images_url'] . '/social/facebook.png" alt="Share on Facebook!" title="Share on Facebook!" /></a>';
 		}
 		if (!$context['TPortal']['hide_article_twitter'] == '1') {
-			$data .= '<a href="https://x.com/intent/post?url=' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '" target="_blank"><img class="tp_social" title="Share on X!" src="' . $settings['tp_images_url'] . '/social/twitter-x.png" alt="Share on Twitter!" /></a>';
+			$data .= '<a href="https://x.com/intent/post?url=' . $shareUrl . '" target="_blank"><img class="tp_social" title="Share on X!" src="' . $settings['tp_images_url'] . '/social/twitter-x.png" alt="Share on Twitter!" /></a>';
 		}
 		if (!$context['TPortal']['hide_article_reddit'] == '1') {
-			$data .= '<a href="http://www.reddit.com/submit?url=' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '" target="_blank"><img class="tp_social" src="' . $settings['tp_images_url'] . '/social/reddit.png" alt="Reddit" title="Reddit" /></a>';
+			$data .= '<a href="http://www.reddit.com/submit?url=' . $shareUrl . '" target="_blank"><img class="tp_social" src="' . $settings['tp_images_url'] . '/social/reddit.png" alt="Reddit" title="Reddit" /></a>';
 		}
 		if (!$context['TPortal']['hide_article_digg'] == '1') {
-			$data .= '<a href="http://digg.com/submit?url=' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '&amp;title=' . $context['TPortal']['article']['subject_url'] . '" target="_blank"><img class="tp_social" title="Digg this story!" src="' . $settings['tp_images_url'] . '/social/digg.png" alt="Digg this story!" /></a>';
+			$data .= '<a href="http://digg.com/submit?url=' . $shareUrl . '&amp;title=' . $context['TPortal']['article']['subject_url'] . '" target="_blank"><img class="tp_social" title="Digg this story!" src="' . $settings['tp_images_url'] . '/social/digg.png" alt="Digg this story!" /></a>';
 		}
 		if (!$context['TPortal']['hide_article_delicious'] == '1') {
-			$data .= '<a href="http://del.icio.us/post?url=' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '&amp;title=' . $context['TPortal']['article']['subject_url'] . '" target="_blank"><img class="tp_social" src="' . $settings['tp_images_url'] . '/social/delicious.png" alt="Del.icio.us" title="Del.icio.us" /></a>';
+			$data .= '<a href="http://del.icio.us/post?url=' . $shareUrl . '&amp;title=' . $context['TPortal']['article']['subject_url'] . '" target="_blank"><img class="tp_social" src="' . $settings['tp_images_url'] . '/social/delicious.png" alt="Del.icio.us" title="Del.icio.us" /></a>';
 		}
 		if (!$context['TPortal']['hide_article_stumbleupon'] == '1') {
-			$data .= '<a href="http://www.stumbleupon.com/submit?url=' . $scripturl . '?page=' . (!empty($context['TPortal']['article']['shortname']) ? $context['TPortal']['article']['shortname'] : $context['TPortal']['article']['id']) . '" target="_blank"><img class="tp_social" src="' . $settings['tp_images_url'] . '/social/stumbleupon.png" alt="StumbleUpon" title="Stumbleupon" /></a>';
+			$data .= '<a href="http://www.stumbleupon.com/submit?url=' . $shareUrl . '" target="_blank"><img class="tp_social" src="' . $settings['tp_images_url'] . '/social/stumbleupon.png" alt="StumbleUpon" title="Stumbleupon" /></a>';
 		}
 		$data .= '
 		</div>
@@ -2336,12 +2339,12 @@ function article_morelinks($render = true)
 	if (in_array('category', $context['TPortal']['article']['visual_options'])) {
 		if (in_array('category', $context['TPortal']['article']['visual_options']) && isset($context['TPortal']['article']['others'])) {
 			$data .= '
-	<h2 class="titlebg tp_article_extra"><a href="' . $scripturl . '?cat=' . (!empty($context['TPortal']['article']['category_shortname']) ? $context['TPortal']['article']['category_shortname'] : $context['TPortal']['article']['category']) . '">' . $txt['tp-articles'] . ' ' . $txt['in'] . ' &#171; ' . $context['TPortal']['article']['category_name'] . ' &#187;</a></h2>
+	<h2 class="titlebg tp_article_extra"><a href="' . $scripturl . '?cat=' . (TPArticle::urlParameter((int) ($context['TPortal']['article']['category'] ?? 0), $context['TPortal']['article']['category_shortname'] ?? null)) . '">' . $txt['tp-articles'] . ' ' . $txt['in'] . ' &#171; ' . $context['TPortal']['article']['category_name'] . ' &#187;</a></h2>
 
 	<div style="overflow: hidden;">
 		<ul class="disc">';
 			foreach ($context['TPortal']['article']['others'] as $art) {
-				$data .= '<li' . (isset($art['selected']) ? ' class="selected"' : '') . '><a href="' . $scripturl . '?page=' . (!empty($art['shortname']) ? $art['shortname'] : $art['id']) . '">' . $art['subject_html'] . '</a></li>';
+				$data .= '<li' . (isset($art['selected']) ? ' class="selected"' : '') . '><a href="' . $scripturl . '?page=' . TPArticle::articleParameter($art) . '">' . $art['subject_html'] . '</a></li>';
 			}
 			$data .= '
 		</ul>
