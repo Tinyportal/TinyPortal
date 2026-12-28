@@ -413,7 +413,7 @@ function doTPpage()
 	$now = time();
 
 	// check validity and fetch it
-	if (!empty($_GET['page'])) {
+	if (!empty($_GET['page']) && is_scalar($_GET['page'])) {
 		$page = TPUtil::filter('page', 'get', 'string');
 
 		$_SESSION['login_url'] = $scripturl . '?page=' . rawurlencode(htmlspecialchars_decode((string) $page, ENT_QUOTES));
@@ -426,32 +426,22 @@ function doTPpage()
 		}
 
 		if (is_array($article) && !empty($article)) {
-			$shown = false;
-			$valid = true;
-
-			// if its not approved, say so.
+			// Only article managers should see the publication status of unavailable articles.
+			$status = null;
 			if ($article['approved'] == 0) {
-				TP_error($txt['tp-notapproved']);
-				$shown = true;
+				$status = 'tp-notapproved';
+			}
+			elseif ($article['category'] < 1 || !isset($article['value3'])) {
+				$status = 'tp-nocategory';
+			}
+			elseif ($article['off'] == 1) {
+				$status = 'tp-noton';
 			}
 
-			// and for no category
-			if (($article['category'] < 1 || !isset($article['value3'])) && $shown == false) {
-				TP_error($txt['tp-nocategory']);
-				$shown = true;
-			}
-
-			// likewise for off.
-			if ($article['off'] == 1 && $shown == false) {
-				TP_error($txt['tp-noton']);
-				$shown = true;
-			}
-
-			if ($shown == true && !allowedTo('tp_articles')) {
-				$valid = false;
-			}
-
-			if ($valid && get_perm((string) ($article['value3'] ?? ''), 'tp_articles')) {
+			if (($status === null || allowedTo('tp_articles')) && get_perm((string) ($article['value3'] ?? ''), 'tp_articles')) {
+				if ($status !== null) {
+					TP_error($txt[$status]);
+				}
 				$_SESSION['login_url'] = $scripturl . '?page=' . TPArticle::articleParameter($article);
 				// compability towards old articles
 				if (empty($article['type'])) {
@@ -689,6 +679,7 @@ function doTPpage()
 			}
 			else {
 				$context['art_error'] = true;
+				return;
 			}
 
 			if (allowedTo('tp_articles') && TPArticle::schedulingEnabled() && !TPPublication::isPublished(TPArticle::publicationSchedule($article), time())) {
@@ -701,15 +692,9 @@ function doTPpage()
 			}
 			return $article['id'];
 		}
-		else {
-			$context['art_error'] = true;
-		}
-	}
-	else {
-		return;
 	}
 
-	return;
+	$context['art_error'] = true;
 }
 
 function tp_category_parents($category, array $allcats): array
@@ -740,7 +725,7 @@ function doTPcat()
 	$now = time();
 
 	// check validity and fetch it
-	if (!empty($_GET['cat'])) {
+	if (!empty($_GET['cat']) && is_scalar($_GET['cat'])) {
 		$cat = TPUtil::filter('cat', 'get', 'string');
 		$catid = is_numeric($cat) ? 'id = {int:cat}' : 'value8 = {string:cat}';
 
@@ -945,17 +930,11 @@ function doTPcat()
 				$context['page_title'] = $context['TPortal']['category']['value1'];
 				return $category['id'];
 			}
-			else {
-				return;
-			}
-		}
-		else {
-			$context['cat_error'] = true;
 		}
 	}
-	else {
-		return;
-	}
+
+	// Missing and restricted categories use the same SMF error page.
+	$context['cat_error'] = true;
 }
 
 // do the frontpage
