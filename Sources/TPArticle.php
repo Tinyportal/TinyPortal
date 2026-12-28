@@ -570,7 +570,7 @@ function articleEdit()
 						$smcFunc['db_free_result']($request);
 						break;
 					case 'shortname':
-						$article_data[$setting] = htmlspecialchars(str_replace(' ', '-', $value), ENT_QUOTES);
+						$article_data[$setting] = htmlspecialchars(str_replace(' ', '-', str_replace(['&', "'", '"', '<', '>'], '', $value)), ENT_QUOTES);
 						break;
 					case 'intro':
 					case 'body':
