@@ -1,6 +1,6 @@
 <?php
 
-// Version: 3.1.1; TPortal
+// Version: 3.2.0; TPortal
 
 global $txt, $context, $scripturl;
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.1
+ * @version 3.2.0
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -158,7 +158,7 @@ class Integrate
 			'CACHEDIR' => $cachedir,
 			'SOURCEDIR' => $sourcedir,
 			'TPLANGUAGEDIR' => $languagesdir ?? $boarddir . '/Themes/default/languages',
-			'TPVERSION' => 'v311rc2',
+			'TPVERSION' => 'v320rc1',
 			'TP_PGSQL' => $db_type == 'postgresql',
 		];
 
@@ -337,7 +337,7 @@ class Integrate
 		else {
 			$tmp = isset($txt['tp-tphelp']) ? $txt['tp-tphelp'] : 'Help';
 			$find = '<a href="' . $scripturl . '?action=help">' . $txt['help'] . '</a>';
-			$replace = '<a href="https://www.tinyportal.net/docs/" target=_blank title="TinyPortal 3.1.1">' . $tmp . '</a>';
+			$replace = '<a href="https://www.tinyportal.net/docs/" target=_blank title="TinyPortal 3.2.0 RC1">' . $tmp . '</a>';
 			$buffer = str_replace($find, $replace . ' | ' . $find, $buffer);
 		}
 

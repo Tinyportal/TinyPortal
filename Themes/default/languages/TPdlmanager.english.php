@@ -1,6 +1,6 @@
 <?php
 
-// Version: 3.1.1; TPdlmanager
+// Version: 3.2.0; TPdlmanager
 
 global $scripturl;
 

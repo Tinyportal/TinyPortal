@@ -1,6 +1,6 @@
 <?php
 
-// Version: 3.1.1; TPortalAdmin
+// Version: 3.2.0; TPortalAdmin
 
 // Menu
 $txt['tp-artsettings'] = 'Article settings';

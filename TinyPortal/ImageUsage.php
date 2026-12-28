@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.1
+ * @version 3.2.0
  * @author @rjen - https://www.tinyportal.net
  * @license MPL 2.0
  */

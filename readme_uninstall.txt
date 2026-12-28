@@ -1,4 +1,4 @@
-Uninstalling TinyPortal v3.1.1 for SMF
+Uninstalling TinyPortal v3.2.0 RC1 for SMF
 
 [size=14pt][b]Thanks for using TinyPortal![/b][/size]
 
