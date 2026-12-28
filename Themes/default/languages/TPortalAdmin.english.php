@@ -704,6 +704,8 @@ $txt['tp-approved'] = 'Approved';
 $txt['tp-display'] = 'Display';
 $txt['tp-shortnamedesc'] = 'Here you can create \'meaningful URLs\': specify a short text to be used in the page URL display. Without a value the URL will be displayed as: .../index.php?cat=20. if a value is added (for example \'books\') the url will show as: .../index.php?cat=books';
 
+$txt['tp-shortname-invalid'] = 'Enter a valid shortname without quotes, semicolons, colons, angle brackets or control characters. Leave an existing shortname unchanged to keep its URL.';
+
 $txt['tp_article_import_hint'] = 'Use the name of an HTML file in tp-files/tp-articles/imported.';
 
 // TParticle

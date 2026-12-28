@@ -44,6 +44,12 @@ class Article extends Base
 		return $shortnames;
 	}
 
+	// Validate only new or changed shortnames; legacy values are left untouched.
+	public static function validShortname($name): bool
+	{
+		return is_string($name) && preg_match('~[\'";:<>\x00-\x1f\x7f]~', $name) === 0;
+	}
+
 	// Both routes interpret numeric parameters as IDs.
 	public static function urlParameter(int $id, ?string $name): string
 	{

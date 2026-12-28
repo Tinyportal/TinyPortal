@@ -89,7 +89,7 @@ function template_submitarticle()
 					<span class="tptooltip" title="', $txt['help'], '"></span></a><label class="tp-strong" for="tp_article_shortname">' . $txt['tp-shortname'] . '</label>
 				</dt>
 				<dd>
-					<input type="text" id="tp_article_shortname" name="tp_article_shortname" value="' . $mg['shortname'] . '" size=20 pattern="[^\'\x22;:]+" >
+					<input type="text" id="tp_article_shortname" name="tp_article_shortname" value="' . htmlspecialchars(htmlspecialchars_decode((string) ($mg['shortname'] ?? ''), ENT_QUOTES), ENT_QUOTES | ENT_SUBSTITUTE) . '" size=20 >
 				</dd>
 			</dl>';
 	$codeReadOnly = !empty($context['TPortal']['article_code_read_only']);

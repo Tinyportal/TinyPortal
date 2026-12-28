@@ -667,7 +667,7 @@ function template_editcategory()
 						<span class="tptooltip" title="', $txt['help'], '"></span></a><label class="tp-strong" for="tp_category_value8">', $txt['tp-shortname'], '</label>
 					</dt>
 					<dd>
-						<input type="text" id="tp_category_value8" name="tp_category_value8" value="' , isset($mg['value8']) ? $mg['value8'] : '' , '" size="20" pattern="[^\'\x22;:]+" ><br><br>
+						<input type="text" id="tp_category_value8" name="tp_category_value8" value="' , htmlspecialchars((string) ($mg['value8'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE) , '" size="20" ><br><br>
 					</dd>
 					<dt>
 						<label for="tp_category_value2">', $txt['tp-parent'], '</label>
@@ -884,7 +884,7 @@ function template_addcategory()
 						<span class="tptooltip" title="', $txt['help'], '"></span></a><label class="tp-strong" for="tp_cat_shortname">', $txt['tp-shortname'], '</label>
 					</dt>
 					<dd>
-						<input type="text" id="tp_cat_shortname" name="tp_cat_shortname" value="" size="20" pattern="[A-Za-z0-9- ]" ><br><br>
+						<input type="text" id="tp_cat_shortname" name="tp_cat_shortname" value="" size="20" ><br><br>
 					</dd>
 					<dt>
 						<label for="tp_cat_parent">' . $txt['tp-parent'] . '</label>

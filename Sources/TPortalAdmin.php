@@ -2090,7 +2090,10 @@ function do_postchecks()
 			isAllowedTo('tp_articles');
 			$name = !empty($_POST['tp_cat_name']) ? $_POST['tp_cat_name'] : $txt['tp-noname'];
 			$parent = !empty($_POST['tp_cat_parent']) ? $_POST['tp_cat_parent'] : '0';
-			$shortname = is_string($_POST['tp_cat_shortname'] ?? null) ? str_replace(['&', "'", '"', '<', '>'], '', $_POST['tp_cat_shortname']) : '';
+			$shortname = $_POST['tp_cat_shortname'] ?? '';
+			if (!TPArticle::validShortname($shortname)) {
+				fatal_lang_error('tp-shortname-invalid', false);
+			}
 
 			$smcFunc['db_insert'](
 				'INSERT',
@@ -2149,14 +2152,21 @@ function do_postchecks()
 			$groups = [];
 			$where = (int) filter_var($_POST['tpadmin_form_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 			$request = $smcFunc['db_query']('', '
-				SELECT id FROM {db_prefix}tp_variables
+				SELECT id, value8 FROM {db_prefix}tp_variables
 				WHERE id = {int:id} AND type = {string:type} LIMIT 1',
 				['id' => $where, 'type' => 'category']
 			);
-			$exists = $smcFunc['db_num_rows']($request) > 0;
+			$category = $smcFunc['db_fetch_assoc']($request);
 			$smcFunc['db_free_result']($request);
-			if (!$exists) {
+			if (!$category) {
 				redirectexit('action=tpadmin;sa=categories');
+			}
+			$oldShortname = (string) $category['value8'];
+			// Validate before any category fields are updated.
+			if (array_key_exists('tp_category_value8', $_POST)
+				&& $_POST['tp_category_value8'] !== $oldShortname
+				&& !TPArticle::validShortname($_POST['tp_category_value8'])) {
+				fatal_lang_error('tp-shortname-invalid', false);
 			}
 			$canManageTemplate = allowedTo('admin_forum');
 			$layoutSubmitted = false;
@@ -2171,8 +2181,8 @@ function do_postchecks()
 						continue;
 					}
 					if (in_array($param, ['value5', 'value6', 'value8'])) {
-						if ($param === 'value8') {
-							$value = str_replace(['&', "'", '"', '<', '>'], '', $value);
+						if ($param === 'value8' && $value === $oldShortname) {
+							continue;
 						}
 						$smcFunc['db_query'](
 							'',
