@@ -158,7 +158,7 @@ class Integrate
 			'CACHEDIR' => $cachedir,
 			'SOURCEDIR' => $sourcedir,
 			'TPLANGUAGEDIR' => $languagesdir ?? $boarddir . '/Themes/default/languages',
-			'TPVERSION' => 'v320rc1',
+			'TPVERSION' => 'v320rc2',
 			'TP_PGSQL' => $db_type == 'postgresql',
 		];
 
@@ -337,7 +337,7 @@ class Integrate
 		else {
 			$tmp = isset($txt['tp-tphelp']) ? $txt['tp-tphelp'] : 'Help';
 			$find = '<a href="' . $scripturl . '?action=help">' . $txt['help'] . '</a>';
-			$replace = '<a href="https://www.tinyportal.net/docs/" target=_blank title="TinyPortal 3.2.0 RC1">' . $tmp . '</a>';
+			$replace = '<a href="https://www.tinyportal.net/docs/" target=_blank title="TinyPortal 3.2.0 RC2">' . $tmp . '</a>';
 			$buffer = str_replace($find, $replace . ' | ' . $find, $buffer);
 		}
 
@@ -482,8 +482,8 @@ class Integrate
 		$parentKeys = [];
 		$i = 0;
 		while ($row = $dB->db_fetch_assoc($request)) {
-			$row['name'] = Util::menuItemTitle((string) $row['name'], $row['menu_settings']);
 			$href = substr($row['href'], 4);
+			$row['name'] = Util::menuItemTitle((string) $row['name'], $row['menu_settings'], $href);
 			$row['href'] = strpos($href, '?') === 0 ? $scripturl . $href : $href;
 			if (strpos($row['position'], 'child:') === 0) {
 				$children[substr($row['position'], 6)][$row['id']] = $row;

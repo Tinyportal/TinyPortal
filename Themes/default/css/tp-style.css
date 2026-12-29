@@ -2033,6 +2033,13 @@ dl.tp_title dd {
 	padding-inline-start: 1em;
 }
 
+#tp-menu-item #tp_menu_name[readonly] {
+	background: #e9e9e9;
+	color: #555;
+}
+
+#tp-menu-item [data-menu-auto-title][hidden],
+#tp-menu-item [data-menu-translations][hidden],
 #tp-menu-item [data-menu-scope][hidden] {
 	display: none !important;
 }

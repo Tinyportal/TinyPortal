@@ -662,7 +662,7 @@ function TP_getmenu($menu_id)
 		$names = TPArticle::menuShortNames($linked);
 		foreach ($items as $row) {
 			if ($row['value5'] != -1 && $row['value2'] != '-1') {
-				$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
+				$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9'], (string) $row['value3']);
 				$mtype = substr($row['value3'], 0, 4);
 				$idtype = substr($row['value3'], 4);
 				if ($mtype === 'arti' || $mtype === 'cats') {

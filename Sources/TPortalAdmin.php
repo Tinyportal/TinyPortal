@@ -594,6 +594,7 @@ function do_menus()
 						'protected' => tp_is_protected_menu_item($row),
 						'visibility_groups' => explode(',', $menuSettings['groups']),
 						'language_titles' => $menuSettings['titles'],
+						'auto_title' => $menuSettings['auto_title'],
 						'newlink' => $newlink,
 					];
 				}
@@ -2382,6 +2383,9 @@ function do_postchecks()
 
 			$menuicon = $mid === 0 && $parent === '' ? TPUtil::menuIconFilename($_POST['tp_menu_icon'] ?? null) : '';
 
+			$canAutoTitle = (is_string($mtype) && isset($menuActions[$mtype]))
+				|| ($isProtected && $isFreeUrl && $mlink === '#');
+			$autoTitle = $canAutoTitle && ($_POST['tp_menu_auto_title'] ?? '') === '1';
 			$isSeparator = $mtype === 'separator';
 			if ($isSeparator) {
 				if ($mid !== 0 || $parent === '') {
@@ -2465,7 +2469,8 @@ function do_postchecks()
 					$languageTitles = TPUtil::menuItemSettings($stored['value9'] ?? null)['titles'];
 				}
 
-				$submittedTitles = $_POST['tp_menu_titles'] ?? [];
+				// Automatic mode must leave stored translations intact, even on a stale form.
+				$submittedTitles = $autoTitle ? [] : ($_POST['tp_menu_titles'] ?? []);
 				if (is_array($submittedTitles) && $submittedTitles) {
 					get_langfiles();
 					foreach ($context['TPortal']['langfiles'] as $languageId => $languageName) {
@@ -2482,7 +2487,15 @@ function do_postchecks()
 					}
 				}
 			}
-			$menuSettings = $languageTitles ? json_encode(['groups' => $visibilityGroups, 'titles' => $languageTitles], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : $visibilityGroups;
+			// Keep an explicit opt-out so a subsequent upgrade cannot re-enable it.
+			$menuSettings = $visibilityGroups;
+			if ($languageTitles || $canAutoTitle) {
+				$menuSettings = json_encode([
+					'groups' => $visibilityGroups,
+					'titles' => $languageTitles,
+					'auto_title' => $autoTitle,
+				], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+			}
 
 			if ($from === 'singlemenuedit') {
 				$id = filter_var($_POST['tpadmin_form_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -2538,6 +2551,7 @@ function do_postchecks()
 				[$mtitle, $mnewlink, $mtype, 'menubox', $msub, -1, $mid, $mpos, $menuicon, $menuSettings],
 				['id']
 			);
+			updateSettings(['settings_updated' => time()]);
 
 			redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
 		}

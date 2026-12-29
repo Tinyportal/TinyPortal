@@ -1919,7 +1919,7 @@ function TPortal_menubox()
 	$shortnames = TPArticle::menuShortNames($linked);
 
 	foreach ($items as $row) {
-		$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9']);
+		$row['value1'] = TPUtil::menuItemTitle((string) $row['value1'], $row['value9'], (string) $row['value3']);
 		$mtype = substr((string) $row['value3'], 0, 4);
 		$idtype = substr((string) $row['value3'], 4);
 		$icon = '';

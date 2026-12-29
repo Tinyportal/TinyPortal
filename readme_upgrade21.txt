@@ -1,4 +1,4 @@
-Upgrading TinyPortal v3.2.0 RC1 for SMF
+Upgrading TinyPortal v3.2.0 RC2 for SMF
 
 [size=14pt][color=red][b]Important:[/b][/color][/size]
 [list]
@@ -9,4 +9,5 @@ Upgrading TinyPortal v3.2.0 RC1 for SMF
 [li]Downloads retain their original line endings. Weekly statistics use the ISO week-numbering year. Existing totals are unchanged.[/li]
 [li]RSS and Atom blocks now display descriptions as plain text. Feed links must use HTTP or HTTPS. With SMF caching enabled, updates may take up to 15 minutes to appear.[/li]
 [li]When you start an upload from a download category, the form preselects that category if you have access.[/li]
+[li]Default TinyPortal menu items use the language of each visitor. In Menu manager, clear "Use the default TinyPortal language string" to edit the standard text. Saved translations apply only when this option is off. The upgrade enables this option for recognised default items without custom translations and preserves renamed items and group restrictions.[/li]
 [/list]

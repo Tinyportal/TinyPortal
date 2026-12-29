@@ -2992,7 +2992,10 @@ function template_menucore(array $item = [])
 	$parent = strpos($position, 'child:') === 0 ? substr($position, 6) : '';
 	$topLevel = $mainMenu && $parent === '';
 	$isSeparator = $type === 'separator';
-	$showTranslations = !empty($context['TPortal']['menu_title_languages']) && !$isSeparator && $type !== 'spac';
+	$actions = tp_menu_actions();
+	$showAutoTitle = isset($actions[$type]) || (!empty($item['protected']) && $type === 'link' && $destination === '#');
+	$automatic = $showAutoTitle && !empty($item['auto_title']);
+	$showTranslations = !$automatic && !empty($context['TPortal']['menu_title_languages']) && !$isSeparator && $type !== 'spac';
 	$showVisibility = $mainMenu && !$isSeparator;
 	$hasLink = !in_array($type, ['head', 'spac', 'separator'], true);
 	$parents = [];
@@ -3033,7 +3036,7 @@ function template_menucore(array $item = [])
 	foreach ($destinations as $key => [$label, $field, $placeholder, $rows]) {
 		$destinationOptions[$key] = [$txt[$label], $type !== $key && empty($rows) ? ' disabled' : ''];
 	}
-	foreach (tp_menu_actions() as $key => [$route, $label]) {
+	foreach ($actions as $key => [$route, $label]) {
 		$destinationOptions[$key] = [$txt[$label], ' data-menu-action'];
 	}
 	uasort($destinationOptions, static function ($a, $b) {
@@ -3125,7 +3128,16 @@ function template_menucore(array $item = [])
 
 	echo '
 			<dt data-menu-label', $isSeparator ? ' hidden' : '', '><label for="tp_menu_name">', $txt['tp-menu-label'], '</label></dt>
-			<dd data-menu-label', $isSeparator ? ' hidden' : '', '><input type="text" name="tp_menu_name" id="tp_menu_name" size="40" value="', $escape($item['name'] ?? ''), '"', $isSeparator ? ' disabled' : ($type === 'spac' ? '' : ' required'), '></dd>
+			<dd data-menu-label', $isSeparator ? ' hidden' : '', '><input type="text" name="tp_menu_name" id="tp_menu_name" size="40" value="', $escape($item['name'] ?? ''), '"', $automatic ? ' readonly' : ($isSeparator ? ' disabled' : ($type === 'spac' ? '' : ' required')), '></dd>
+			<dt data-menu-auto-title', $showAutoTitle ? '' : ' hidden', '>
+				<a href="', $scripturl, '?action=helpadmin;help=tp-menu-auto-title-help" onclick="return reqOverlayDiv(this.href);" aria-label="', $escape($txt['help'] . ' - ' . $txt['tp-menu-auto-title']), '">
+					<span class="tptooltip" title="', $escape($txt['tp-menu-auto-title-help']), '"></span>
+				</a><label for="tp_menu_auto_title">', $txt['tp-menu-auto-title'], '</label>
+			</dt>
+			<dd data-menu-auto-title', $showAutoTitle ? '' : ' hidden', '>
+				<input type="checkbox" id="tp_menu_auto_title" name="tp_menu_auto_title" value="1" aria-describedby="tp_menu_auto_help"', !empty($item['protected']) ? ' data-menu-root' : '', !empty($item['auto_title']) ? ' checked' : '', $showAutoTitle ? '' : ' disabled', '>
+				<span hidden id="tp_menu_auto_help">', $txt['tp-menu-auto-title-help'], '</span>
+			</dd>
 			<dt data-menu-scope="top"', $topLevel ? '' : ' hidden', '><label for="tp_menu_position">', $txt['tp-menu-place-after'], '</label></dt>
 			<dd data-menu-scope="top"', $topLevel ? '' : ' hidden', '><select name="tp_menu_position" id="tp_menu_position"', $topLevel ? '' : ' disabled', '>';
 	foreach ($context['menu_buttons'] as $key => $button) {

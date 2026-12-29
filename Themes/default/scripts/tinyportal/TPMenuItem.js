@@ -13,6 +13,9 @@
 	const parent = form.elements.tp_menu_parent;
 	const type = form.elements.tp_menu_type;
 	const name = form.elements.tp_menu_name;
+	const autoTitle = form.elements.tp_menu_auto_title;
+	const autoRows = form.querySelectorAll('[data-menu-auto-title]');
+	const link = form.elements.tp_menu_link;
 	const destinations = form.querySelectorAll('[data-menu-destination]');
 	const placements = form.querySelectorAll('[data-menu-scope]');
 	const separatorOption = type.querySelector('[data-menu-separator]');
@@ -47,6 +50,26 @@
 
 		suggestedName = suggestion;
 	}
+
+	function updateAutoTitle() {
+		const available = type.selectedOptions[0].hasAttribute('data-menu-action')
+			|| (autoTitle.hasAttribute('data-menu-root') && type.value === 'link' && link.value === '#');
+		for (const row of autoRows) {
+			row.hidden = !available;
+		}
+		autoTitle.disabled = !available;
+		name.readOnly = available && autoTitle.checked;
+		name.required = !name.readOnly && type.value !== 'spac' && type.value !== 'separator';
+		if (translations) {
+			translations.hidden = name.readOnly || type.value === 'spac' || type.value === 'separator';
+			for (const field of translations.querySelectorAll('input')) {
+				field.disabled = translations.hidden;
+			}
+		}
+		sectionDivider.hidden = sections.every(section => section.hidden);
+	}
+
+	link.addEventListener('input', updateAutoTitle);
 
 	function updateForm() {
 		const scope = menu.value === '0' ? 'main' : 'block';
@@ -86,21 +109,13 @@
 
 		const isSpacer = type.value === 'spac';
 		const hasLink = !isSpacer && !isSeparator && type.value !== 'head';
-		if (translations) {
-			translations.hidden = isSpacer || isSeparator;
-			for (const field of translations.querySelectorAll('input')) {
-				field.disabled = translations.hidden;
-			}
-		}
 		for (const row of labels) {
 			row.hidden = isSeparator;
 		}
 		name.disabled = isSeparator;
-		name.required = !isSpacer && !isSeparator;
 		for (const row of linkRows) {
 			row.hidden = !hasLink;
 		}
-		sectionDivider.hidden = sections.every(section => section.hidden);
 		form.elements.tp_menu_newlink.disabled = !hasLink;
 		for (const group of groups) {
 			group.disabled = group.dataset.menuDeniedActions.split(' ').includes(type.value);
@@ -110,6 +125,7 @@
 		}
 		updateGroupToggle();
 		updateName();
+		updateAutoTitle();
 	}
 
 	const icon = form.elements.tp_menu_icon;

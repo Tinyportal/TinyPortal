@@ -64,7 +64,7 @@ if ($manual) {
 	$render .= '
 	<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 	<html xmlns="http://www.w3.org/1999/xhtml"><head>
-		<title>TinyPortal - v3.2.0 RC1 for SMF2.1 and SMF3.</title>
+		<title>TinyPortal - v3.2.0 RC2 for SMF2.1 and SMF3.</title>
 		 <link rel="stylesheet" type="text/css" href="' . $boardurl . '/Themes/default/css/index.css" />
 	</head><body>';
 }
@@ -78,7 +78,7 @@ $render .= '<div id="hidemenow" style="z-index: 200; margin-bottom: 1em; positio
     document.getElementById("hidemenow").style.overflow = "hidden";
     }
 </script>
-<div class="cat_bar" style="position:relative;"><a href="javascript:void(0)" style="position:absolute;top:5px;right:5px;font-weight:bold;color:red;" onclick="closeNav()"><img src="' . $boardurl . '/Themes/default/images/tinyportal/TPdelete2.png" alt="*" /></a><h3 class="catbg">Install/Upgrade TinyPortal v3.2.0 RC1 for SMF 2.1.x</h3></div>
+<div class="cat_bar" style="position:relative;"><a href="javascript:void(0)" style="position:absolute;top:5px;right:5px;font-weight:bold;color:red;" onclick="closeNav()"><img src="' . $boardurl . '/Themes/default/images/tinyportal/TPdelete2.png" alt="*" /></a><h3 class="catbg">Install/Upgrade TinyPortal v3.2.0 RC2 for SMF 2.1.x</h3></div>
 	<div class="windowbg" style="overflow: auto;">
 		<ul class="normallist" style="line-height: 1.7em;">';
 
@@ -494,7 +494,7 @@ updateSettings(['settings_updated' => time()]);
 // now we process all settings
 $settings_array = [
 	// KEEP TRACK OF INTERNAL VERSION HERE
-	'version' => '3.2.0 RC1',
+	'version' => '3.2.0 RC2',
 	'frontpage_title' => '',
 	'showforumfirst' => '0',
 	'hideprofileoption' => '0',
@@ -1682,9 +1682,22 @@ function installDefaultSmfMenu()
 {
 	global $smcFunc, $render;
 
+	$destinations = [
+		'menu?action=tportal;sa=download;dl=0' => 'Downloads',
+		'menu?action=tportal;sa=addarticle_html' => 'Write HTML Article',
+		'menu?action=tportal;sa=addarticle_bbc' => 'Write BBC Article',
+		'menu:separator' => 'Separator',
+		'menu?action=tpadmin' => 'TinyPortal admin menu',
+		'menu?action=tpadmin;sa=articles' => 'Articles',
+		'menu?action=tpadmin;sa=blocks' => 'Blocks',
+		'menu?action=tpadmin;sa=menubox' => 'Menu manager',
+	];
+	$autoSettings = json_encode(['groups' => '', 'titles' => [], 'auto_title' => true]);
+
+
 	// If the TinyPortal top-level button exists, preserve its custom configuration.
 	$request = $smcFunc['db_query']('', '
-		SELECT id FROM {db_prefix}tp_variables
+		SELECT id, subtype, value1, value3, value9 FROM {db_prefix}tp_variables
 		WHERE type = {string:type} AND subtype2 = 0
 			AND (LOWER(value1) = {string:name} OR subtype = {string:protected_marker})
 			AND value3 LIKE {string:menu}
@@ -1699,6 +1712,9 @@ function installDefaultSmfMenu()
 	$hasTinyPortalButton = $smcFunc['db_fetch_assoc']($request);
 	$smcFunc['db_free_result']($request);
 	if ($hasTinyPortalButton) {
+		if ((string) $hasTinyPortalButton['subtype'] === '-2147483648') {
+			upgradeDefaultMenuTitles($hasTinyPortalButton, $destinations);
+		}
 		return;
 	}
 
@@ -1724,27 +1740,17 @@ function installDefaultSmfMenu()
 	try {
 		$parentId = (int) $smcFunc['db_insert'](
 			'INSERT', '{db_prefix}tp_variables', $columns,
-			['TinyPortal', '0', 'menu#', 'menubox', '0', 0, '-2147483648', 'calendar', 'menu_tp.png', 0, ''],
+			['TinyPortal', '0', 'menu#', 'menubox', '0', 0, '-2147483648', 'calendar', 'menu_tp.png', 0, $autoSettings],
 			['id'], 1
 		);
 		if ($parentId <= 0) {
 			throw new RuntimeException();
 		}
 
-		$destinations = [
-			['Downloads', 'menu?action=tportal;sa=download;dl=0', ''],
-			['Write HTML Article', 'menu?action=tportal;sa=addarticle_html', ''],
-			['Write BBC Article', 'menu?action=tportal;sa=addarticle_bbc', ''],
-			['Separator', 'menu:separator', ''],
-			['TinyPortal admin menu', 'menu?action=tpadmin', ''],
-			['Articles', 'menu?action=tpadmin;sa=articles', ''],
-			['Blocks', 'menu?action=tpadmin;sa=blocks', ''],
-			['Menu manager', 'menu?action=tpadmin;sa=menubox', ''],
-		];
 		$children = [];
-		foreach ($destinations as $index => [$title, $destination, $groups]) {
-			$children[] = [$title, '0', $destination, 'menubox', '0', 0, (string) ($index + 1),
-				'child:item:' . $parentId, '', 0, $groups];
+		foreach ($destinations as $destination => $title) {
+			$children[] = [$title, '0', $destination, 'menubox', '0', 0, (string) (count($children) + 1),
+				'child:item:' . $parentId, '', 0, $destination === 'menu:separator' ? '' : $autoSettings];
 		}
 
 		$smcFunc['db_insert']('INSERT', '{db_prefix}tp_variables', $columns, $children, ['id']);
@@ -1759,6 +1765,63 @@ function installDefaultSmfMenu()
 	}
 
 	$render .= '<li>Added the default TinyPortal menu to SMF Menu.</li>';
+}
+
+// Recognise only the original protected button and its unchanged built-in actions.
+function upgradeDefaultMenuTitles(array $parent, array $destinations)
+{
+	global $smcFunc, $render;
+
+	unset($destinations['menu:separator']);
+	$request = $smcFunc['db_query']('', '
+		SELECT id, value1, value3, value9 FROM {db_prefix}tp_variables
+		WHERE type = {string:type} AND subtype2 = 0 AND value7 = {string:parent}
+			AND value4 = {string:marker}',
+		['type' => 'menubox', 'parent' => 'child:item:' . $parent['id'], 'marker' => '0']
+	);
+	if ($request === false) {
+		$render .= '<li>Could not check the default menu titles.</li>';
+		return;
+	}
+	$items = [];
+	if ($parent['value3'] === 'menu#' && $parent['value1'] === 'TinyPortal') {
+		$items[] = $parent;
+	}
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		if (isset($destinations[$row['value3']]) && $destinations[$row['value3']] === $row['value1']) {
+			$items[] = $row;
+		}
+	}
+	$smcFunc['db_free_result']($request);
+
+	$changed = 0;
+	foreach ($items as $item) {
+		$raw = (string) $item['value9'];
+		// Earlier versions stored either a list of group IDs or JSON with translations.
+		if (preg_match('~^(?:-?[0-9]+(?:,-?[0-9]+)*)?$~D', $raw)) {
+			$settings = ['groups' => $raw, 'titles' => []];
+		}
+		else {
+			$settings = json_decode($raw, true);
+			if (!is_string($settings['groups'] ?? null) || array_key_exists('auto_title', $settings) || !empty($settings['titles'])) {
+				continue;
+			}
+		}
+		$settings['auto_title'] = true;
+		$encoded = json_encode($settings, JSON_UNESCAPED_UNICODE);
+		if ($encoded === false || !$smcFunc['db_query']('', '
+			UPDATE {db_prefix}tp_variables SET value9 = {string:settings}
+			WHERE id = {int:id} AND type = {string:type} AND subtype2 = 0',
+			['settings' => $encoded, 'id' => (int) $item['id'], 'type' => 'menubox']
+		)) {
+			$render .= '<li>Could not update a default menu title.</li>';
+			continue;
+		}
+		$changed++;
+	}
+	if ($changed) {
+		$render .= '<li>Enabled automatic translations for ' . $changed . ' default menu titles.</li>';
+	}
 }
 
 function renameInternalMenu()

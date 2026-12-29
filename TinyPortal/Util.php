@@ -193,19 +193,29 @@ class Util
 		if (is_array($settings) && isset($settings['groups']) && is_string($settings['groups'])) {
 			return [
 				'groups' => $settings['groups'],
+				'auto_title' => ($settings['auto_title'] ?? false) === true,
 				'titles' => isset($settings['titles']) && is_array($settings['titles']) ? array_filter($settings['titles'], 'is_string') : [],
 			];
 		}
-		return ['groups' => (string) $value, 'titles' => []];
+		return ['groups' => (string) $value, 'titles' => [], 'auto_title' => false];
 	}
 
-	public static function menuItemTitle(string $default, ?string $value): string
+	public static function menuItemTitle(string $default, ?string $value, string $url = ''): string
 	{
-		global $user_info, $context;
+		global $user_info, $context, $txt;
 
 		$language = $user_info['language'] ?? $context['user']['language'] ?? '';
 		$settings = self::menuItemSettings($value);
-		$title = $settings['titles'][$language] ?? '';
+		$title = $settings['auto_title'] ? '' : ($settings['titles'][$language] ?? '');
+		if ($settings['auto_title']) {
+			// Only resolve known actions and the TinyPortal root, never arbitrary language keys.
+			$type = self::menuActionType($url);
+			$key = $url === '#' ? 'tp-tphelp' : (self::menuActions()[$type][1] ?? null);
+			if ($key !== null && isset($txt[$key]) && is_string($txt[$key])) {
+				$title = $txt[$key];
+			}
+		}
+
 		return $title !== '' ? htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) : $default;
 	}
 
