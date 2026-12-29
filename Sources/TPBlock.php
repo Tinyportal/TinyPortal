@@ -504,11 +504,12 @@ function editBlock($block_id = 0)
 	$tpBlock = TPBlock::getInstance();
 
 	if (empty($block_id)) {
-		$block_id = TPUtil::filter('id', 'get', 'int');
+		$block_id = $_GET['id'] ?? null;
 	}
 
-	if (!is_numeric($block_id)) {
-		fatal_error($txt['tp-notablock'], false);
+	$block_id = filter_var($block_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+	if ($block_id === false) {
+		fatal_lang_error('tp-notablock', false);
 	}
 
 	checksession('get');
@@ -516,7 +517,11 @@ function editBlock($block_id = 0)
 	require_once SOURCEDIR . '/TPortalAdmin.php';
 
 	$row = $tpBlock->getBlock($block_id);
-	$blockTab = is_array($row) ? $tpBlock->getBlockBar($row['bar']) : null;
+	if (empty($row)) {
+		fatal_lang_error('tp-notablock', false);
+	}
+
+	$blockTab = $tpBlock->getBlockBar($row['bar']);
 	$blocksUrl = $scripturl . '?action=tpadmin;sa=blocks';
 	if (in_array($blockTab, blockAdminTabs(), true)) {
 		$blocksUrl .= ';block_tab=' . $blockTab;
@@ -524,161 +529,155 @@ function editBlock($block_id = 0)
 	TPadd_linktree($blocksUrl, $txt['tp-blocks']);
 	TPadd_linktree($scripturl . '?action=tpadmin&amp;sa=editblock&amp;id=' . $block_id . ';' . $context['session_var'] . '=' . $context['session_id'], $txt['tp-editblock']);
 
-	if (is_array($row)) {
-		$context['TPortal']['block_code_read_only'] = !allowedTo('admin_forum') && TPBlock::isExecutableBlockType((int) $row['type']);
-		$acc2 = explode(',', $row['display']);
-		$set = json_decode($row['settings'], true) ?? [];
-		$context['TPortal']['blockedit'] = $row + $tpBlock->filterDisplaySettings((int) $row['type'], (array) $set);
-		$blockId = (int) $row['id'];
-		$context['TPortal']['block_delete_url'] = $blocksUrl . ';' . $context['session_var'] . '=' . $context['session_id'] . ';blockdelete=' . $blockId;
-		$context['TPortal']['block_open_sections'] = $_SESSION['tp_block_open_sections'][$blockId] ?? [];
-		unset($_SESSION['tp_block_open_sections'][$blockId]);
-		if (isset($_GET['open_publication'])) {
-			$context['TPortal']['block_open_sections'][] = 'publication';
-		}
-		$context['TPortal']['block_edit_panels'] = $tpBlock->getBlockBar();
-		$context['TPortal']['blockedit']['display2'] = $context['TPortal']['blockedit']['display'];
-		$context['TPortal']['blockedit']['body'] = $row['body'];
-		unset($context['TPortal']['blockedit']['display']);
-		$context['TPortal']['blockedit']['display'] = [
-			'action' => [],
-			'board' => [],
-			'page' => [],
-			'cat' => [],
-			'lang' => [],
-			'tpmod' => [],
-			'dlcat' => [],
-			'custo' => [],
-		];
+	$context['TPortal']['block_code_read_only'] = !allowedTo('admin_forum') && TPBlock::isExecutableBlockType((int) $row['type']);
+	$acc2 = explode(',', $row['display']);
+	$set = json_decode($row['settings'], true) ?? [];
+	$context['TPortal']['blockedit'] = $row + $tpBlock->filterDisplaySettings((int) $row['type'], (array) $set);
+	$blockId = (int) $row['id'];
+	$context['TPortal']['block_delete_url'] = $blocksUrl . ';' . $context['session_var'] . '=' . $context['session_id'] . ';blockdelete=' . $blockId;
+	$context['TPortal']['block_open_sections'] = $_SESSION['tp_block_open_sections'][$blockId] ?? [];
+	unset($_SESSION['tp_block_open_sections'][$blockId]);
+	if (isset($_GET['open_publication'])) {
+		$context['TPortal']['block_open_sections'][] = 'publication';
+	}
+	$context['TPortal']['block_edit_panels'] = $tpBlock->getBlockBar();
+	$context['TPortal']['blockedit']['display2'] = $context['TPortal']['blockedit']['display'];
+	$context['TPortal']['blockedit']['body'] = $row['body'];
+	unset($context['TPortal']['blockedit']['display']);
+	$context['TPortal']['blockedit']['display'] = [
+		'action' => [],
+		'board' => [],
+		'page' => [],
+		'cat' => [],
+		'lang' => [],
+		'tpmod' => [],
+		'dlcat' => [],
+		'custo' => [],
+	];
 
-		foreach ($acc2 as $ss => $svalue) {
-			if (substr($svalue, 0, 6) == 'board=') {
-				$context['TPortal']['blockedit']['display']['board'][] = substr($svalue, 6);
-			}
-			elseif (substr($svalue, 0, 6) == 'tpage=') {
-				$context['TPortal']['blockedit']['display']['page'][] = substr($svalue, 6);
-			}
-			elseif (substr($svalue, 0, 6) == 'tpcat=') {
-				$context['TPortal']['blockedit']['display']['cat'][] = substr($svalue, 6);
-			}
-			elseif (substr($svalue, 0, 6) == 'tpmod=') {
-				$context['TPortal']['blockedit']['display']['tpmod'][] = substr($svalue, 6);
-			}
-			elseif (substr($svalue, 0, 6) == 'tlang=') {
-				$context['TPortal']['blockedit']['display']['lang'][] = substr($svalue, 6);
-			}
-			elseif (substr($svalue, 0, 6) == 'dlcat=') {
-				$context['TPortal']['blockedit']['display']['dlcat'][] = substr($svalue, 6);
-			}
-			elseif (substr($svalue, 0, 6) == 'custo=') {
-				$context['TPortal']['blockedit']['display']['custo'] = substr($svalue, 6);
-			}
-			else {
-				$context['TPortal']['blockedit']['display']['action'][] = $svalue;
-			}
+	foreach ($acc2 as $ss => $svalue) {
+		if (substr($svalue, 0, 6) == 'board=') {
+			$context['TPortal']['blockedit']['display']['board'][] = substr($svalue, 6);
 		}
-
-		// Add in BBC editor before we call in template so the headers are there
-		if ($context['TPortal']['blockedit']['type'] == '5') {
-			$context['TPortal']['editor_id'] = 'tp_block_body';
-			TP_prebbcbox($context['TPortal']['editor_id'], TPUtil::prepareBBCForEditor((string) $context['TPortal']['blockedit']['body']));
+		elseif (substr($svalue, 0, 6) == 'tpage=') {
+			$context['TPortal']['blockedit']['display']['page'][] = substr($svalue, 6);
 		}
-		elseif ($row['type'] == 8) {
-			call_integration_hook('integrate_tp_shoutbox', [&$row]);
+		elseif (substr($svalue, 0, 6) == 'tpcat=') {
+			$context['TPortal']['blockedit']['display']['cat'][] = substr($svalue, 6);
 		}
-		elseif ($row['type'] == 20) {
-			call_integration_hook('integrate_tp_blocks', [&$row]);
+		elseif (substr($svalue, 0, 6) == 'tpmod=') {
+			$context['TPortal']['blockedit']['display']['tpmod'][] = substr($svalue, 6);
 		}
-
-		if ($context['TPortal']['blockedit']['lang'] != '') {
-			$context['TPortal']['blockedit']['langfiles'] = [];
-			$lang = explode('|', $context['TPortal']['blockedit']['lang']);
-			$num = count($lang);
-			for ($i = 0; $i + 1 < $num; $i = $i + 2) {
-				$context['TPortal']['blockedit']['langfiles'][$lang[$i]] = $lang[$i + 1];
-			}
+		elseif (substr($svalue, 0, 6) == 'tlang=') {
+			$context['TPortal']['blockedit']['display']['lang'][] = substr($svalue, 6);
 		}
-		// collect all available PHP block snippets
-		$context['TPortal']['blockcodes'] = TPcollectSnippets();
-		get_catnames();
-		get_grps();
-		$context['TPortal']['block_title_languages'] = getBlockTitleLanguages();
-		get_boards();
-		get_articles();
-		tp_getDLcats();
-		$context['TPortal']['edit_categories'] = [];
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT id, value1 as name
-			FROM {db_prefix}tp_variables
-			WHERE type = {string:type}
-			ORDER BY value1',
-			[
-				'type' => 'category'
-			]
-		);
-
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$context['TPortal']['article_categories'][] = $row;
-			}
-			$smcFunc['db_free_result']($request);
+		elseif (substr($svalue, 0, 6) == 'dlcat=') {
+			$context['TPortal']['blockedit']['display']['dlcat'][] = substr($svalue, 6);
 		}
-		// get all themes for selection
-		$context['TPthemes'] = [];
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT th.value AS name, th.id_theme as id_theme, tb.value AS path
-			FROM {db_prefix}themes AS th
-			LEFT JOIN {db_prefix}themes AS tb ON th.id_theme = tb.id_theme
-			WHERE th.variable = {string:thvar}
-			AND tb.variable = {string:tbvar}
-			AND th.id_member = {int:id_member}
-			ORDER BY th.value ASC',
-			[
-				'thvar' => 'name', 'tbvar' => 'images_url', 'id_member' => 0,
-			]
-		);
-
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$context['TPthemes'][] = [
-					'id' => $row['id_theme'],
-					'path' => $row['path'],
-					'name' => $row['name']
-				];
-			}
-			$smcFunc['db_free_result']($request);
+		elseif (substr($svalue, 0, 6) == 'custo=') {
+			$context['TPortal']['blockedit']['display']['custo'] = substr($svalue, 6);
 		}
-		$request = $smcFunc['db_query'](
-			'',
-			'
-			SELECT * FROM {db_prefix}tp_variables
-			WHERE type = {string:type}
-			ORDER BY value1 ASC',
-			[
-				'type' => 'menus'
-			]
-		);
-		$context['TPortal']['menus'] = [];
-		$context['TPortal']['menus'][0] = [
-			'id' => 0,
-			'name' => $txt['tp-internalmenu'],
-		];
-		if ($smcFunc['db_num_rows']($request) > 0) {
-			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				$context['TPortal']['menus'][$row['id']] = [
-					'id' => $row['id'],
-					'name' => $row['value1'],
-				];
-			}
+		else {
+			$context['TPortal']['blockedit']['display']['action'][] = $svalue;
 		}
 	}
-	// if not throw an error
-	else {
-		fatal_error($txt['tp-blockfailure'], false);
+
+	// Add in BBC editor before we call in template so the headers are there
+	if ($context['TPortal']['blockedit']['type'] == '5') {
+		$context['TPortal']['editor_id'] = 'tp_block_body';
+		TP_prebbcbox($context['TPortal']['editor_id'], TPUtil::prepareBBCForEditor((string) $context['TPortal']['blockedit']['body']));
+	}
+	elseif ($row['type'] == 8) {
+		call_integration_hook('integrate_tp_shoutbox', [&$row]);
+	}
+	elseif ($row['type'] == 20) {
+		call_integration_hook('integrate_tp_blocks', [&$row]);
+	}
+
+	if ($context['TPortal']['blockedit']['lang'] != '') {
+		$context['TPortal']['blockedit']['langfiles'] = [];
+		$lang = explode('|', $context['TPortal']['blockedit']['lang']);
+		$num = count($lang);
+		for ($i = 0; $i + 1 < $num; $i = $i + 2) {
+			$context['TPortal']['blockedit']['langfiles'][$lang[$i]] = $lang[$i + 1];
+		}
+	}
+	// collect all available PHP block snippets
+	$context['TPortal']['blockcodes'] = TPcollectSnippets();
+	get_catnames();
+	get_grps();
+	$context['TPortal']['block_title_languages'] = getBlockTitleLanguages();
+	get_boards();
+	get_articles();
+	tp_getDLcats();
+	$context['TPortal']['edit_categories'] = [];
+	$request = $smcFunc['db_query'](
+		'',
+		'
+		SELECT id, value1 as name
+		FROM {db_prefix}tp_variables
+		WHERE type = {string:type}
+		ORDER BY value1',
+		[
+			'type' => 'category'
+		]
+	);
+
+	if ($smcFunc['db_num_rows']($request) > 0) {
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$context['TPortal']['article_categories'][] = $row;
+		}
+		$smcFunc['db_free_result']($request);
+	}
+	// get all themes for selection
+	$context['TPthemes'] = [];
+	$request = $smcFunc['db_query'](
+		'',
+		'
+		SELECT th.value AS name, th.id_theme as id_theme, tb.value AS path
+		FROM {db_prefix}themes AS th
+		LEFT JOIN {db_prefix}themes AS tb ON th.id_theme = tb.id_theme
+		WHERE th.variable = {string:thvar}
+		AND tb.variable = {string:tbvar}
+		AND th.id_member = {int:id_member}
+		ORDER BY th.value ASC',
+		[
+			'thvar' => 'name', 'tbvar' => 'images_url', 'id_member' => 0,
+		]
+	);
+
+	if ($smcFunc['db_num_rows']($request) > 0) {
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$context['TPthemes'][] = [
+				'id' => $row['id_theme'],
+				'path' => $row['path'],
+				'name' => $row['name']
+			];
+		}
+		$smcFunc['db_free_result']($request);
+	}
+	$request = $smcFunc['db_query'](
+		'',
+		'
+		SELECT * FROM {db_prefix}tp_variables
+		WHERE type = {string:type}
+		ORDER BY value1 ASC',
+		[
+			'type' => 'menus'
+		]
+	);
+	$context['TPortal']['menus'] = [];
+	$context['TPortal']['menus'][0] = [
+		'id' => 0,
+		'name' => $txt['tp-internalmenu'],
+	];
+	if ($smcFunc['db_num_rows']($request) > 0) {
+		while ($row = $smcFunc['db_fetch_assoc']($request)) {
+			$context['TPortal']['menus'][$row['id']] = [
+				'id' => $row['id'],
+				'name' => $row['value1'],
+			];
+		}
 	}
 
 	$context['sub_template'] = 'editblock';
