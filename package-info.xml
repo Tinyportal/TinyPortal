@@ -19,7 +19,7 @@
 		<database>install.php</database>
 		<code>do_hooks.php</code>
 	</install>
-	<upgrade from="all" for="2.1.* - 2.1.99">
+	<upgrade from="0.0.0 - 3.1.0" for="2.1.* - 2.1.99">
 		<redirect url="">Upgraded!</redirect>
 		<require-dir name="Themes" destination="$boarddir" />
 		<require-dir name="Sources" destination="$boarddir" />
@@ -89,7 +89,7 @@
 		<database>install.php</database>
 		<code>do_hooks.php</code>
 	</install>
-	<upgrade from="all" for="3.0.* - 3.0.99">
+	<upgrade from="0.0.0 - 3.1.0" for="3.0.* - 3.0.99">
 		<redirect url="">Upgraded!</redirect>
 		<require-dir name="Themes" destination="$boarddir" />
 		<require-dir name="Sources" destination="$boarddir" />
