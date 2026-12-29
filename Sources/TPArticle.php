@@ -392,7 +392,7 @@ function articleEdit()
 		$where = (int) $articleId;
 		$request = $smcFunc['db_query'](
 			'',
-			'SELECT author_id, type, locked, date, pub_start, pub_end, illustration'
+			'SELECT author_id, type, locked, date, pub_start, pub_end, illustration, shortname'
 			. ($yearlySchedulingAvailable ? ', pub_yearly_start, pub_yearly_end' : '')
 			. ($recurringSchedulingAvailable ? ', pub_recurrence' : '') . '
 			FROM {db_prefix}tp_articles WHERE id = {int:article_id} LIMIT 1',
@@ -429,6 +429,21 @@ function articleEdit()
 
 	$options = [];
 	$article_data = $codeReadOnly ? [] : ['type' => $articleType, 'fileimport' => ''];
+
+	// Article shortnames are stored HTML-encoded. Compare the original form value
+	// before normalising spaces so an unrelated edit never rewrites a legacy URL.
+	if (array_key_exists('tp_article_shortname', $_POST)) {
+		$shortname = $_POST['tp_article_shortname'];
+		if ($where === 0 || $shortname !== htmlspecialchars_decode((string) $existing['shortname'], ENT_QUOTES)) {
+			if (!TPArticle::validShortname($shortname)) {
+				if (loadLanguage('TPortalAdmin') == false) {
+					loadLanguage('TPortalAdmin', 'english');
+				}
+				fatal_lang_error('tp-shortname-invalid', false);
+			}
+			$article_data['shortname'] = htmlspecialchars(str_replace(' ', '-', $shortname), ENT_QUOTES);
+		}
+	}
 
 	if ($where === 0) {
 		$article_data['date'] = time();
@@ -570,7 +585,7 @@ function articleEdit()
 						$smcFunc['db_free_result']($request);
 						break;
 					case 'shortname':
-						$article_data[$setting] = htmlspecialchars(str_replace(' ', '-', $value), ENT_QUOTES);
+						// Already validated before processing the other fields.
 						break;
 					case 'intro':
 					case 'body':

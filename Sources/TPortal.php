@@ -726,7 +726,8 @@ function doTPcat()
 
 	// check validity and fetch it
 	if (!empty($_GET['cat']) && is_scalar($_GET['cat'])) {
-		$cat = TPUtil::filter('cat', 'get', 'string');
+		// SMF HTML-encodes GET, whereas category shortnames are stored unescaped.
+		$cat = htmlspecialchars_decode((string) TPUtil::filter('cat', 'get', 'string'), ENT_QUOTES);
 		$catid = is_numeric($cat) ? 'id = {int:cat}' : 'value8 = {string:cat}';
 
 		// get the category first
