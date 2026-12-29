@@ -417,7 +417,7 @@ if ($convertblocks) {
 		['val3' => '-1,0', 'cat' => 'category']
 	);
 	if ($categoriesUpdated > 0) {
-		$render .= '<li>Updated old categories</li>';
+		$render .= '<li>Updated existing article categories.</li>';
 	}
 }
 
@@ -468,7 +468,7 @@ if ($convertaccess) {
 	}
 	$smcFunc['db_free_result']($request);
 	if ($blocksUpdated > 0) {
-		$render .= '<li>Updated old blocks</li>';
+		$render .= '<li>Updated existing blocks.</li>';
 	}
 }
 
@@ -487,7 +487,11 @@ if ($convertmenus) {
 }
 
 // Create the default SMF menu if the TinyPortal button is missing.
-installDefaultSmfMenu();
+// Keep the database operations in place, but list menu and settings after sample content.
+$tpInstallSummary = [];
+if (installDefaultSmfMenu()) {
+	$tpInstallSummary[] = '<li>Added the default TinyPortal menu to SMF Menu.</li>';
+}
 // Discard cached buttons containing pre-upgrade image paths.
 updateSettings(['settings_updated' => time()]);
 
@@ -704,7 +708,7 @@ foreach ($settings_array as $what => $val) {
 			['val' => $val, 'name' => $what]
 		);
 		if ($versionUpdated > 0) {
-			$render .= 'Updated internal version number to ' . $val . '<br>';
+			$tpInstallSummary[] = '<li>Updated the internal version number to ' . $val . '.</li>';
 		}
 		$smcFunc['db_free_result']($request);
 	}
@@ -756,7 +760,7 @@ foreach ($settings_array as $what => $val) {
 	}
 }
 if ($updates > 0) {
-	$render .= 'Added ' . $updates . ' new setting(s)<br>';
+	$tpInstallSummary[] = '<li>Added ' . $updates . ($updates === 1 ? ' new setting' : ' new settings') . '.</li>';
 }
 
 // convert settings from "" to 0 for PHP8
@@ -819,7 +823,7 @@ foreach ($checkboxes as $check) {
 	$smcFunc['db_free_result']($request);
 
 if ($updates > 0) {
-	$render .= 'Updated ' . $updates . ' setting(s)<br>';
+	$tpInstallSummary[] = '<li>Updated ' . $updates . ($updates === 1 ? ' setting' : ' settings') . '.</li>';
 }
 
 // remove unused settings from settings table
@@ -901,11 +905,12 @@ foreach ($delete_settings_array as $what) {
 	$smcFunc['db_free_result']($request);
 }
 if ($deletes > 0) {
-	$render .= 'Removed ' . $deletes . ' old setting(s)<br>';
+	$tpInstallSummary[] = '<li>Removed ' . $deletes . ($deletes === 1 ? ' old setting' : ' old settings') . '.</li>';
 }
 
 // add the default for blocks and articles settings here
 addDefaults();
+$render .= implode('', $tpInstallSummary);
 
 // add the changes for articles
 if ($db_type == 'mysql') {
@@ -1155,7 +1160,7 @@ function addTableIndexes()
 	}
 
 	if ($added > 0) {
-		$render .= '<li>Added ' . $added . ' database index(es).</li>';
+		$render .= '<li>Added ' . $added . ($added === 1 ? ' database index' : ' database indexes') . '.</li>';
 	}
 }
 
@@ -1170,7 +1175,7 @@ function articleChanges()
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'authorID', ['name' => 'author_id', 'type' => 'int', 'size' => 11, 'default' => '0']);
 	$smcFunc['db_change_column']('{db_prefix}tp_articles', 'body', ['name' => 'body', 'type' => ($db_type == 'mysql' ? 'longtext' : 'text'), 'default' => ($db_type == 'mysql' ? null : '')]);
 	if ($columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_articles', true)) {
-		$render .= 'Processed column definitions articles table<br>';
+		$render .= '<li>Updated column definitions in the articles table.</li>';
 	}
 }
 
@@ -1498,7 +1503,7 @@ function updateBlocks()
 	}
 
 	if ($blocksUpdated > 0 || $columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_blocks')) {
-		$render .= 'Processed existing blocks<br>';
+		$render .= '<li>Processed existing blocks.</li>';
 	}
 }
 
@@ -1553,7 +1558,7 @@ function updateComments()
 			]
 		);
 		if ($commentsMoved > 0) {
-			$render .= 'Processed comments table<br>';
+			$render .= '<li>Updated the comments table.</li>';
 		}
 	}
 }
@@ -1568,7 +1573,7 @@ function dataTableChanges()
 	// This holds article IDs, a smallint is too small for those.
 	$smcFunc['db_change_column']('{db_prefix}tp_data', 'value', ['name' => 'value', 'type' => 'int', 'size' => 11, 'default' => '0']);
 	if ($columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_data', true)) {
-		$render .= 'Processed column names data table<br>';
+		$render .= '<li>Updated column names in the data table.</li>';
 	}
 }
 
@@ -1580,7 +1585,7 @@ function updateDownLoads()
 	// update column names tp_dlmanager
 	$smcFunc['db_change_column']('{db_prefix}tp_dlmanager', 'authorID', ['name' => 'author_id', 'type' => 'int', 'size' => 11, 'default' => '0']);
 	if ($columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_dlmanager', true)) {
-		$render .= 'Processed column names downloads table<br>';
+		$render .= '<li>Updated column names in the downloads table.</li>';
 	}
 }
 
@@ -1623,9 +1628,7 @@ function updateDownloadIcons()
 	$smcFunc['db_free_result']($request);
 
 	if ($updated > 0) {
-		$render .= $updated === 1
-			? 'Corrected 1 download icon URL.<br>'
-			: 'Corrected ' . $updated . ' download icon URLs.<br>';
+		$render .= '<li>Corrected ' . $updated . ($updated === 1 ? ' download icon URL' : ' download icon URLs') . '.</li>';
 	}
 }
 
@@ -1678,7 +1681,7 @@ function installDefaultArticleCategory()
 	}
 }
 
-function installDefaultSmfMenu()
+function installDefaultSmfMenu(): bool
 {
 	global $smcFunc, $render;
 
@@ -1707,7 +1710,7 @@ function installDefaultSmfMenu()
 	);
 	if ($request === false) {
 		$render .= '<li>Could not check the existing SMF menu items.</li>';
-		return;
+		return false;
 	}
 	$hasTinyPortalButton = $smcFunc['db_fetch_assoc']($request);
 	$smcFunc['db_free_result']($request);
@@ -1715,12 +1718,12 @@ function installDefaultSmfMenu()
 		if ((string) $hasTinyPortalButton['subtype'] === '-2147483648') {
 			upgradeDefaultMenuTitles($hasTinyPortalButton, $destinations);
 		}
-		return;
+		return false;
 	}
 
 	if (!$smcFunc['db_transaction']('begin')) {
 		$render .= '<li>Could not create the default TinyPortal menu.</li>';
-		return;
+		return false;
 	}
 
 	$columns = [
@@ -1761,10 +1764,10 @@ function installDefaultSmfMenu()
 	catch (Throwable $error) {
 		$smcFunc['db_transaction']('rollback');
 		$render .= '<li>Could not create the default TinyPortal menu.</li>';
-		return;
+		return false;
 	}
 
-	$render .= '<li>Added the default TinyPortal menu to SMF Menu.</li>';
+	return true;
 }
 
 // Recognise only the original protected button and its unchanged built-in actions.
@@ -1820,7 +1823,7 @@ function upgradeDefaultMenuTitles(array $parent, array $destinations)
 		$changed++;
 	}
 	if ($changed) {
-		$render .= '<li>Enabled automatic translations for ' . $changed . ' default menu titles.</li>';
+		$render .= '<li>Enabled automatic translations for ' . $changed . ($changed === 1 ? ' default menu title' : ' default menu titles') . '.</li>';
 	}
 }
 
@@ -1928,7 +1931,7 @@ function migrateInternalMenuItems()
 		return;
 	}
 
-	$render .= '<li>Moved ' . $moved . ' menu item(s) to Internal (legacy).</li>';
+	$render .= '<li>Moved ' . $moved . ($moved === 1 ? ' menu item' : ' menu items') . ' to Internal (legacy).</li>';
 }
 
 function installImageDirectory($legacy)
@@ -2083,7 +2086,7 @@ function migrateMenuIcons($destination)
 	}
 
 	if ($moved > 0) {
-		$render .= '<li>Moved ' . $moved . ' menu icon(s) to the configured menuicons folder.</li>';
+		$render .= '<li>Moved ' . $moved . ($moved === 1 ? ' menu icon' : ' menu icons') . ' to the configured menuicons folder.</li>';
 	}
 }
 
@@ -2126,7 +2129,7 @@ function copyReferencedMenuIcons($source, $destination)
 	}
 
 	if ($copied > 0) {
-		$render .= '<li>Copied ' . $copied . ' referenced menu icon(s) to the configured menuicons folder.</li>';
+		$render .= '<li>Copied ' . $copied . ($copied === 1 ? ' referenced menu icon' : ' referenced menu icons') . ' to the configured menuicons folder.</li>';
 	}
 }
 
@@ -2172,7 +2175,7 @@ function updateMenuIconNames()
 
 	$smcFunc['db_free_result']($request);
 	if ($updated > 0) {
-		$render .= '<li>Updated the stored menu icon filename for ' . $updated . ' menu item(s).</li>';
+		$render .= '<li>Updated the stored menu icon filename for ' . $updated . ($updated === 1 ? ' menu item' : ' menu items') . '.</li>';
 	}
 }
 
@@ -2198,7 +2201,7 @@ function updateShoutbox()
 	$smcFunc['db_remove_column']('{db_prefix}tp_shoutbox', 'sitcky_layout');
 
 	if ($columnsBefore != $smcFunc['db_list_columns']('{db_prefix}tp_shoutbox', true)) {
-		$render .= 'Processed column names shoutbox table<br>';
+		$render .= '<li>Updated column names in the shoutbox table.</li>';
 	}
 }
 
@@ -2224,7 +2227,10 @@ function addDefaults()
 		SELECT * FROM {db_prefix}tp_blocks LIMIT 1'
 	);
 
-	if ($smcFunc['db_num_rows']($request) < 1) {
+	if ($request === false) {
+		$render .= '<li>Could not check existing blocks.</li>';
+	}
+	elseif ($smcFunc['db_num_rows']($request) < 1) {
 		$blocks = [
 			'search' => [
 				'type' => 4,
@@ -2332,8 +2338,12 @@ function addDefaults()
 			$blocks,
 			['id']
 		);
+		$render .= $smcFunc['db_affected_rows']() === count($blocks)
+			? '<li>Added sample blocks.</li>'
+			: '<li>Could not add sample blocks.</li>';
+	}
+	if ($request !== false) {
 		$smcFunc['db_free_result']($request);
-		$render .= '<li>Added sample blocks</li>';
 	}
 
 	// check for categories in downloads table, if none insert default.
@@ -2342,7 +2352,10 @@ function addDefaults()
 		'
 		SELECT * FROM {db_prefix}tp_dlmanager LIMIT 1'
 	);
-	if ($smcFunc['db_num_rows']($request) < 1) {
+	if ($request === false) {
+		$render .= '<li>Could not check existing download categories.</li>';
+	}
+	elseif ($smcFunc['db_num_rows']($request) < 1) {
 		$smcFunc['db_insert'](
 			'INSERT',
 			'{db_prefix}tp_dlmanager',
@@ -2350,8 +2363,12 @@ function addDefaults()
 			['General', 'folder.png', '-1,0,1', 'dlcat'],
 			['id']
 		);
+		$render .= $smcFunc['db_affected_rows']() === 1
+			? '<li>Added the sample download category.</li>'
+			: '<li>Could not add the sample download category.</li>';
+	}
+	if ($request !== false) {
 		$smcFunc['db_free_result']($request);
-		$render .= '<li>Added sample download categories</li>';
 	}
 }
 
