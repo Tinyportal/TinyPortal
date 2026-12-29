@@ -38,11 +38,16 @@ function template_main()
 		<div class="tp_dlcontainer">';
 
 	$dlbuttons = [
+		'admin' => ['text' => 'admin', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=admin'],
 		'frontdl' => ['text' => 'tp-dlfiles', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl'],
 		'upload' => ['text' => 'tp-upload', 'test' => 'can_tp_dlupload', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=upload' . ($context['TPortal']['dl_upload_category'] ?? '')],
 		'search' => ['text' => 'tp-search', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=search'],
 		'stats' => ['text' => 'tp-stats', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=stats'],
 	];
+
+	if (empty($context['can_tp_dlmanager'])) {
+		unset($dlbuttons['admin']);
+	}
 
 	if (in_array($context['TPortal']['dlaction'], ['frontdl', 'upload', 'search', 'stats'])) {
 		$dlbuttons[$context['TPortal']['dlaction']]['active'] = true;

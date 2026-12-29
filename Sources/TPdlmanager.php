@@ -137,6 +137,7 @@ function TPdlmanager_init()
 		loadLanguage('TPdlmanager', 'english');
 	}
 
+	$context['can_tp_dlmanager'] = allowedTo('tp_dlmanager');
 	$context['can_tp_dlupload'] = allowedTo('tp_dlupload');
 
 	require_once $sourcedir . '/TPcommon.php';
