@@ -4,7 +4,7 @@ function expandHeaderSmiley(mode, shoutbox_id, is_guest, sessionId)
 	if (is_guest)
 		document.cookie = "expandsmiley" + shoutbox_id + "=" + (mode ? 1 : 0);
 	else
-		smf_setThemeOption("expand_header_smiley_" + shoutbox_id, mode ? 1 : 0, null, sessionId);
+		smf_setThemeOption("expand_header_smiley", mode ? 1 : 0, null, sessionId);
 
 	document.getElementById("expand_smiley_" + shoutbox_id).src = mode ? tp_images_url + "/TPcollapse.png" : tp_images_url + "/TPexpand.png";
 	document.getElementById("expandHeaderSmiley_" + shoutbox_id).style.display = mode ? "" : "none";
@@ -17,7 +17,7 @@ function expandHeaderBBC(mode, shoutbox_id, is_guest, sessionId)
 	if (is_guest)
 		document.cookie = "expandbbc_" + shoutbox_id + "=" + (mode ? 1 : 0);
 	else
-		smf_setThemeOption("expand_header_bbc_" + shoutbox_id, mode ? 1 : 0, null, sessionId);
+		smf_setThemeOption("expand_header_bbc", mode ? 1 : 0, null, sessionId);
 
 	document.getElementById("expand_bbc_" + shoutbox_id).src = mode ? tp_images_url + "/TPcollapse.png" : tp_images_url + "/TPexpand.png";
 	document.getElementById("expandHeaderBBC_" + shoutbox_id).style.display = mode ? "" : "none";
