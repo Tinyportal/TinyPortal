@@ -649,16 +649,18 @@ class Util
 
 	public static function hasLinks($string)
 	{
-		if (empty($string)) {
+		if (!is_string($string) || $string === '') {
 			return false;
 		}
 
-		$pattern = '%^((https?://)|(www\.))([a-z0-9-].?)+(:[0-9]+)?(/.*)?$%i';
-		if (preg_match_all($pattern, $string, $matches, PREG_PATTERN_ORDER)) {
+		// An image is not a link, so leave image addresses out of the check.
+		$string = preg_replace('~\[img\b[^\]]*\].*?\[/img\]~is', '', $string) ?? $string;
+		if (preg_match('~(?:https?|ftps?)://|\bwww\.\S|\[(?:i?url|ftp)\b~i', $string)) {
 			return true;
 		}
 
-		return false;
+		// SMF also turns bare domains, such as example.com, into links.
+		return preg_match('~<a\b[^>]*\bhref="(?:https?:)?//~i', parse_bbc($string)) === 1;
 	}
 
 	public static function xssClean($string)
