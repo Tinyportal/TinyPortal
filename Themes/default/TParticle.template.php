@@ -592,7 +592,7 @@ function template_editcomment()
 
 function template_showcomments()
 {
-	global $context, $txt, $scripturl;
+	global $context, $txt, $scripturl, $smcFunc;
 
 	if (!empty($context['TPortal']['showall'])) {
 
@@ -640,7 +640,7 @@ function template_showcomments()
 						<div>
 							<div class="float-items" style="width:30%;"><a href="' . $scripturl . '?page=' . TPArticle::urlParameter((int) $mes['page'], $mes['shortname'] ?? null) . '#tp-comment">' . $mes['pagename_html'] . '</a></div>
 							<div class="float-items" style="width:15%;"><a href="' . $scripturl . '?action=profile;u=' . $mes['author_id'] . '">' . $mes['author'] . '</a></div>
-							<div class="float-items" style="width:30%;"><div class="smalltext">' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '<br> ' , substr($mes['comment'], 0, 150) , '...</div></div>
+							<div class="float-items" style="width:30%;"><div class="smalltext">' , htmlspecialchars((string) $mes['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) , '<br> ' , $smcFunc['substr'](strip_tags(preg_replace('~<br\s*/?>~i', ' ', (string) $mes['comment'])), 0, 150) , '...</div></div>
 							<div class="float-items" style="width:25%;">' , !empty($mes['member_id']) ? ' <a href="' . $scripturl . '?action=profile;u=' . $mes['member_id'] . '">' . $mes['membername'] . '</a> ' : $txt['tp-guest'] , '<div class="smalltext">' . $mes['time'] . '</div>' , !empty($mes['last_edit']) ? '<div class="smalltext"><em>' . $mes['last_edit'] . '</em></div>' : '' , '
 							</div>
 							<p class="clearthefloat"></p>
