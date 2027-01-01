@@ -1953,17 +1953,7 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
 				$fs = tp_format_filesize($row['filesize']);
 
-				if ($context['TPortal']['dl_usescreenshot'] == 1) {
-					if (!empty($row['screenshot'])) {
-						$ico = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
-					}
-					else {
-						$ico = '';
-					}
-				}
-				else {
-					$ico = '';
-				}
+				$ico = $context['TPortal']['dl_usescreenshot'] == 1 ? TPUtil::downloadThumbUrl($row['screenshot']) : '';
 
 				$context['TPortal']['dlrecenttp'][] = [
 					'id' => $row['id'],
