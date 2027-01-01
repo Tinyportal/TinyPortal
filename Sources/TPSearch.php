@@ -195,6 +195,14 @@ function TPSearchArticle()
 		}
 		$order_by = 'score DESC, ';
 	}
+	// Never match the source code of a PHP article, only its title.
+	if ($usebody) {
+		$titleQuery = TP_PGSQL || $context['TPortal']['fulltextsearch'] == 0
+			? 'a.subject LIKE ' . $search
+			: 'MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
+		$query = '(LOWER(TRIM(a.type)) <> \'php\' AND (' . $query . '))'
+			. ($usetitle ? ' OR (LOWER(TRIM(a.type)) = \'php\' AND ' . $titleQuery . ')' : '');
+	}
 	$num_results = 0;
 	$context['TPortal']['searchresults'] = [];
 	$context['TPortal']['searchpage'] = $start;
