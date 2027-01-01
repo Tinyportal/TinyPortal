@@ -280,7 +280,8 @@ function template_tpshout_admin()
 	foreach ($context['TPortal']['admin_shoutbox_items'] as $admin_shouts) {
 		$id = (int) $admin_shouts['id'];
 		$body = htmlspecialchars(
-			html_entity_decode($admin_shouts['body'], ENT_QUOTES, 'UTF-8'),
+			// TPShoutAdmin() has already decoded the stored text once.
+			(string) $admin_shouts['body'],
 			ENT_QUOTES | ENT_SUBSTITUTE,
 			'UTF-8'
 		);
