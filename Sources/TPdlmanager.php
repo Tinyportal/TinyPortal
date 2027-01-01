@@ -4462,8 +4462,15 @@ function TP_dluploadcats()
 	// sort them
 	if (count($sorted) > 1) {
 		$context['TPortal']['cats'] = $sorted;
-		$context['TPortal']['uploadcats'] = chain('id', 'parent', 'name', $sorted);
-		$context['TPortal']['uploadcats2'] = chain('name', 'parent', 'id', $sorted);
+		// A category whose parent is hidden from this member is listed at the top level.
+		$tree = $sorted;
+		foreach ($tree as $id => $category) {
+			if (!isset($sorted[$category['parent']])) {
+				$tree[$id]['parent'] = 0;
+			}
+		}
+		$context['TPortal']['uploadcats'] = chain('id', 'parent', 'name', $tree) ?? [];
+		$context['TPortal']['uploadcats2'] = chain('name', 'parent', 'id', $tree) ?? [];
 	}
 	else {
 		$context['TPortal']['uploadcats'] = $sorted;
