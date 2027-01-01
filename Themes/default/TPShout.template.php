@@ -491,7 +491,7 @@ function template_singleshout($row, $block_id)
 					<a href="' . $scripturl . '?action=tpshout;shout=admin;s=' . $row['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '"><img src="' . $settings['tp_images_url'] . '/TPmodify_shout.png" title="' . $txt['tp-edit'] . '" alt="' . $txt['tp-edit'] . '" /></a>
 					<a onclick="TPupdateShouts(\'del\', ' . $block_id . ', ' . $row['id'] . '); return false;" class="shout_delete" title="' . $txt['tp-delete'] . '" href="' . $scripturl . '?action=tpshout;shout=del;s=' . $row['id'] . ';' . $context['session_var'] . '=' . $context['session_id'] . '"><img src="' . $settings['tp_images_url'] . '/TPdelete_shout.png" alt="' . $txt['tp-delete'] . '" /></a>
 				</div>' : '') . '
-				<span class="smalltext clear tp_shoutbox_time" style="padding-top:.5em' . (!empty($context['TPortal']['shoutbox_timecolor']) ? '; color:' . $context['TPortal']['shoutbox_timecolor'] . '">' : '">') . '</span>' . tptimeformat($row['time'], true, $context['TPortal']['shoutbox_timeformat2']) . '</span>
+				<span class="smalltext clear tp_shoutbox_time" style="padding-top:.5em' . (!empty($context['TPortal']['shoutbox_timecolor']) ? '; color:' . $context['TPortal']['shoutbox_timecolor'] . '">' : '">') . tptimeformat($row['time'], true, $context['TPortal']['shoutbox_timeformat2']) . '</span>
 			</div>
 			<div class="tp_bubble" ' . (!empty($context['TPortal']['shoutbox_textcolor']) ? 'style="color:' . $context['TPortal']['shoutbox_textcolor'] . '">' : '>') . '' . $row['content'] . '</div>
 		</div>
