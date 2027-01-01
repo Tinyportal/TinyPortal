@@ -1130,7 +1130,7 @@ function TPortal_categorybox()
 // blocktype 21: Promoted Topics
 function TPortal_promotedbox()
 {
-	global $scripturl, $context, $settings, $txt, $modSettings, $user_info, $smcFunc;
+	global $scripturl, $context, $settings, $txt, $modSettings, $user_info;
 
 	// if no guest access to forum, then no promoted topics
 	if (empty($modSettings['allow_guestAccess']) && $user_info['is_guest']) {
@@ -1145,24 +1145,14 @@ function TPortal_promotedbox()
 		else {
 			$length = '25';
 		}
-		// exclude boards
-		if (isset($context['TPortal']['promotedboards']) && $context['TPortal']['boardmode'] == 0) {
-			$exclude_boards = $context['TPortal']['promotedboards'];
-		}
-		else {
-			// leave out the recycle board, if any
-			$exclude_boards = !empty($modSettings['recycle_enable']) && !empty($modSettings['recycle_board']) ? [(int) $modSettings['recycle_board']] : null;
-		}
-
-		// include boards
-		if (isset($context['TPortal']['promotedboards']) && !$context['TPortal']['boardmode'] == 0) {
-			$include_boards = $context['TPortal']['promotedboards'];
-		}
-		else {
-			$include_boards = null;
-		}
-
-		$what = tp_getPromotedTopics($context['TPortal']['frontpage_topics'], $context['TPortal']['promotedboxnum']);
+		$boards = $context['TPortal']['promotedboards'] ?? [];
+		$include = !empty($context['TPortal']['boardmode']);
+		$what = tp_getPromotedTopics(
+			$context['TPortal']['frontpage_topics'],
+			$context['TPortal']['promotedboxnum'],
+			$include ? null : $boards,
+			$include ? $boards : null
+		);
 		if ($what) {
 
 			if ($context['TPortal']['useavatar'] == 0) {

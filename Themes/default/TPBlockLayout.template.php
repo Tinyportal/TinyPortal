@@ -454,18 +454,16 @@ function template_editblock()
 						<dt><label for="tp_block_body">' . $txt['tp-numberofrecenttopics'] . '</label></dt>
 						<dd>
 							<input type="number" id="tp_block_body" name="tp_block_body" value="' . htmlspecialchars((string) $block['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" class="tp_compact_input" min="1" required>
-						</dd>';
-/*						<dt>' . $txt['tp-recentincexc'] . '</dt>
+						</dd>
+						<dt>' . $txt['tp-recentincexc'] . '</dt>
 						<dd>
-							<input type="radio" id="tp_block_include" name="tp_block_set_include" value="1" ' , !$context['TPortal']['blockedit']['include'] == '0' ? ' checked' : '' ,' required> <label for="tp_block_include">' . $txt['tp-recentinboard'] . '</label><br>
-							<input type="radio" id="tp_block_exclude" name="tp_block_set_include" value="0" ' , $context['TPortal']['blockedit']['include'] == '0' ? 'checked' : '' ,'> <label for="tp_block_exclude">' . $txt['tp-recentexboard'] . '</label>
+							<input type="radio" id="tp_block_include" name="tp_block_set_include" value="1"', !empty($block['include']) ? ' checked' : '', ' required> <label for="tp_block_include">' . $txt['tp-recentinboard'] . '</label><br>
+							<input type="radio" id="tp_block_exclude" name="tp_block_set_include" value="0"', empty($block['include']) ? ' checked' : '', '> <label for="tp_block_exclude">' . $txt['tp-recentexboard'] . '</label>
 						</dd>
 						<dt><label for="tp_block_boards">' . $txt['tp-recentboards'] . '</label></dt>
 						<dd>
-							<input type="text" id="tp_block_boards" name="tp_block_set_boards" value="' , $context['TPortal']['blockedit']['boards'] ,'" size="20" pattern="[0-9,]+">
-						</dd>';
-*/
-echo '
+							<input type="text" id="tp_block_boards" name="tp_block_set_boards" value="', htmlspecialchars((string) ($block['boards'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '" size="20" pattern="[0-9,]+">
+						</dd>
 					</dl>';
 		if ($modSettings['allow_guestAccess'] == '0') {
 			echo '

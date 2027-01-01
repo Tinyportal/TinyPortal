@@ -1693,14 +1693,20 @@ function tp_recordevent($date, $id_member, $textvariable, $link, $description, $
 	);
 }
 
-// Recent topic list:   [board] Subject by Poster	Date
-function tp_getPromotedTopics($topicIds, $limit): array
+// Filter promoted topics before applying the block limit.
+function tp_getPromotedTopics($topicIds, $limit, $excludeBoards = null, $includeBoards = null): array
 {
-	global $smcFunc;
+	global $smcFunc, $modSettings;
 
 	$ids = TPUtil::positiveIds($topicIds);
 	if (!$ids) {
 		return [];
+	}
+
+	$include = TPUtil::positiveIds($includeBoards);
+	$exclude = TPUtil::positiveIds($excludeBoards);
+	if (!empty($modSettings['recycle_enable']) && !empty($modSettings['recycle_board'])) {
+		$exclude[] = (int) $modSettings['recycle_board'];
 	}
 
 	$request = $smcFunc['db_query'](
@@ -1711,9 +1717,13 @@ function tp_getPromotedTopics($topicIds, $limit): array
 		INNER JOIN {db_prefix}messages AS m ON (m.id_msg = t.id_first_msg)
 		INNER JOIN {db_prefix}boards AS b ON (t.id_board = b.id_board)
 		WHERE t.id_topic IN ({array_int:topics})
+			AND t.approved = 1
+			AND {query_see_board}' . ($include ? '
+			AND t.id_board IN ({array_int:include})' : '') . ($exclude ? '
+			AND t.id_board NOT IN ({array_int:exclude})' : '') . '
 		ORDER BY m.poster_time DESC
 		LIMIT {int:limit}',
-		['topics' => $ids, 'limit' => $limit]
+		['topics' => $ids, 'limit' => $limit, 'include' => $include, 'exclude' => $exclude]
 	);
 	$topics = [];
 	while ($row = $smcFunc['db_fetch_assoc']($request)) {
