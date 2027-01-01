@@ -186,7 +186,11 @@ function TPSearchArticle()
 			$query = 'MATCH (body) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		elseif ($usetitle && $usebody) {
-			$select = ', MATCH (subject, body) AGAINST (' . $search . ' IN BOOLEAN MODE) AS score';
+			// PHP articles may match by title, but their source must not affect relevance.
+			$select = ', CASE WHEN LOWER(TRIM(a.type)) = \'php\'
+				THEN MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE)
+				ELSE MATCH (subject, body) AGAINST (' . $search . ' IN BOOLEAN MODE)
+				END AS score';
 			$query = 'MATCH (subject, body) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		else {
@@ -194,6 +198,14 @@ function TPSearchArticle()
 			$query = 'MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		$order_by = 'score DESC, ';
+	}
+	// Never match the source code of a PHP article, only its title.
+	if ($usebody) {
+		$titleQuery = TP_PGSQL || $context['TPortal']['fulltextsearch'] == 0
+			? 'a.subject LIKE ' . $search
+			: 'MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
+		$query = '(LOWER(TRIM(a.type)) <> \'php\' AND (' . $query . '))'
+			. ($usetitle ? ' OR (LOWER(TRIM(a.type)) = \'php\' AND ' . $titleQuery . ')' : '');
 	}
 	$num_results = 0;
 	$context['TPortal']['searchresults'] = [];
