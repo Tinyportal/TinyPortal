@@ -1217,7 +1217,8 @@ function do_articles()
 			}
 			$smcFunc['db_free_result']($request);
 			if (count($sorted) > 1) {
-				$context['TPortal']['cats'] = chain('id', 'parent', 'name', $sorted);
+				// Inside a category, the list starts at that category instead of the top level.
+				$context['TPortal']['cats'] = chain('id', 'parent', 'name', $sorted, isset($where) ? (int) $where : 0) ?? [];
 			}
 			else {
 				$context['TPortal']['cats'] = $sorted;
