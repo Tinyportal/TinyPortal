@@ -1052,16 +1052,7 @@ function TPortalDLManager()
 				while ($row = $smcFunc['db_fetch_assoc']($request)) {
 					$fs = tp_format_filesize($row['filesize']);
 
-					$ico = '';
-					$thumb = '';
-					if ($context['TPortal']['dl_usescreenshot'] == 1) {
-						if (!empty($row['screenshot'])) {
-							if (file_exists($context['TPortal']['image_upload_path'] . 'dlmanager/thumb/' . $row['screenshot'])) {
-								$ico = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
-								$thumb = TPUtil::downloadIconUrl($row['icon']);
-							}
-						}
-					}
+					$ico = $context['TPortal']['dl_usescreenshot'] == 1 ? TPUtil::downloadThumbUrl($row['screenshot']) : '';
 
 					$context['TPortal']['dl_last_added'][] = [
 						'id' => $row['id'],
@@ -1110,17 +1101,7 @@ function TPortalDLManager()
 				while ($row = $smcFunc['db_fetch_assoc']($request)) {
 					$fs = tp_format_filesize($row['filesize']);
 
-					if ($context['TPortal']['dl_usescreenshot'] == 1) {
-						if (!empty($row['screenshot'])) {
-							$ico = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
-						}
-						else {
-							$ico = '';
-						}
-					}
-					else {
-						$ico = '';
-					}
+					$ico = $context['TPortal']['dl_usescreenshot'] == 1 ? TPUtil::downloadThumbUrl($row['screenshot']) : '';
 
 					$context['TPortal']['dl_most_downloaded'][] = [
 						'id' => $row['id'],
@@ -1175,17 +1156,7 @@ function TPortalDLManager()
 
 			if ($smcFunc['db_num_rows']($request) > 0) {
 				while ($row = $smcFunc['db_fetch_assoc']($request)) {
-					if ($context['TPortal']['dl_usescreenshot'] == 1) {
-						if (!empty($row['screenshot'])) {
-							$ico = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
-						}
-						else {
-							$ico = '';
-						}
-					}
-					else {
-						$ico = '';
-					}
+					$ico = $context['TPortal']['dl_usescreenshot'] == 1 ? TPUtil::downloadThumbUrl($row['screenshot']) : '';
 
 					$fs = tp_format_filesize($row['filesize']);
 
@@ -1288,12 +1259,7 @@ function TPortalDLManager()
 				$rating = tp_rating_summary($row['rating'] ?? null);
 
 				// does it exist?
-				if (file_exists($context['TPortal']['image_upload_path'] . 'dlmanager/listing/' . $row['screenshot']) && !empty($row['screenshot'])) {
-					$decideshot = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/listing/' . $row['screenshot'];
-				}
-				else {
-					$decideshot = '';
-				}
+				$decideshot = TPUtil::downloadThumbUrl($row['screenshot'], 'listing');
 
 				if ($context['user']['is_logged']) {
 					$can_rate = $row['category'] > 0 && !in_array($context['user']['id'], explode(',', (string) $row['voters']));
@@ -1390,17 +1356,7 @@ function TPortalDLManager()
 
 		if ($smcFunc['db_num_rows']($request) > 0) {
 			while ($row = $smcFunc['db_fetch_assoc']($request)) {
-				if ($context['TPortal']['dl_usescreenshot'] == 1) {
-					if (!empty($row['screenshot'])) {
-						$ico = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
-					}
-					else {
-						$ico = '';
-					}
-				}
-				else {
-					$ico = '';
-				}
+				$ico = $context['TPortal']['dl_usescreenshot'] == 1 ? TPUtil::downloadThumbUrl($row['screenshot']) : '';
 
 				$fs = tp_format_filesize($row['filesize']);
 
@@ -1579,15 +1535,8 @@ function TPortalDLManager()
 
 				$fs = tp_format_filesize($row['filesize']);
 
-				if ($context['TPortal']['dl_usescreenshot'] == 1) {
-					if (!empty($row['screenshot'])) {
-						$ico = str_replace($boarddir, $boardurl, $context['TPortal']['image_upload_path']) . 'dlmanager/thumb/' . $row['screenshot'];
-					}
-					else {
-						$ico = TPUtil::downloadIconUrl($row['icon']);
-					}
-				}
-				else {
+				$ico = $context['TPortal']['dl_usescreenshot'] == 1 ? TPUtil::downloadThumbUrl($row['screenshot']) : '';
+				if ($ico === '') {
 					$ico = TPUtil::downloadIconUrl($row['icon']);
 				}
 
