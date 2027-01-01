@@ -323,6 +323,24 @@ class Util
 		return $file === null ? '' : $directory . rawurlencode($file);
 	}
 
+	// Return the address of a download screenshot, or an empty string if there is nothing to show.
+	public static function downloadThumbUrl($screenshot, string $folder = 'thumb'): string
+	{
+		global $boarddir, $boardurl, $context;
+
+		if (!is_string($screenshot) || $screenshot === '') {
+			return '';
+		}
+		// A screenshot linked from another site has no local thumbnail.
+		if (preg_match('~^https?://~i', $screenshot)) {
+			return filter_var($screenshot, FILTER_VALIDATE_URL) !== false ? $screenshot : '';
+		}
+
+		$path = $context['TPortal']['image_upload_path'];
+		$file = 'dlmanager/' . $folder . '/' . $screenshot;
+		return is_file($path . $file) ? str_replace($boarddir, $boardurl, $path) . $file : '';
+	}
+
 	public static function __callStatic($call, $vars)
 	{
 		global $smcFunc;
