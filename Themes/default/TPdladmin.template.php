@@ -1,7 +1,7 @@
 	<?php
 /**
  * @package TinyPortal
- * @version 3.1.1
+ * @version 3.2.0
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
