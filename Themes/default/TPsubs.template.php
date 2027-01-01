@@ -875,7 +875,7 @@ function TPortal_ssi()
 // blocktype 14: Article / Download functions
 function TPortal_module()
 {
-	global $context, $scripturl, $txt;
+	global $context, $scripturl, $txt, $settings;
 
 	switch ($context['TPortal']['moduleblock']) {
 		case 'dl-stats':
@@ -894,7 +894,7 @@ function TPortal_module()
 				foreach ($it as $item) {
 					echo '
 					<div class="tp_flexrow">
-						<div class="tp_dlicon"><img src="' . $item['icon'] . '" alt="" /></div>
+						<div class="tp_dlicon"><img src="' . htmlspecialchars($item['icon'] ?: $settings['tp_images_url'] . '/TPnodl.png', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="" /></div>
 						<div class="tp_dldetails">
 							<div class="tp_dltitle"><a href="' . $item['href'] . '">' . htmlspecialchars((string) $item['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</a></div>
 							<div class="tp_dlinfo">
@@ -915,7 +915,7 @@ function TPortal_module()
 				foreach ($it as $item) {
 					echo '
 					<div class="tp_flexrow">
-						<div class="tp_dlicon"><img src="' . $item['icon'] . '" alt="" /></div>
+						<div class="tp_dlicon"><img src="' . htmlspecialchars($item['icon'] ?: $settings['tp_images_url'] . '/TPnodl.png', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="" /></div>
 						<div class="tp_dldetails">
 							<div class="tp_dltitle"><a href="' . $item['href'] . '">' . htmlspecialchars((string) $item['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</a></div>
 							<div class="tp_dlinfo">
@@ -936,7 +936,7 @@ function TPortal_module()
 				foreach ($it as $item) {
 					echo '
 					<div class="tp_flexrow">
-						<div class="tp_dlicon"><img src="' . $item['icon'] . '" alt="" /></div>
+						<div class="tp_dlicon"><img src="' . htmlspecialchars($item['icon'] ?: $settings['tp_images_url'] . '/TPnodl.png', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="" /></div>
 						<div class="tp_dldetails">
 							<div class="tp_dltitle"><a href="' . $item['href'] . '">' . htmlspecialchars((string) $item['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</a></div>
 							<div class="tp_dlinfo">

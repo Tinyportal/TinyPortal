@@ -1,7 +1,7 @@
 	<?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -293,7 +293,7 @@ function template_main()
 								<div class="box">
 									<div class="fullwidth-on-res-layout float-items tpcenter tp-table-cell">
 										<div class="show-on-responsive">' . $txt['tp-icon'] . '</div>
-										', !empty($cat['icon']) ? '<img src="' . $cat['icon'] . '" alt="" />' : '' ,'
+										', !empty($cat['icon']) ? '<img src="' . htmlspecialchars($cat['icon'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="" />' : '' ,'
 									</div>
 									<div class="fullwidth-on-res-layout float-items tpcenter tp-table-cell">
 										<div class="show-on-responsive">' . $txt['tp-dlfiles'] . '</div>
@@ -378,7 +378,7 @@ function template_main()
 								<div class="box">
 									<div class="smalltext fullwidth-on-res-layout float-items tpcenter tp-table-cell">
 										<div class="show-on-responsive">' . $txt['tp-icon'] . '</div>
-										', !empty($cat['icon']) ? '<img src="' . $cat['icon'] . '" alt="" />' : '' ,'
+										', !empty($cat['icon']) ? '<img src="' . htmlspecialchars($cat['icon'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="" />' : '' ,'
 									</div>
 									<div class="fullwidth-on-res-layout float-items tpcenter tp-table-cell">
 										<div class="show-on-responsive">' . $txt['tp-dlfiles'] . '</div>
@@ -547,16 +547,17 @@ function template_main()
 
 			// output the icons
 			$selicon = 'ftp.png';
-			foreach ($context['TPortal']['dlicons'] as $dlicon => $value) {
+			foreach ($context['TPortal']['dlicons'] as $value) {
+				$label = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 				echo '
-						<option ' , ($selicon == $value) ? 'selected="selected" ' : '', 'value="' . $value . '">' . $value . '</option>';
+						<option ' , ($selicon === $value) ? 'selected="selected" ' : '', 'value="' . $label . '">' . $label . '</option>';
 			}
 			echo '
 					</select>
-					<img style="margin-left: 2ex;vertical-align:top" name="dlicon" src="' . $settings['tp_images_url'] . '/' . $selicon . '" alt="" />
+					<img style="margin-left: 2ex;vertical-align:top" name="dlicon" src="' . htmlspecialchars(rtrim($boardurl, '/') . '/tp-downloads/icons/' . rawurlencode($selicon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="" />
 				<script type="text/javascript">
 				function dlcheck(icon) {
-						document.dlicon.src= "' . $boardurl . '/tp-downloads/icons/" + icon
+						document.dlicon.src = ' . json_encode(rtrim($boardurl, '/') . '/tp-downloads/icons/', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ' + encodeURIComponent(icon);
 				}
 				</script><br>
 				</dd>
@@ -1048,7 +1049,7 @@ function template_tp_download_admin_item(array $item)
 	}
 	echo '
 						</select>
-						<img src="', $escape($item['icon']), '" alt="" data-tp-upload-icon-base="', $escape($iconDirectory), '">
+						<img src="', $escape($item['icon'] ?: $iconDirectory . 'blank.gif'), '" alt="" data-tp-upload-icon-base="', $escape($iconDirectory), '">
 					</dd>
 					<dt><label for="tp_dluploadpic_link">', $txt['tp-uploadnewpicexisting'], '</label></dt>
 					<dd>

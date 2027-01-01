@@ -126,7 +126,7 @@ function template_main()
 						}
 						elseif (!empty($last['icon']) && strpos($last['icon'], 'blank.gif') == false) {
 							echo '
-							<div class="tp_dlthumb"><img src="' . $last['icon'] . '" alt="' . htmlspecialchars((string) $last['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '" ></div>';
+							<div class="tp_dlthumb"><img src="' . htmlspecialchars($last['icon'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="' . htmlspecialchars((string) $last['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '" ></div>';
 						}
 						else {
 							echo '
@@ -174,7 +174,7 @@ function template_main()
 						}
 						elseif (!empty($wost['icon']) && strpos($wost['icon'], 'blank.gif') == false) {
 							echo '
-							<div class="tp_dlthumb"><img src="' . $wost['icon'] . '" alt="' . htmlspecialchars((string) $wost['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  ></div>';
+							<div class="tp_dlthumb"><img src="' . htmlspecialchars($wost['icon'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="' . htmlspecialchars((string) $wost['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  ></div>';
 						}
 						else {
 							echo '
@@ -220,7 +220,7 @@ function template_main()
 						}
 						elseif (!empty($wost['icon']) && strpos($wost['icon'], 'blank.gif') == false) {
 							echo '
-							<div class="tp_dlthumb"><img src="' . $wost['icon'] . '" alt="' . htmlspecialchars((string) $wost['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '" ></div>';
+							<div class="tp_dlthumb"><img src="' . htmlspecialchars($wost['icon'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="' . htmlspecialchars((string) $wost['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '" ></div>';
 						}
 						else {
 							echo '
@@ -307,7 +307,7 @@ function template_main()
 				<div class="windowbg">
 					<div class="tp_flexrow">
 						<div class="tp_dlthumb">
-							<img src="' , !empty($dlcat['icon']) ? $dlcat['icon'] : $settings['images_url'] . '/board.gif' , '" alt="' . $dlcat['name'] . '" />
+							<img src="' , htmlspecialchars(!empty($dlcat['icon']) ? $dlcat['icon'] : $settings['images_url'] . '/board.gif', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') , '" alt="' . $dlcat['name'] . '" />
 						</div>
 						<div class="tp_dldetails">
 							<div class="tp_dltitle"><a href="' . $dlcat['href'] . '">' . $dlcat['name'] . '</a></div>
@@ -356,7 +356,7 @@ function template_main()
 					<div class="tp_flexrow">
 						<div class="tp_dlthumb">';
 					echo '
-					' , ($dlitem['icon'] != '' && strpos($dlitem['icon'], 'blank.gif') == false) ? '<img src="' . $dlitem['icon'] . '" alt="' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  />' : '<img src="' . $settings['tp_images_url'] . '/TPnodl.png" alt="' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  />' , '
+					' , ($dlitem['icon'] != '' && strpos($dlitem['icon'], 'blank.gif') == false) ? '<img src="' . htmlspecialchars($dlitem['icon'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  />' : '<img src="' . $settings['tp_images_url'] . '/TPnodl.png" alt="' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  />' , '
 						</div>';
 					echo '
 						<div class="tp_dldetails">
@@ -425,7 +425,7 @@ function template_main()
 			<div class="windowbg">
 				<div class="tp_flexrow">
 					<div class="tp_dlicon tp-download-item-icon">
-						' , ($dlitem['icon'] != '' && strpos($dlitem['icon'], 'blank.gif') == false) ? '<img src="' . $dlitem['icon'] . '" alt="' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  />' : '<img class="dl_icon" src="' . $settings['tp_images_url'] . '/TPnodl.png" alt="' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  />' , '
+						' , ($dlitem['icon'] != '' && strpos($dlitem['icon'], 'blank.gif') == false) ? '<img src="' . htmlspecialchars($dlitem['icon'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  />' : '<img class="dl_icon" src="' . $settings['tp_images_url'] . '/TPnodl.png" alt="' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '"  />' , '
 					</div>
 					<div class="tp_dldetails">
 						<div class="tp_dltitle"><h3 class="h3dl">',$dlitem['file'] == '- empty item -' ? '' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '' : '<a href="' . $dlitem['href'] . '">' . htmlspecialchars((string) $dlitem['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</a>','</h3></div>
@@ -612,19 +612,23 @@ function template_main()
 						<option value="blank.gif">' . $txt['tp-none-value'] . '</option>';
 
 			// output the icons
-			$selicon = substr($cat['icon'], strrpos($cat['icon'], '/') + 1);
-			foreach ($context['TPortal']['dlicons'] as $dlicon => $value) {
+			$selicon = rawurldecode(basename((string) parse_url($cat['icon'], PHP_URL_PATH)));
+			foreach ($context['TPortal']['dlicons'] as $value) {
+				if ($value === 'blank.gif') {
+					continue;
+				}
+				$label = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 				echo '
-							<option ' , ($selicon == $value) ? 'selected="selected" ' : '', 'value="' . $value . '">' . $value . '</option>';
+							<option ' , ($selicon === $value) ? 'selected="selected" ' : '', 'value="' . $label . '">' . $label . '</option>';
 			}
 
 			echo '
 						</select>
-						<img style="margin-left: 2ex;vertical-align:top" name="dlicon" src="', $cat['icon'] , '" alt="" />
+						<img style="margin-left: 2ex;vertical-align:top" name="dlicon" src="', htmlspecialchars($cat['icon'] ?: $boardurl . '/tp-downloads/icons/blank.gif', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') , '" alt="" />
 						<script type="text/javascript">
 						function dlcheck(icon)
 							{
-								document.dlicon.src= "' . $boardurl . '/tp-downloads/icons/" + icon
+								document.dlicon.src = ' . json_encode(rtrim($boardurl, '/') . '/tp-downloads/icons/', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ' + encodeURIComponent(icon);
 							}
 						</script><br><br>
 					</dd>

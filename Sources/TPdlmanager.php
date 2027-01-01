@@ -773,7 +773,7 @@ function TPortalDLManager()
 				}
 			}
 			$category = (int) $draft['tp-dluploadcat'];
-			$icon = basename($draft['tp_dluploadicon'] ?? '');
+			$icon = TPUtil::downloadIconFilename($draft['tp_dluploadicon'] ?? null) ?? 'blank.gif';
 			$name = $upload['name'];
 			$dlfilesize = $upload['size'];
 			$screenshot = $upload['screenshot'];
@@ -2604,7 +2604,7 @@ function TPortalDLAdmin()
 			if ($newcatname == '') {
 				$newcatname = '-no name-';
 			}
-			$icon = basename($_POST['tp_newdladmin_icon']);
+			$icon = TPUtil::downloadIconFilename($_POST['tp_newdladmin_icon'] ?? null) ?? 'blank.gif';
 		}
 		else {
 			$newcat = false;
@@ -2655,7 +2655,7 @@ function TPortalDLAdmin()
 					continue;
 				}
 				$name = $value;
-				$icon = basename($_POST['tp_newdladmin_icon']);
+				$icon = TPUtil::downloadIconFilename($_POST['tp_newdladmin_icon'] ?? null) ?? 'blank.gif';
 				$now = time();
 				$smcFunc['db_insert'](
 					'INSERT',
@@ -2701,7 +2701,7 @@ function TPortalDLAdmin()
 		$link = $_POST['newdladmin_link'];
 		$text = $_POST['tp_newdladmintext'] ?? $_POST['newtp_dladmintext'] ?? '';
 		$parent = $_POST['newdladmin_parent'];
-		$icon = basename($_POST['newdladmin_icon']);
+		$icon = TPUtil::downloadIconFilename($_POST['newdladmin_icon'] ?? null) ?? 'blank.gif';
 		// special case, the access
 		$dlgrp = [];
 		foreach ($_POST as $what => $value) {
@@ -2964,8 +2964,8 @@ function TPortalDLAdmin()
 			}
 			elseif (substr($what, 0, 12) === 'dladmin_icon') {
 				$id = substr($what, 12);
-				if ($value != '') {
-					$val = basename($value);
+				$val = TPUtil::downloadIconFilename($value);
+				if ($val !== null) {
 					$smcFunc['db_query'](
 						'',
 						'
@@ -3926,12 +3926,9 @@ function TPdlSaveUserEdit(array $item): void
 		$changes['description'] = ['string', $description];
 	}
 
-	$icon = $text('dladmin_icon' . $id);
+	$icon = TPUtil::downloadIconFilename($text('dladmin_icon' . $id));
 	if ($icon !== null) {
-		TP_dlgeticons();
-		if (in_array(basename($icon), $context['TPortal']['dlicons'], true)) {
-			$changes['icon'] = ['string', basename($icon)];
-		}
+		$changes['icon'] = ['string', $icon];
 	}
 
 	// Only categories that the member can upload to. Pending items must stay pending.
@@ -4473,20 +4470,11 @@ function TP_dluploadcats()
 
 function TP_dlgeticons()
 {
-	global $context, $boarddir;
+	global $context;
 
-	// fetch icons, just read the directory
-	$context['TPortal']['dlicons'] = [];
-	if ($handle = opendir($boarddir . '/tp-downloads/icons')) {
-		while (false !== ($file = readdir($handle))) {
-			if ($file != '.' && $file != '..' && $file != '.htaccess' && in_array(substr($file, (strlen($file) - 4), 4), ['.jpg', '.gif', '.png'])) {
-				$context['TPortal']['dlicons'][] = $file;
-			}
-		}
-		closedir($handle);
-		sort($context['TPortal']['dlicons']);
-	}
+	$context['TPortal']['dlicons'] = TPUtil::downloadIcons();
 }
+
 function TP_dlftpfiles()
 {
 	global $context, $boarddir;

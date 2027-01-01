@@ -271,15 +271,56 @@ class Util
 	}
 
 
-	public static function downloadIconUrl($path)
+	// Share the file list between the icon pickers, form validation and rendering.
+	public static function downloadIcons(): array
+	{
+		global $boarddir;
+		static $icons = [];
+
+		$directory = $boarddir . '/tp-downloads/icons';
+		if (!isset($icons[$directory])) {
+			$icons[$directory] = [];
+			if (is_dir($directory)) {
+				foreach (@scandir($directory, SCANDIR_SORT_NONE) ?: [] as $file) {
+					if (preg_match('~^[^/\x5c\x00-\x1f"<>]+\.(?:gif|png|jpe?g)$~iD', $file)
+						&& !is_link($directory . '/' . $file) && is_file($directory . '/' . $file)) {
+						$icons[$directory][] = $file;
+					}
+				}
+				sort($icons[$directory], SORT_STRING);
+			}
+		}
+
+		return $icons[$directory];
+	}
+
+	public static function downloadIconFilename($value): ?string
+	{
+		return is_string($value) && in_array($value, self::downloadIcons(), true) ? $value : null;
+	}
+
+	public static function downloadIconUrl($path): string
 	{
 		global $boardurl;
 
-		if ($path === null || $path === '' || preg_match('~^(?:https?:)?//~i', $path)) {
-			return $path ?? '';
+		if (!is_string($path) || $path === '') {
+			return '';
 		}
 
-		return rtrim($boardurl, '/') . '/tp-downloads/icons/' . $path;
+		$directory = rtrim($boardurl, '/') . '/tp-downloads/icons/';
+		if (strpos($path, $directory) === 0) {
+			$path = substr($path, strlen($directory));
+		}
+		elseif (preg_match('~^(?:https?:)?//~i', $path)) {
+			// Older installations also stored full URLs. Never accept these as form choices.
+			$url = strpos($path, '//') === 0 ? 'https:' . $path : $path;
+			return !preg_match('~[\x00-\x20\x5c"<>]~', $url) && filter_var($url, FILTER_VALIDATE_URL) !== false
+				? $path : '';
+		}
+
+		// Prefer a literal filename, including a literal percent sign, before decoding old URLs.
+		$file = self::downloadIconFilename($path) ?? self::downloadIconFilename(rawurldecode($path));
+		return $file === null ? '' : $directory . rawurlencode($file);
 	}
 
 	public static function __callStatic($call, $vars)
