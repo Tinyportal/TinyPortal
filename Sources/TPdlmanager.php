@@ -1040,6 +1040,10 @@ function TPortalDLManager()
 					ON dlcat.id = dlm.category
 				WHERE dlm.type = {string:type}
 				AND dlm.category IN ({array_int:cat})
+				AND (dlm.subitem = 0 OR EXISTS (
+					SELECT main.id FROM {db_prefix}tp_dlmanager AS main
+					WHERE main.id = dlm.subitem AND main.type = {string:type} AND main.category IN ({array_int:cat})
+				))
 				ORDER BY dlm.created DESC LIMIT 6',
 				['type' => 'dlitem', 'cat' => $mycats]
 			);
@@ -1093,6 +1097,10 @@ function TPortalDLManager()
 					ON dlcat.id = dlm.category
 				WHERE dlm.type = {string:type}
 				AND dlm.category IN ({array_int:cat})
+				AND (dlm.subitem = 0 OR EXISTS (
+					SELECT main.id FROM {db_prefix}tp_dlmanager AS main
+					WHERE main.id = dlm.subitem AND main.type = {string:type} AND main.category IN ({array_int:cat})
+				))
 				AND dlm.downloads > 0
 				ORDER BY dlm.downloads DESC, dlm.id DESC LIMIT 6',
 				['type' => 'dlitem', 'cat' => $mycats]
@@ -1157,6 +1165,10 @@ function TPortalDLManager()
 					ON dlcat.id = dlm.category
 				WHERE dlm.type = {string:type}
 				AND dlm.category IN ({array_int:cat})
+				AND (dlm.subitem = 0 OR EXISTS (
+					SELECT main.id FROM {db_prefix}tp_dlmanager AS main
+					WHERE main.id = dlm.subitem AND main.type = {string:type} AND main.category IN ({array_int:cat})
+				))
 				ORDER BY data.downloads DESC, dlm.id DESC LIMIT 6',
 				['type' => 'dlitem', 'cat' => $mycats, 'yr' => $year, 'week' => $week]
 			);
@@ -1368,6 +1380,10 @@ function TPortalDLManager()
 				ON dlcat.id = dlm.category
 			WHERE dlm.type = {string:type}
 			AND (dlm.category = {int:cat} OR dlm.parent = {int:cat})
+			AND (dlm.subitem = 0 OR EXISTS (
+				SELECT main.id FROM {db_prefix}tp_dlmanager AS main
+				WHERE main.id = dlm.subitem AND main.type = {string:type} AND main.category = {int:cat}
+			))
 			ORDER BY data.downloads DESC, dlm.id DESC LIMIT 6',
 			['type' => 'dlitem', 'cat' => $currentcat, 'year' => $year, 'week' => $week]
 		);
