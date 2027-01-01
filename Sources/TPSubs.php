@@ -1946,6 +1946,10 @@ function dl_recentitems($number = 8, $sort = 'date', $type = 'array', $cat = 0)
 				ON dlcat.id = dlm.category
 			WHERE dlm.type = {string:type}
 			AND dlm.category IN ({array_int:cat})
+			AND (dlm.subitem = 0 OR EXISTS (
+				SELECT main.id FROM {db_prefix}tp_dlmanager AS main
+				WHERE main.id = dlm.subitem AND main.type = {string:type} AND main.category IN ({array_int:cat})
+			))
 			{raw:sort} LIMIT {int:limit}',
 			['type' => 'dlitem', 'cat' => $mycats, 'sort' => $sortstring, 'limit' => $number, 'year' => (int) date('o', $now), 'week' => (int) date('W', $now)]
 		);
