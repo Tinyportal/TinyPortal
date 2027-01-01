@@ -482,6 +482,54 @@ class Util
 		return $result;
 	}
 
+	// These settings can be changed without full admin rights and are printed in the page or used in a template.
+	public static function cleanPrintedSettings(array $settings): array
+	{
+		$rules = [
+			'class' => '(?:articles|boardnews)_(?:divheader|headerstyle|divbody)|block_layout_[a-z]+|blockgrid_[a-z]+',
+			'number' => 'padding|(?:left|right)bar_width|panelstyle_[a-z]+|frontpage_(?:layout|limit|limit_len)|maxstars|editorheight'
+				. '|icon_(?:width|height|max_size)|image_max_size|shoutbox_(?:limit|refresh|maxlength|scrollduration)',
+			'color' => 'shoutbox_(?:textcolor|timecolor|linecolor[12])',
+			'height' => 'blockheight_[a-z]+',
+			'url' => 'front_placement_url',
+			'text' => 'frontpage_title|hidebars_custom|shoutbox_timeformat2',
+		];
+
+		foreach ($settings as $name => $value) {
+			if (!is_string($value) || $value === '') {
+				continue;
+			}
+			foreach ($rules as $rule => $names) {
+				if (!preg_match('~^(?:' . $names . ')$~D', (string) $name)) {
+					continue;
+				}
+				if ($rule === 'class') {
+					$value = preg_replace('~[^A-Za-z0-9_ -]~', '', $value);
+				}
+				elseif ($rule === 'number') {
+					$value = (string) (int) $value;
+				}
+				elseif ($rule === 'color') {
+					$value = preg_match('~^[A-Za-z0-9#(),.% -]+$~D', $value) ? $value : '';
+				}
+				elseif ($rule === 'height') {
+					$value = preg_match('~^(?:auto|[0-9]+(?:\.[0-9]+)?(?:px|%|em|rem|vh|vw)?)$~D', trim($value)) ? trim($value) : '';
+				}
+				else {
+					// Only web addresses and relative addresses are allowed here.
+					if ($rule === 'url' && preg_match('~^(?!https?://)[^/?#]*:~i', trim(html_entity_decode($value, ENT_QUOTES, 'UTF-8')))) {
+						$value = '';
+					}
+					$value = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+				}
+				$settings[$name] = $value;
+				break;
+			}
+		}
+
+		return $settings;
+	}
+
 	public static function checkboxChecked($checkbox)
 	{
 		return self::filter($checkbox, 'post', 'string');

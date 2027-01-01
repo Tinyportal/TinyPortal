@@ -276,6 +276,9 @@ function setupTPsettings()
 		}
 	}
 
+	// Clean the settings that are printed, including any that were stored by an older version.
+	$context['TPortal'] = TPUtil::cleanPrintedSettings($context['TPortal']);
+
 	// setup the userbox settings
 	$userbox = explode(',', $context['TPortal']['userbox_options']);
 	foreach ($userbox as $u => $val) {

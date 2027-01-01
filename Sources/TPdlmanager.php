@@ -484,7 +484,8 @@ function TP_createtopic($title, $text, $icon, $board, $sticky = 0, $submitter = 
 	// Collect all parameters for the creation or modification of a post.
 	$msgOptions = [
 		'id' => empty($_REQUEST['msg']) ? 0 : (int) $_REQUEST['msg'],
-		'subject' => $title,
+		// SMF expects the subject to be escaped already, as it is for a normal post.
+		'subject' => strtr(TPUtil::htmlspecialchars($title, ENT_QUOTES), ["\r" => '', "\n" => '', "\t" => '']),
 		'body' => $body,
 		'icon' => $icon,
 		'smileys_enabled' => '1',
