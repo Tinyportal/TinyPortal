@@ -2347,6 +2347,29 @@ function tp_profile_can_view_article_status($memberId): bool
 	return $ownProfile || allowedTo('tp_articles');
 }
 
+// Share the profile download query so summary counts and lists use identical visibility.
+function tp_profile_download_query($memID): array
+{
+	global $context;
+
+	// Attachments inherit the main download's category.
+	$category = '(CASE WHEN d.subitem = 0 THEN d.category ELSE COALESCE(p.category, 0) END)';
+	$from = '
+		FROM {db_prefix}tp_dlmanager AS d
+		LEFT JOIN {db_prefix}tp_dlmanager AS p
+			ON (p.id = d.subitem AND p.type = {string:type} AND p.subitem = 0)
+		WHERE d.author_id = {int:auth} AND d.type = {string:type}';
+	$params = ['auth' => $memID, 'type' => 'dlitem'];
+	if (!allowedTo('tp_dlmanager') && (int) $memID !== (int) $context['user']['id']) {
+		dl_getcats();
+		// An attachment whose parent is missing, pending or hidden must not be shown.
+		$from .= ' AND d.category >= 0 AND ' . $category . ' > 0 AND ' . $category . ' IN ({array_int:categories})';
+		$params['categories'] = array_map('intval', array_keys($context['TPortal']['dl_allowed_cats'])) ?: [0];
+	}
+
+	return [$from, $category, $params];
+}
+
 // profile summary
 function tp_profile_summary($memID)
 {
@@ -2355,13 +2378,12 @@ function tp_profile_summary($memID)
 	$max_art = TPArticle::getInstance()->getTotalAuthorArticles($memID, false, true, tp_profile_can_view_article_status($memID) ? null : time());
 	$max_upload = 0;
 	if ($context['TPortal']['show_download']) {
-		// get all uploads
+		// Count the same uploads as the member's downloads page shows to this viewer.
+		[$from, , $params] = tp_profile_download_query($memID);
 		$request = $smcFunc['db_query'](
 			'',
-			'
-			SELECT COUNT(*) FROM {db_prefix}tp_dlmanager
-			WHERE author_id = {int:author} AND type = {string:type}',
-			['author' => $memID, 'type' => 'dlitem']
+			'SELECT COUNT(*)' . $from,
+			$params
 		);
 		$result = $smcFunc['db_fetch_row']($request);
 		$max_upload = $result[0];
@@ -2525,26 +2547,12 @@ function tp_profile_download($memID)
 	}
 	$downloads_per_page = 20;
 	$max = 0;
-	// Attachments inherit the main download's category. Do not expose an
-	// attachment to other members if its parent is missing or unapproved.
-	$category = '(CASE WHEN d.subitem = 0 THEN d.category ELSE COALESCE(p.category, 0) END)';
-	$from = '
-		FROM {db_prefix}tp_dlmanager AS d
-		LEFT JOIN {db_prefix}tp_dlmanager AS p
-			ON (p.id = d.subitem AND p.type = {string:type} AND p.subitem = 0)
-		WHERE d.author_id = {int:auth} AND d.type = {string:type}';
-	$visibility = '';
-	$visibilityParams = ['auth' => $memID, 'type' => 'dlitem'];
-	if (!allowedTo('tp_dlmanager') && (int) $memID !== (int) $context['user']['id']) {
-		dl_getcats();
-		$visibility = ' AND d.category >= 0 AND ' . $category . ' > 0 AND ' . $category . ' IN ({array_int:categories})';
-		$visibilityParams['categories'] = array_map('intval', array_keys($context['TPortal']['dl_allowed_cats'])) ?: [0];
-	}
+	[$from, $category, $visibilityParams] = tp_profile_download_query($memID);
 
 	// get all uploads
 	$request = $smcFunc['db_query'](
 		'',
-		'SELECT COUNT(*)' . $from . $visibility,
+		'SELECT COUNT(*)' . $from,
 		$visibilityParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
@@ -2553,7 +2561,7 @@ function tp_profile_download($memID)
 	// get all not approved uploads
 	$request = $smcFunc['db_query'](
 		'',
-		'SELECT COUNT(*)' . $from . $visibility . ' AND (d.category < 0 OR ' . $category . ' < 0)',
+		'SELECT COUNT(*)' . $from . ' AND (d.category < 0 OR ' . $category . ' < 0)',
 		$visibilityParams
 	);
 	$result = $smcFunc['db_fetch_row']($request);
@@ -2572,7 +2580,7 @@ function tp_profile_download($memID)
 		'
 		SELECT d.id, d.name, ' . $category . ' AS category, d.category AS own_category,
 			d.downloads, d.views, d.created, d.filesize, d.rating, d.voters'
-		. $from . $visibility . '
+		. $from . '
 		ORDER BY {raw:sort} {raw:sorter} LIMIT {int:limit} OFFSET {int:start}',
 		$visibilityParams + [
 			'sort' => $sorting === 'category' ? 'category' : 'd.' . $sorting,
