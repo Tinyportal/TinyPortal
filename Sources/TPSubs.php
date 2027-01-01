@@ -2361,13 +2361,24 @@ function tp_profile_summary($memID)
 	$max_art = TPArticle::getInstance()->getTotalAuthorArticles($memID, false, true, tp_profile_can_view_article_status($memID) ? null : time());
 	$max_upload = 0;
 	if ($context['TPortal']['show_download']) {
-		// get all uploads
+		// Count the same uploads as the member's downloads page shows to this viewer.
+		$params = ['author' => $memID, 'type' => 'dlitem'];
+		$visibility = '';
+		if (!allowedTo('tp_dlmanager') && (int) $memID !== (int) $context['user']['id']) {
+			dl_getcats();
+			$params['categories'] = array_map('intval', array_keys($context['TPortal']['dl_allowed_cats'])) ?: [0];
+			$visibility = '
+				AND d.category >= 0
+				AND (CASE WHEN d.subitem = 0 THEN d.category ELSE COALESCE(p.category, 0) END) IN ({array_int:categories})';
+		}
 		$request = $smcFunc['db_query'](
 			'',
 			'
-			SELECT COUNT(*) FROM {db_prefix}tp_dlmanager
-			WHERE author_id = {int:author} AND type = {string:type}',
-			['author' => $memID, 'type' => 'dlitem']
+			SELECT COUNT(*) FROM {db_prefix}tp_dlmanager AS d
+			LEFT JOIN {db_prefix}tp_dlmanager AS p
+				ON (p.id = d.subitem AND p.type = {string:type} AND p.subitem = 0)
+			WHERE d.author_id = {int:author} AND d.type = {string:type}' . $visibility,
+			$params
 		);
 		$result = $smcFunc['db_fetch_row']($request);
 		$max_upload = $result[0];
