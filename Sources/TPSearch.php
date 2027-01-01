@@ -186,7 +186,11 @@ function TPSearchArticle()
 			$query = 'MATCH (body) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		elseif ($usetitle && $usebody) {
-			$select = ', MATCH (subject, body) AGAINST (' . $search . ' IN BOOLEAN MODE) AS score';
+			// PHP articles may match by title, but their source must not affect relevance.
+			$select = ', CASE WHEN LOWER(TRIM(a.type)) = \'php\'
+				THEN MATCH (subject) AGAINST (' . $search . ' IN BOOLEAN MODE)
+				ELSE MATCH (subject, body) AGAINST (' . $search . ' IN BOOLEAN MODE)
+				END AS score';
 			$query = 'MATCH (subject, body) AGAINST (' . $search . ' IN BOOLEAN MODE) > 0';
 		}
 		else {
