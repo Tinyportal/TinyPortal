@@ -492,6 +492,39 @@ function adminBlocks()
 	// ]]></script>';
 }
 
+function tp_block_themes(): array
+{
+	global $smcFunc;
+
+	// get all themes for selection
+	$themes = [];
+	$request = $smcFunc['db_query'](
+		'',
+		'
+		SELECT th.value AS name, th.id_theme as id_theme, tb.value AS path
+		FROM {db_prefix}themes AS th
+		INNER JOIN {db_prefix}themes AS tb ON th.id_theme = tb.id_theme AND th.id_member = tb.id_member
+		WHERE th.variable = {string:thvar}
+		AND tb.variable = {string:tbvar}
+		AND th.id_member = {int:id_member}
+		ORDER BY th.value ASC',
+		[
+			'thvar' => 'name', 'tbvar' => 'images_url', 'id_member' => 0,
+		]
+	);
+
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$themes[] = [
+			'id' => (int) $row['id_theme'],
+			'path' => $row['path'],
+			'name' => $row['name']
+		];
+	}
+	$smcFunc['db_free_result']($request);
+
+	return $themes;
+}
+
 function editBlock($block_id = 0)
 {
 	global $settings, $context, $scripturl, $txt, $boarddir, $smcFunc;
@@ -629,33 +662,7 @@ function editBlock($block_id = 0)
 		}
 		$smcFunc['db_free_result']($request);
 	}
-	// get all themes for selection
-	$context['TPthemes'] = [];
-	$request = $smcFunc['db_query'](
-		'',
-		'
-		SELECT th.value AS name, th.id_theme as id_theme, tb.value AS path
-		FROM {db_prefix}themes AS th
-		LEFT JOIN {db_prefix}themes AS tb ON th.id_theme = tb.id_theme
-		WHERE th.variable = {string:thvar}
-		AND tb.variable = {string:tbvar}
-		AND th.id_member = {int:id_member}
-		ORDER BY th.value ASC',
-		[
-			'thvar' => 'name', 'tbvar' => 'images_url', 'id_member' => 0,
-		]
-	);
-
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$context['TPthemes'][] = [
-				'id' => $row['id_theme'],
-				'path' => $row['path'],
-				'name' => $row['name']
-			];
-		}
-		$smcFunc['db_free_result']($request);
-	}
+	$context['TPthemes'] = tp_block_themes();
 	$request = $smcFunc['db_query'](
 		'',
 		'

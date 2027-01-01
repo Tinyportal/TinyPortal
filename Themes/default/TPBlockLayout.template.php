@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.1.1
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -335,7 +335,7 @@ function template_editblock()
 		if ($context['TPortal']['blockedit']['type'] == '11') {
 			echo '
 			<span class="tp-strong">',$txt['tp-body'],'</span><br>
-			<textarea style="width: 94%;" name="tp_block_body" id="tp_block_body" rows="15" cols="40" wrap="auto">' , $context['TPortal']['blockedit']['body'], '</textarea>';
+			<textarea style="width: 94%;" name="tp_block_body" id="tp_block_body" rows="15" cols="40" wrap="auto">' , htmlspecialchars($block['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), '</textarea>';
 		}
 		elseif ($context['TPortal']['blockedit']['type'] == '5') {
 			echo '
@@ -408,7 +408,7 @@ function template_editblock()
 						</dd>
 						<dt><label for="tp_block_body">' . $txt['tp-numberofrecenttopics'] . '</label></dt>
 						<dd>
-							<input type="number" id="tp_block_body" name="tp_block_body" value="' . $context['TPortal']['blockedit']['body'] . '" class="tp_compact_input" min="1" required>
+							<input type="number" id="tp_block_body" name="tp_block_body" value="' . htmlspecialchars((string) $block['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" class="tp_compact_input" min="1" required>
 						</dd>
 						<dt>' . $txt['tp-recentincexc'] . '</dt>
 						<dd>
@@ -453,7 +453,7 @@ function template_editblock()
 						</dd>
 						<dt><label for="tp_block_body">' . $txt['tp-numberofrecenttopics'] . '</label></dt>
 						<dd>
-							<input type="number" id="tp_block_body" name="tp_block_body" value="' . $context['TPortal']['blockedit']['body'] . '" class="tp_compact_input" min="1" required>
+							<input type="number" id="tp_block_body" name="tp_block_body" value="' . htmlspecialchars((string) $block['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" class="tp_compact_input" min="1" required>
 						</dd>';
 /*						<dt>' . $txt['tp-recentincexc'] . '</dt>
 						<dd>
@@ -522,7 +522,7 @@ echo '
 							<label for="tp_shoutbox_stitle">' . $txt['tp-shoutboxtitle'] . '</label>
 						</dt>
 						<dd>
-							<textarea style="width: 90%; height: 50px;" id="tp_shoutbox_stitle" name="tp_block_body">' , !empty($context['TPortal']['blockedit']['body']) ? $context['TPortal']['blockedit']['body'] : '', '</textarea><br>
+							<textarea style="width: 90%; height: 50px;" id="tp_shoutbox_stitle" name="tp_block_body">' , htmlspecialchars($block['body'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false), '</textarea><br>
 						</dd>
 						<dt>
 							<a href="', $scripturl, '?action=helpadmin;help=tp-shoutbox_iddesc" onclick="return reqOverlayDiv(this.href);">
@@ -647,7 +647,7 @@ echo '
 					<dl class="tp_title settings">
 						<dt><label for="tp_block_body">' . $txt['tp-rssblock'] . '</label></dt>
 						<dd>
-							<input name="tp_block_body" id="tp_block_body" value="' . $context['TPortal']['blockedit']['body'] . '" style="width: 95%" required>
+							<input name="tp_block_body" id="tp_block_body" value="' . htmlspecialchars((string) $block['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" style="width: 95%" required>
 						</dd>
 						<dt>' . $txt['tp-rssblock-useutf8'] . '</dt>
 						<dd>
@@ -716,18 +716,16 @@ echo '
 			$myt[] = $wh[0];
 		}
 		echo '
-						<input type="hidden" name="blockbody' . $context['TPortal']['blockedit']['id'] . '" value="' . $context['TPortal']['blockedit']['body'] . '" />
 						<div style="padding: 5px; ">
 							<div style="max-height: 25em; overflow: auto;">
-							<input type="hidden" name="tp_theme-1" value="-1">
-							<input type="hidden" name="tp_tpath-1" value="1">';
+							<input type="hidden" name="tp_theme-1" value="-1">';
 		foreach ($context['TPthemes'] as $tema) {
 			echo '
-						<img class="tp_theme_icon" alt="*" src="' . $tema['path'] . '/thumbnail.png" /> <input type="checkbox" id="tp_theme' . $tema['id'] . '" name="tp_theme' . $tema['id'] . '" value="' . $tema['name'] . '"';
+						<img class="tp_theme_icon" alt="*" src="' . htmlspecialchars($tema['path'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '/thumbnail.png" /> <input type="checkbox" id="tp_theme' . $tema['id'] . '" name="tp_theme' . $tema['id'] . '" value="1"';
 			if (in_array($tema['id'], $myt)) {
 				echo ' checked';
 			}
-			echo '><label for="tp_theme' . $tema['id'] . '">' . $tema['name'] . '</label><input type="hidden" value="' . $tema['path'] . '" name="tp_path' . $tema['id'] . '"><br>';
+			echo '><label for="tp_theme' . $tema['id'] . '">' . htmlspecialchars($tema['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</label><br>';
 		}
 		echo '
 					</div><br>

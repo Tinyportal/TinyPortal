@@ -2086,7 +2086,7 @@ function template_blocks()
 					<tr class="windowbg">
 					<td class="blocks tp-table-outer-cell">
 						<div class="padding-div tpcenter">
-							' . $txt['tp-numberofrecenttopics'] . '<input name="blockbody' . $lblock['id'] . '" value="' . $lblock['body'] . '" size=4>
+							' . $txt['tp-numberofrecenttopics'] . '<input name="blockbody' . $lblock['id'] . '" value="' . htmlspecialchars((string) $lblock['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" size=4>
 						</div>
 					</td>
 					</tr>';
@@ -2156,7 +2156,7 @@ function template_blocks()
 					<tr class="windowbg">
 					<td class="blocks tp-table-outer-cell">
 						<div class="padding-div tpcenter">
-							' . $txt['tp-rssblock'] . '<input name="blockbody' . $lblock['id'] . '" value="' . $lblock['body'] . '" style="width: 75%;">
+							' . $txt['tp-rssblock'] . '<input name="blockbody' . $lblock['id'] . '" value="' . htmlspecialchars((string) $lblock['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" style="width: 75%;">
 						</div>
 					</td>
 					</tr>';

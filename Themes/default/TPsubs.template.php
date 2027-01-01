@@ -507,15 +507,15 @@ function TPortal_themebox()
 	$temapaths = [];
 	foreach ($what as $wh => $wht) {
 		$all = explode('|', $wht);
-		if ($all[0] > -1) {
-			$temaid[] = $all[0];
+		if (ctype_digit($all[0])) {
+			$temaid[] = (int) $all[0];
 			$temanavn[] = isset($all[1]) ? $all[1] : '';
 			$temapaths[] = isset($all[2]) ? $all[2] : '';
 		}
 	}
 
 	if (isset($context['TPortal']['querystring'])) {
-		$tp_where = $smcFunc['htmlspecialchars'](strip_tags($context['TPortal']['querystring']));
+		$tp_where = strip_tags($context['TPortal']['querystring']);
 	}
 	else {
 		$tp_where = 'action=forum';
@@ -527,6 +527,8 @@ function TPortal_themebox()
 
 	// remove multiple theme=x in the string.
 	$tp_where = preg_replace("'theme=[^>]*?;'si", '', $tp_where);
+	$themeUrl = $scripturl . '?' . $tp_where . 'theme=';
+	$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 
 	if (is_countable($temaid) && count($temaid) > 0) {
 		echo '
@@ -534,14 +536,14 @@ function TPortal_themebox()
 			<select style="width: 100%; margin: 5px 0px 5px 0px;" size="1" name="jumpurl2" onchange="check(this.value)">';
 		for ($a = 0 ; $a < (count($temaid)); $a++) {
 			echo '
-				<option value="' . $temaid[$a] . '" ', $settings['theme_id'] == $temaid[$a] ? 'selected="selected"' : '' ,'>' . substr($temanavn[$a], 0, 25) . '</option>';
+				<option value="' . $temaid[$a] . '" ', $settings['theme_id'] == $temaid[$a] ? 'selected="selected"' : '' ,'>' . htmlspecialchars(TPUtil::substr($temanavn[$a], 0, 25), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false) . '</option>';
 		}
 		echo '
 			</select><br>' , $context['user']['is_logged'] ?
 			'<input type="hidden" name="' . $context['session_var'] . '" value="' . $context['session_id'] . '" />
 			<input type="checkbox" id="tp-permanent" name="permanent" value="1" /> ' . $txt['tp-permanent'] . '<br>' : '' , '<br>
 			<input type="button" class="button_submit" value="' . $txt['tp-changetheme'] . '" onclick="jumpit()" /><br><br>
-			<input type="hidden" value="' . $smcFunc['htmlspecialchars']($scripturl . '?' . $tp_where . 'theme=' . $settings['theme_id']) . '" name="jumpurl3" />
+			<input type="hidden" value="' . $smcFunc['htmlspecialchars']($themeUrl . $settings['theme_id']) . '" name="jumpurl3" />
 			<div style="text-align: center; width: 95%; overflow: hidden;">
 			<img src="' . $settings['images_url'] . '/thumbnail.png" alt="" id="chosen" name="chosen" />
 			</div>
@@ -550,7 +552,7 @@ function TPortal_themebox()
 			var themepath = new Array();';
 		for ($a = 0 ; $a < (count($temaid)); $a++) {
 			echo '
-				themepath[' . $temaid[$a] . '] = "' . $temapaths[$a] . '/thumbnail.png";
+				themepath[' . $temaid[$a] . '] = ' . json_encode($temapaths[$a] . '/thumbnail.png', $jsonFlags) . ';
 				';
 		}
 
@@ -573,7 +575,7 @@ function TPortal_themebox()
 			function check(icon)
 			{
 				document.chosen.src= themepath[icon]
-				document.jumpurl1.jumpurl3.value = \'' . $scripturl . '?' . $tp_where . 'theme=\' + icon
+				document.jumpurl1.jumpurl3.value = ' . json_encode($themeUrl, $jsonFlags) . ' + icon;
 			}
 		// ]]></script>';
 	}

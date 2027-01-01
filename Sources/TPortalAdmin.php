@@ -2639,8 +2639,16 @@ function do_postchecks()
 			if ($blockTab !== 'settings' && allowedTo('tp_blocks')) {
 				$canManageCodeBlocks = allowedTo('admin_forum');
 				$typeCondition = $canManageCodeBlocks ? '' : ' AND type NOT IN (10, 11)';
+				// Only the block types with a quick-edit control accept a raw body here.
+				$bodyCondition = $canManageCodeBlocks ? '' : ' AND type IN (12, 13, 14, 15, 18, 19)';
+				$changedTypes = [];
 				foreach ($_POST as $what => $value) {
-					if (!$canManageCodeBlocks && substr($what, 0, 4) === 'type' && TPBlock::isExecutableBlockType((int) $value)) {
+					if (!is_string($value) || !preg_match('/^(?:pos|addpos|subpos|title|blockbody|type)[1-9][0-9]*$/D', $what)) {
+						continue;
+					}
+					if (substr($what, 0, 4) === 'type' && (!ctype_digit($value)
+						|| !is_string(TPBlock::getInstance()->getBlockType($value))
+						|| (!$canManageCodeBlocks && TPBlock::isExecutableBlockType((int) $value)))) {
 						continue;
 					}
 					if (substr($what, 0, 3) == 'pos') {
@@ -2704,12 +2712,15 @@ function do_postchecks()
 					}
 					elseif (substr($what, 0, 9) == 'blockbody') {
 						$where = substr($what, 9);
+						if (isset($changedTypes[$where])) {
+							continue;
+						}
 						TPBlock::writeBlockQuery(
 							'',
 							'
 							UPDATE {db_prefix}tp_blocks
 							SET body = {string:body}
-							WHERE id = {int:blockid}' . $typeCondition,
+							WHERE id = {int:blockid}' . $bodyCondition,
 							[
 								'body' => $value,
 								'blockid' => $where,
@@ -2730,7 +2741,9 @@ function do_postchecks()
 							$row = $smcFunc['db_fetch_assoc']($request);
 							$smcFunc['db_free_result']($request);
 							if ($row['type'] != $value) {
-								$defaultSetting = TPBlock::getInstance()->getBlockDefault($value) ?? '';
+								// A submitted body still belongs to the previous type.
+								$changedTypes[$where] = true;
+								$defaultSetting = TPBlock::getInstance()->getBlockDefault()[$value] ?? [];
 								TPBlock::writeBlockQuery(
 									'',
 									'
@@ -2751,11 +2764,23 @@ function do_postchecks()
 			checkSession('post');
 			isAllowedTo('tp_blocks');
 
-			$title = empty($_POST['tp_addblocktitle']) ? $txt['tp-no_title'] : ($_POST['tp_addblocktitle']);
-			$panel = $_POST['tp_addblockpanel'];
-			$type = $_POST['tp_addblock'];
-			if (!is_numeric($type)) {
+			$title = $_POST['tp_addblocktitle'] ?? '';
+			if (!is_string($title) || trim($title) === '') {
+				$title = $txt['tp-no_title'];
+			}
+			if (!allowedTo('admin_forum')) {
+				$title = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+			}
+			$panel = filter_var($_POST['tp_addblockpanel'] ?? null, FILTER_VALIDATE_INT);
+			$type = $_POST['tp_addblock'] ?? null;
+			if (!is_string($type) || $type === '' || $panel === false || !is_string(TPBlock::getInstance()->getBlockBar($panel))) {
+				fatal_lang_error('tp-notablock', false);
+			}
+			if (!ctype_digit($type)) {
 				if (substr($type, 0, 3) == 'mb_') {
+					if (!ctype_digit(substr($type, 3))) {
+						fatal_lang_error('tp-notablock', false);
+					}
 					$request = $smcFunc['db_query'](
 						'',
 						'
@@ -2772,6 +2797,9 @@ function do_postchecks()
 				}
 				else {
 					isAllowedTo('admin_forum');
+					if (strpbrk($type, "/\\\0") !== false) {
+						fatal_lang_error('tp-notablock', false);
+					}
 					$od = TPparseModfile(file_get_contents($context['TPortal']['blockcode_upload_path'] . $type . '.blockcode'), ['code']);
 				}
 			}
@@ -2786,7 +2814,11 @@ function do_postchecks()
 				$body = tp_convertphp($od['code']);
 				$type = 10;
 			}
-			if (TPBlock::isExecutableBlockType((int) ($cp['type'] ?? $type))) {
+			$newType = filter_var($cp['type'] ?? $type, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+			if ($newType === false || !is_string(TPBlock::getInstance()->getBlockType($newType))) {
+				fatal_lang_error('tp-notablock', false);
+			}
+			if (TPBlock::isExecutableBlockType($newType)) {
 				isAllowedTo('admin_forum');
 			}
 
@@ -2883,7 +2915,7 @@ function do_postchecks()
 			checkSession('post');
 			isAllowedTo('tp_blocks');
 
-			$where = is_numeric($_POST['tpadmin_form_id']) ? (int) $_POST['tpadmin_form_id'] : 0;
+			$where = filter_var($_POST['tpadmin_form_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 			$tpBlock = TPBlock::getInstance();
 			$block = $tpBlock->getBlock($where);
 			if (empty($block)) {
@@ -2893,8 +2925,8 @@ function do_postchecks()
 			$blockType = (int) $block['type'];
 			$canManageCodeBlocks = allowedTo('admin_forum');
 			$codeReadOnly = !$canManageCodeBlocks && TPBlock::isExecutableBlockType($blockType);
-			$requestedType = (int) ($_POST['tp_block_type'] ?? $blockType);
-			if (!is_string($tpBlock->getBlockType($requestedType))) {
+			$requestedType = filter_var($_POST['tp_block_type'] ?? $blockType, FILTER_VALIDATE_INT);
+			if ($requestedType === false || !is_string($tpBlock->getBlockType($requestedType))) {
 				$requestedType = $blockType;
 			}
 			if (!$canManageCodeBlocks && !$codeReadOnly && TPBlock::isExecutableBlockType($requestedType)) {
@@ -2937,19 +2969,18 @@ function do_postchecks()
 				if (substr($what, 0, 9) == 'tp_block_') {
 					$setting = substr($what, 9);
 
-					if ($setting == 'body' && !$codeReadOnly) {
-						// If we came from WYSIWYG then turn it back into BBC regardless.
-						if (!empty($_REQUEST['tp_block_body_mode']) && isset($_REQUEST['tp_block_body'])) {
+					if ($setting == 'body' && !$codeReadOnly && !$typechange && $blockType !== 7 && is_string($value)) {
+						// Convert WYSIWYG input only for BBC blocks.
+						if ($requestedType === 5 && !empty($_POST['tp_block_body_mode'])) {
 							require_once $sourcedir . '/Subs-Editor.php';
-							$_REQUEST['tp_block_body'] = html_to_bbc($_REQUEST['tp_block_body']);
-							// We need to unhtml it now as it gets done shortly.
-							$_REQUEST['tp_block_body'] = un_htmlspecialchars($_REQUEST['tp_block_body']);
-							// We need this for everything else.
-							$value = $_POST['tp_block_body'] = $_REQUEST['tp_block_body'];
+							$value = un_htmlspecialchars(html_to_bbc($value));
 						}
 
 						if ($requestedType == 5) {
 							$value = TPUtil::prepareBBCForStorage($value);
+						}
+						elseif ($requestedType === 8 && !$canManageCodeBlocks) {
+							$value = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 						}
 
 						// PHP block?
@@ -2982,7 +3013,7 @@ function do_postchecks()
 							['value' => $value, 'blockid' => $where]
 						);
 					}
-					elseif ($setting == 'title') {
+					elseif ($setting == 'title' && is_string($value)) {
 						TPBlock::writeBlockQuery(
 							'',
 							'
@@ -3064,21 +3095,6 @@ function do_postchecks()
 					}
 					$userbox[] = $value;
 				}
-				elseif (substr($what, 0, 8) == 'tp_theme') {
-					$theme = substr($what, 8);
-					if (!isset($themebox)) {
-						$themebox = [];
-					}
-					// get the path too
-					if (isset($_POST['tp_path' . $theme])) {
-						$tpath = $_POST['tp_path' . $theme];
-					}
-					else {
-						$tpath = '';
-					}
-
-					$themebox[] = $theme . '|' . $value . '|' . $tpath;
-				}
 			}
 			$lang = [];
 			foreach ($translatedTitles as $titleLanguage => $translatedTitle) {
@@ -3110,7 +3126,15 @@ function do_postchecks()
 				$updateArray['userbox_options'] = implode(',', $userbox);
 			}
 
-			if (!$codeReadOnly && !$typechange && isset($themebox)) {
+			if ($blockType === 7 && !$typechange && isset($_POST['tp_theme-1'])) {
+				// Only use IDs selected in the form. Names and paths come from SMF.
+				require_once SOURCEDIR . '/TPBlock.php';
+				$themebox = ['-1|-1|'];
+				foreach (tp_block_themes() as $theme) {
+					if (isset($_POST['tp_theme' . $theme['id']])) {
+						$themebox[] = $theme['id'] . '|' . $theme['name'] . '|' . $theme['path'];
+					}
+				}
 				TPBlock::writeBlockQuery(
 					'',
 					'
