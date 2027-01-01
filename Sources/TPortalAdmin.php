@@ -432,39 +432,21 @@ function do_menus()
 
 	$mid = isset($_GET['mid']) && is_numeric($_GET['mid']) ? $_GET['mid'] : 0;
 	// first check any link stuff
-	if (isset($_GET['linkon'])) {
-		checksession('get');
-		$what = is_numeric($_GET['linkon']) ? $_GET['linkon'] : 0;
-
-		if ($what > 0) {
+	if (isset($_GET['linkon']) || isset($_GET['linkoff'])) {
+		checkSession('get');
+		$enable = isset($_GET['linkon']);
+		$id = filter_var($_GET[$enable ? 'linkon' : 'linkoff'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if ($id !== false) {
 			$smcFunc['db_query'](
 				'',
 				'
 				UPDATE {db_prefix}tp_variables
 				SET value5 = {int:val5}
-				WHERE id = {int:varid}',
-				['val5' => 0, 'varid' => $what]
+				WHERE id = {int:varid} AND type = {string:type}',
+				['val5' => $enable ? 0 : 1, 'varid' => $id, 'type' => 'menubox']
 			);
 			updateSettings(['settings_updated' => time()]);
 		}
-		redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
-	}
-	elseif (isset($_GET['linkoff'])) {
-		checksession('get');
-		$what = is_numeric($_GET['linkoff']) ? $_GET['linkoff'] : '0';
-
-		if ($what > 0) {
-			$smcFunc['db_query'](
-				'',
-				'
-				UPDATE {db_prefix}tp_variables
-				SET value5 = {int:val5}
-				WHERE id = {int:varid}',
-				['val5' => 1, 'varid' => $what]
-			);
-			updateSettings(['settings_updated' => time()]);
-		}
-
 		redirectexit('action=tpadmin;sa=menubox;mid=' . $mid);
 	}
 	elseif (isset($_GET['linkdelete'])) {
@@ -2017,31 +1999,31 @@ function do_postchecks()
 
 			$all = explode(',', $context['TPortal']['sitemap_items']);
 			foreach ($_POST as $what => $value) {
-				if (substr($what, 0, 8) == 'menu_pos') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET subtype = {string:subtype}
-						WHERE id = {int:varid}',
-						[
-							'subtype' => $value,
-							'varid' => substr($what, 8),
-						]
-					);
-				}
-				elseif (substr($what, 0, 8) == 'menu_sub') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value4 = {string:val4}
-						WHERE id = {int:varid}',
-						[
-							'val4' => $value,
-							'varid' => substr($what, 8),
-						]
-					);
+				$field = substr($what, 0, 8);
+				if ($field === 'menu_pos' || $field === 'menu_sub') {
+					$id = filter_var(substr($what, 8), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+					if ($id === false || !is_string($value)) {
+						continue;
+					}
+					if ($field === 'menu_pos') {
+						if (filter_var($value, FILTER_VALIDATE_INT) === false) {
+							continue;
+						}
+						$smcFunc['db_query']('', '
+							UPDATE {db_prefix}tp_variables
+							SET subtype = {string:subtype}
+							WHERE id = {int:varid} AND type = {string:type}',
+							['subtype' => $value, 'varid' => $id, 'type' => 'menubox']
+						);
+					}
+					elseif (in_array($value, ['0', '1', '2', '3'], true)) {
+						$smcFunc['db_query']('', '
+							UPDATE {db_prefix}tp_variables
+							SET value4 = {string:val4}
+							WHERE id = {int:varid} AND type = {string:type}',
+							['val4' => $value, 'varid' => $id, 'type' => 'menubox']
+						);
+					}
 				}
 				elseif (substr($what, 0, 15) == 'tp_menu_sitemap') {
 					$new = substr($what, 15);
@@ -2069,19 +2051,20 @@ function do_postchecks()
 			isAllowedTo('tp_blocks');
 
 			foreach ($_POST as $what => $value) {
-				if (substr($what, 0, 12) == 'tp_menu_name') {
-					$smcFunc['db_query'](
-						'',
-						'
-						UPDATE {db_prefix}tp_variables
-						SET value1 = {string:val1}
-						WHERE id = {int:varid}',
-						[
-							'val1' => $value,
-							'varid' => substr($what, 12),
-						]
-					);
+				if (substr($what, 0, 12) !== 'tp_menu_name' || !is_string($value)) {
+					continue;
 				}
+				$id = filter_var(substr($what, 12), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+				$name = trim(strip_tags($value));
+				if ($id === false || $name === '') {
+					continue;
+				}
+				$smcFunc['db_query']('', '
+					UPDATE {db_prefix}tp_variables
+					SET value1 = {string:val1}
+					WHERE id = {int:varid} AND type = {string:type}',
+					['val1' => $name, 'varid' => $id, 'type' => 'menus']
+				);
 			}
 			redirectexit('action=tpadmin;sa=menubox');
 		}
