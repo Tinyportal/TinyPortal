@@ -41,7 +41,7 @@ function template_main()
 		'admin' => ['text' => 'admin', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=admin'],
 		'frontdl' => ['text' => 'tp-dlfiles', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl'],
 		'upload' => ['text' => 'tp-upload', 'test' => 'can_tp_dlupload', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=upload' . ($context['TPortal']['dl_upload_category'] ?? '')],
-		'search' => ['text' => 'tp-search', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=search'],
+		'search' => ['text' => 'tp-search', 'test' => 'can_tp_search', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=search'],
 		'stats' => ['text' => 'tp-stats', 'lang' => true, 'url' => $scripturl . '?action=tportal;sa=download;dl=stats'],
 	];
 

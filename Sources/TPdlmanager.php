@@ -139,6 +139,7 @@ function TPdlmanager_init()
 
 	$context['can_tp_dlmanager'] = allowedTo('tp_dlmanager');
 	$context['can_tp_dlupload'] = allowedTo('tp_dlupload');
+	$context['can_tp_search'] = allowedTo('tp_can_search');
 
 	require_once $sourcedir . '/TPcommon.php';
 	$context['TPortal']['download_upload_accept'] = implode(',', array_map(
@@ -1836,6 +1837,7 @@ function TPdlresults()
 {
 	global $txt, $scripturl, $context, $smcFunc;
 
+	isAllowedTo('tp_can_search');
 	loadLanguage('Search');
 	$start = max(0, (int) (TPUtil::filter('start', 'get', 'int') ?: TPUtil::filter('p', 'get', 'int')));
 	$max_results = 20;
@@ -1974,6 +1976,7 @@ function TPdlsearch()
 {
 	global $txt, $scripturl, $context;
 
+	isAllowedTo('tp_can_search');
 	$context['TPortal']['dl_search_params'] = TPDownloadSearchParams() ?? ['search' => '', 'title' => true, 'body' => true];
 	TPadd_linktree($scripturl . '?action=tportal;sa=download;dl=search', $txt['tp-dlsearch']);
 }
