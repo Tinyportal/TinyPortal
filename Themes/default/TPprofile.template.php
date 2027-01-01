@@ -1,7 +1,7 @@
 <?php
 /**
  * @package TinyPortal
- * @version 3.1.0
+ * @version 3.2.0
  * @author IchBin - https://www.tinyportal.net
  * @founder Bloc
  * @license MPL 2.0
@@ -50,7 +50,8 @@ function template_tp_articles()
 			<div class="windowbg">
 				' . $txt['tp-prof_allarticles'] . ' <span class="tp-strong">' . $context['TPortal']['all_articles'] . '</span><br>';
 
-		if ($context['TPortal']['all_articles'] > 0) {
+		if (isset($context['TPortal']['off_articles']) && ($context['TPortal']['all_articles'] > 0
+			|| $context['TPortal']['approved_articles'] > 0 || $context['TPortal']['off_articles'] > 0)) {
 			if ($context['TPortal']['approved_articles'] > 0) {
 				echo '
 				' . $txt['tp-prof_waitapproval1'] . ' <span>' . $context['TPortal']['approved_articles'] . '</span> ' . $txt['tp-prof_waitapproval2'] . '<br>';

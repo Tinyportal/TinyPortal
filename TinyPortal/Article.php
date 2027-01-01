@@ -623,39 +623,47 @@ class Article extends Base
 		}
 	}
 
-	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null, bool $publishedOnly = false)
+	// Keep profile rows and author counts in sync, even when scheduling is disabled.
+	public static function authorArticleFilter(array &$params, ?int $publicationTime, bool $activeOnly): string
 	{
-		$where = '';
-		$num_articles = 0;
-
-		// The public count must not include disabled or unapproved articles.
-		// Keep the existing flag behaviour for administration and profile totals.
-		if ($publishedOnly) {
-			$where .= ' AND art.off = 0 AND art.approved = 1 ';
-			$publicationTime = $publicationTime ?? time();
-		}
-		else {
-			if ($off == true) {
-				$where .= ' AND off = 1 ';
-			}
-
-			if ($approved == false) {
-				$where .= ' AND approved = 0 ';
-			}
+		$where = $activeOnly ? ' AND art.off = 0 AND art.approved = 1' : '';
+		if (!allowedTo('tp_articles')) {
+			// The category helper returns [0] when no categories are accessible.
+			$params['categories'] = tp_searchable_article_categories();
+			$where .= ' AND art.category > 0 AND art.category IN ({array_int:categories})';
 		}
 		if ($publicationTime !== null) {
 			$where .= self::publicationFilter('art', $publicationTime);
 		}
 
+		return $where;
+	}
+
+	public function getTotalAuthorArticles($author_id, $off = false, $approved = true, ?int $publicationTime = null, bool $publishedOnly = false)
+	{
+		$params = ['author' => $author_id];
+		$num_articles = 0;
+		$statusCount = !$publishedOnly && ($off || !$approved);
+		$activeOnly = $publishedOnly || (!$statusCount && !allowedTo('tp_articles'));
+		if ($publishedOnly) {
+			$publicationTime = $publicationTime ?? time();
+		}
+		$where = self::authorArticleFilter($params, $publicationTime, $activeOnly);
+		if ($statusCount) {
+			if ($off) {
+				$where .= ' AND art.off = 1';
+			}
+			if (!$approved) {
+				$where .= ' AND art.approved = 0';
+			}
+		}
+
 		$request = $this->dB->db_query(
 			'',
 			'
-            SELECT COUNT(id) AS articles FROM {db_prefix}tp_articles AS art
-            WHERE author_id = {int:author}
-            ' . $where,
-			[
-				'author' => $author_id
-			]
+			SELECT COUNT(art.id) AS articles FROM {db_prefix}tp_articles AS art
+			WHERE art.author_id = {int:author}' . $where,
+			$params
 		);
 		if ($this->dB->db_num_rows($request) > 0) {
 			$num_articles = $this->dB->db_fetch_assoc($request)['articles'];

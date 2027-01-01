@@ -2344,22 +2344,21 @@ function TPGetMemberColour($member_ids)
 	return $mcol;
 }
 
+// Authors and article managers can review scheduled work on the profile.
+function tp_profile_can_view_article_status($memberId): bool
+{
+	global $context;
+
+	$ownProfile = !empty($context['user']['id']) && (int) $memberId === (int) $context['user']['id'];
+	return $ownProfile || allowedTo('tp_articles');
+}
+
 // profile summary
 function tp_profile_summary($memID)
 {
 	global $txt, $context, $smcFunc;
 	$context['page_title'] = $txt['tpsummary'];
-	// get all articles written by member
-	$request = $smcFunc['db_query'](
-		'',
-		'
-		SELECT COUNT(*) FROM {db_prefix}tp_articles
-		WHERE author_id = {int:author}',
-		['author' => $memID]
-	);
-	$result = $smcFunc['db_fetch_row']($request);
-	$max_art = $result[0];
-	$smcFunc['db_free_result']($request);
+	$max_art = TPArticle::getInstance()->getTotalAuthorArticles($memID, false, true, tp_profile_can_view_article_status($memID) ? null : time());
 	$max_upload = 0;
 	if ($context['TPortal']['show_download']) {
 		// get all uploads
@@ -2407,20 +2406,31 @@ function tp_profile_articles($member_id)
 	$context['TPortal']['tpsort'] = $sorting;
 	$sortAscending = $context['TPortal']['sort_ascending'] = TPUtil::listSortAscending(!in_array($sorting, ['date', 'views', 'comments'], true), $_GET['sort_dir'] ?? null);
 
-	// get all articles written by member
-	$publicationTime = allowedTo('tp_articles') || (int) $member_id === (int) $context['user']['id'] ? null : time();
+	$showStatus = tp_profile_can_view_article_status($member_id);
+	$publicationTime = $showStatus ? null : time();
 	$max = $tpArticle->getTotalAuthorArticles($member_id, false, true, $publicationTime);
-
-	// get all not approved articles
-	$max_approve = $tpArticle->getTotalAuthorArticles($member_id, false, false, $publicationTime);
-
-	// get all articles currently being off
-	$max_off = $tpArticle->getTotalAuthorArticles($member_id, true, true, $publicationTime);
-
 	$context['TPortal']['all_articles'] = $max;
-	$context['TPortal']['approved_articles'] = $max_approve;
-	$context['TPortal']['off_articles'] = $max_off;
+	$context['TPortal']['profile_articles'] = [];
 
+	// Only the author and article managers see the status counters.
+	$context['TPortal']['approved_articles'] = $showStatus ? $tpArticle->getTotalAuthorArticles($member_id, false, false) : null;
+	$context['TPortal']['off_articles'] = $showStatus ? $tpArticle->getTotalAuthorArticles($member_id, true, true) : null;
+
+	// Normalize the offset against the visible total before selecting the page.
+	$context['TPortal']['pageindex'] = '';
+	if ($max > 0) {
+		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=profile;area=tparticles;u=' . $member_id . ';tpsort=' . $sorting . ';sort_dir=' . ($sortAscending ? 'asc' : 'desc'), $start, $max, $articles_per_page);
+	}
+
+	$canManage = allowedTo('tp_articles');
+	$params = [
+		'auth' => $member_id,
+		'sort' => $sorting,
+		'sorter' => $sortAscending ? 'ASC' : 'DESC',
+		'start' => $start,
+		'limit' => $articles_per_page,
+	];
+	$where = TPArticle::authorArticleFilter($params, $publicationTime, !$canManage);
 	$request = $smcFunc['db_query'](
 		'',
 		'
@@ -2428,52 +2438,33 @@ function tp_profile_articles($member_id)
 			art.author_id as authorID, art.category, art.locked
 		FROM {db_prefix}tp_articles AS art
 		WHERE art.author_id = {int:auth}
-		' . ($publicationTime === null ? '' : TPArticle::publicationFilter('art', $publicationTime)) . '
+		' . $where . '
 		ORDER BY art.{raw:sort} {raw:sorter} LIMIT {int:limit} OFFSET {int:start}',
-		['auth' => $member_id,
-			'sort' => $sorting,
-			'sorter' => $sortAscending ? 'ASC' : 'DESC',
-			'start' => $start,
-			'limit' => $articles_per_page
-		]
+		$params
 	);
 
-	if ($smcFunc['db_num_rows']($request) > 0) {
-		while ($row = $smcFunc['db_fetch_assoc']($request)) {
-			$rating = tp_rating_summary($row['rating'] ?? null);
-			$can_see = true;
-			if (($row['approved'] != 1 || $row['off'] == 1)) {
-				$can_see = allowedTo('tp_articles');
-			}
-			if ($can_see) {
-				$context['TPortal']['profile_articles'][] = [
-					'id' => $row['id'],
-					'subject' => $row['subject'],
-					'subject_html' => TPArticle::escapeDisplayTitle((string) $row['subject']),
-					'date' => timeformat($row['date']),
-					'timestamp' => $row['date'],
-					'href' => $scripturl . '?page=' . TPArticle::articleParameter($row),
-					'comments' => $row['comments'],
-					'views' => $row['views'],
-					'rating_votes' => $rating['votes'],
-					'rating_average' => $rating['average'],
-					'approved' => $row['approved'],
-					'off' => $row['off'],
-					'locked' => $row['locked'],
-					'catID' => $row['category'],
-					'category' => '<a href="' . $scripturl . '?cat=' . TPArticle::urlParameter((int) $row['category'], $context['TPortal']['categories_shortname'][$row['category']] ?? null) . '">' . (isset($context['TPortal']['catnames'][$row['category']]) ? $context['TPortal']['catnames'][$row['category']] : '') . '</a>',
-					'editlink' => allowedTo('tp_articles') ? $scripturl . '?action=tpadmin;sa=editarticle' . $row['id'] : $scripturl . '?action=tportal;sa=editarticle' . $row['id'],
-				];
-			}
-		}
-		$smcFunc['db_free_result']($request);
+	while ($row = $smcFunc['db_fetch_assoc']($request)) {
+		$rating = tp_rating_summary($row['rating'] ?? null);
+		$context['TPortal']['profile_articles'][] = [
+			'id' => $row['id'],
+			'subject' => $row['subject'],
+			'subject_html' => TPArticle::escapeDisplayTitle((string) $row['subject']),
+			'date' => timeformat($row['date']),
+			'timestamp' => $row['date'],
+			'href' => $scripturl . '?page=' . TPArticle::articleParameter($row),
+			'comments' => $row['comments'],
+			'views' => $row['views'],
+			'rating_votes' => $rating['votes'],
+			'rating_average' => $rating['average'],
+			'approved' => $row['approved'],
+			'off' => $row['off'],
+			'locked' => $row['locked'],
+			'catID' => $row['category'],
+			'category' => '<a href="' . $scripturl . '?cat=' . TPArticle::urlParameter((int) $row['category'], $context['TPortal']['categories_shortname'][$row['category']] ?? null) . '">' . (isset($context['TPortal']['catnames'][$row['category']]) ? $context['TPortal']['catnames'][$row['category']] : '') . '</a>',
+			'editlink' => $canManage ? $scripturl . '?action=tpadmin;sa=editarticle' . $row['id'] : $scripturl . '?action=tportal;sa=editarticle' . $row['id'],
+		];
 	}
-
-	// construct pageindexes
-	$context['TPortal']['pageindex'] = '';
-	if ($max > 0) {
-		$context['TPortal']['pageindex'] = TPageIndex($scripturl . '?action=profile;area=tparticles;u=' . $member_id . ';tpsort=' . $sorting . ';sort_dir=' . ($sortAscending ? 'asc' : 'desc'), $start, $max, $articles_per_page);
-	}
+	$smcFunc['db_free_result']($request);
 
 	// setup subaction
 	$context['TPortal']['profile_action'] = '';
