@@ -580,7 +580,10 @@ function articleEdit()
 						if ($smcFunc['db_num_rows']($request) > 0) {
 							$row = $smcFunc['db_fetch_assoc']($request);
 							$allowed = $row['value3'];
-							$article_data['category'] = (int) $value;
+							// Authors can only use categories that they can see.
+							if ($canManageArticles || get_perm((string) $allowed)) {
+								$article_data['category'] = (int) $value;
+							}
 						}
 						$smcFunc['db_free_result']($request);
 						break;
